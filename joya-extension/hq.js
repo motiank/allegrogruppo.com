@@ -44,7 +44,10 @@
     const m = ev.data;
     if (m.type === 'hello') return mark();
     if (m.type === 'start' || m.type === 'stop' || m.type === 'status') {
-      try { connect().postMessage(m); } catch (e) { toPage({ type: 'progress', phase: 'error', text: String(e.message || e) }); }
+      try { connect().postMessage(m); } catch (e) {
+        // "Extension context invalidated": the extension was reloaded or updated while this page stayed open — a page reload reconnects
+        toPage({ type: 'progress', job: m.job || 'legal', phase: 'error', text: String(e.message || e) });
+      }
     }
   });
 })();

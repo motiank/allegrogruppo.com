@@ -80,6 +80,7 @@ export default {
   'joya.legalSync.phase.case': 'בודק תיק {text}',
   'joya.legalSync.phase.paper': 'מוריד מסמך – תיק {text}',
   'joya.legalSync.phase.done': 'הסתיים: נבדקו {cases} תיקים, {papers} מסמכים חדשים',
+  'joya.legalSync.phase.reload': 'התוסף עודכן בזמן שהדף היה פתוח – יש לרענן את הדף (F5) וללחוץ שוב',
   'joya.legalSync.phase.error': 'שגיאה: {text}',
   'joya.legalSync.phase.stopped': 'התוסף נעצר',
   'joya.legalSync.failed': '{cases} תיקים ו-{papers} מסמכים לא הצליחו',

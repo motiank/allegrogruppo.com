@@ -80,6 +80,7 @@ export default {
   'joya.legalSync.phase.case': 'Checking case {text}',
   'joya.legalSync.phase.paper': 'Downloading a paper – case {text}',
   'joya.legalSync.phase.done': 'Done: {cases} cases checked, {papers} new papers',
+  'joya.legalSync.phase.reload': 'The extension was updated while this page was open – reload the page (F5) and press again',
   'joya.legalSync.phase.error': 'Error: {text}',
   'joya.legalSync.phase.stopped': 'The extension stopped',
   'joya.legalSync.failed': '{cases} cases and {papers} papers failed',

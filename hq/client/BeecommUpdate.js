@@ -109,6 +109,7 @@ export default function BeecommUpdate({ onDone }) {
   const stopExt = () => window.postMessage({ source: 'joya-page', type: 'stop', job: 'beecomm' }, window.location.origin);
   const extLine = () => {
     if (!prog) return null;
+    if (prog.phase === 'error' && /context invalidated/i.test(prog.text || '')) return t('joya.legalSync.phase.reload'); // the extension was reloaded under the open page
     const key = `joya.beecommSync.ext.phase.${prog.phase}`;
     const s = t(key, { text: prog.text || '' });
     return s === key ? prog.text : s;
