@@ -26,23 +26,49 @@
     const out = await c.convertToBlob({ type: 'image/jpeg', quality: 0.88 });
     return { jpeg: new Uint8Array(await out.arrayBuffer()), width: bmp.width, height: bmp.height };
   }
+  // The answer of 2026-11-16 was { totalPagesInDocument, pageDetailsList: [{ pageNumber, imageAsBase64 }] }. On 2026-11-29 every
+  // paper came back as "no pages" although the interface itself asked the same address with the same ids, so the reading is
+  // loose now: the pages are the first array whose items carry a picture, the total is any count field, and a reply that
+  // still gives no page is described in the failure reason (keys and small values) so the run record shows what came back.
+  const isPic = (v) => typeof v === 'string' && /^data:image|^[A-Za-z0-9+/=]{200,}$/.test(v.slice(0, 300));
+  const picOf = (item) => { for (const [k, v] of Object.entries(item || {})) if (isPic(v) && /image|base64|page|data/i.test(k)) return v; return ''; };
+  const pagesOf = (r) => {
+    if (Array.isArray(r)) return r.some((x) => picOf(x)) ? r : [];
+    for (const v of Object.values(r || {})) if (Array.isArray(v) && v.some((x) => picOf(x))) return v;
+    for (const v of Object.values(r || {})) if (v && typeof v === 'object' && !Array.isArray(v)) { const inner = pagesOf(v); if (inner.length) return inner; }
+    return [];
+  };
+  const totalOf = (r) => {
+    if (!r || typeof r !== 'object') return 0;
+    if (Number(r.totalPagesInDocument) > 0) return Number(r.totalPagesInDocument);
+    for (const [k, v] of Object.entries(r)) if (/total|count|pages/i.test(k) && Number(v) > 0) return Number(v);
+    for (const v of Object.values(r)) if (v && typeof v === 'object' && !Array.isArray(v)) { const t = totalOf(v); if (t) return t; }
+    return 0;
+  };
+  const numOf = (p, i) => Number(p?.pageNumber ?? p?.page ?? p?.PageNumber ?? p?.index) || i + 1;
+  const shape = (r) => {   // a short, picture-free picture of the answer for the failure reason
+    const seen = (v) => Array.isArray(v) ? `[${v.length}]` : v && typeof v === 'object' ? `{${Object.keys(v).slice(0, 8).join(',')}}` : typeof v === 'string' ? JSON.stringify(v.slice(0, 30)) : String(v);
+    if (Array.isArray(r)) return `array[${r.length}]` + (r[0] ? ' of ' + seen(r[0]) : '');
+    if (!r || typeof r !== 'object') return seen(r);
+    return '{' + Object.entries(r).slice(0, 8).map(([k, v]) => `${k}:${seen(v)}`).join(' ') + '}';
+  };
   async function paper({ documentId, caseId }) {
     const q = (a, b) => `/documents?documentId=${Number(documentId)}&startPage=${a}&endPage=${b}&caseId=${Number(caseId)}`;
     const first = await getJson(q(1, 1));
-    const total = Number(first?.totalPagesInDocument) || 0;
-    const list = [...(first?.pageDetailsList || [])];
-    if (!total || !list.length) return { ok: false, error: 'no pages on the new site' };
+    const list = pagesOf(first).map((p, i) => ({ pageNumber: numOf(p, i), pic: picOf(p) }));
+    const total = Math.max(totalOf(first), list.length);
+    if (!total || !list.length) return { ok: false, error: ('no pages on the new site: ' + shape(first)).slice(0, 160) };
     const have = new Set(list.map((p) => p.pageNumber));
-    for (let a = 2; a <= total; a += 10) {   // so far the site sent every page in the first answer; this asks for what is missing
+    for (let a = 2; a <= total; a += 10) {   // on 2026-11-16 the site sent every page in the first answer; this asks for what is missing
       const end = Math.min(a + 9, total);
       let missing = false; for (let k = a; k <= end; k++) if (!have.has(k)) missing = true;
       if (!missing) continue;
       const more = await getJson(q(a, end));
-      for (const p of more?.pageDetailsList || []) if (!have.has(p.pageNumber)) { list.push(p); have.add(p.pageNumber); }
+      pagesOf(more).forEach((p, i) => { const n = numOf(p, a - 1 + i); if (!have.has(n)) { list.push({ pageNumber: n, pic: picOf(p) }); have.add(n); } });
     }
     list.sort((x, y) => x.pageNumber - y.pageNumber);
     const pages = [];
-    for (const p of list) if (p.imageAsBase64) pages.push(await toJpeg(p.imageAsBase64));
+    for (const p of list) if (p.pic) pages.push(await toJpeg(p.pic));
     if (!pages.length) return { ok: false, error: 'the pages came without pictures' };
     const pdf = self.joyaPdfFromJpegPages(pages);
     let s = ''; for (let i = 0; i < pdf.length; i += 0x8000) s += String.fromCharCode.apply(null, pdf.subarray(i, i + 0x8000));
