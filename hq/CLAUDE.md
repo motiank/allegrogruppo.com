@@ -261,6 +261,15 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   `failedPapersWhy` per reason), never as a cut JSON string — 277 failures crashed the finish and left the run `open`. The System page
   card now shows WHY ("הסיבה: the site answered 403 (277)"). Test `test/test_legal_sync.mjs`. Fact: since 2026-11-21 every paper download
   from נט המשפט answered 403 to the extension (0 new papers in all 5 production runs); the case lists still come through.
+  **The archive by the court login, one store by case** (2026-11-28, owner: "use the person logged in as the indicator of the correct
+  storage; storage by the case number and an index per person"): no archive picker on the card. `start` makes a run WITHOUT a person;
+  the page sends the extension the plans of every person (`GET /joya/legal/sync/plan` with no person → `{ plans }`, each with
+  `probes` = cases only that person is a party of); after the login the extension opens a probe case of each archive — the one whose
+  paper folder opens names the archive — and calls `POST /joya/legal/sync/:id/person` (`setPerson`; `siteUser` = the page's greeting,
+  for the record). No match → phase `nomatch`, the run is `failed`. `putCase` before `setPerson` is a CONFLICT; `agentPoll` skips
+  runs without a person. The owner's archive is one store (`~/legal/cases/<case>`, `~/legal/index.json` with `people` per case,
+  `~/legal/catalog.json` read by the admin; `restructure.mjs` did the move on 2026-11-28, 1,486 duplicate papers to `~/legal/_trash`).
+  Extension 1.2.0 (reload it).
 - **Bank update from the bank site** (2026-11-22, owner: "the same way we have with the legal"): a card on the System page
   (`client/BankUpdate.js`) for a Chrome with the Joya browser extension (`../joya-extension/`, one extension for the legal and the bank
   jobs — progress messages carry `job`); `src/services/bankSync.js` = a pass-through to the admin's `/local-api/v1/bank/sync/*` with the

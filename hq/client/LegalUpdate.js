@@ -3,16 +3,17 @@
 // installed"). The Joya Legal extension (../../legal-extension) marks the page when it is installed; a phone's Chrome
 // cannot hold an extension, so the button never shows there. Without the extension the card shows only while an
 // update is still being processed, as a status line. Server side: src/services/legalSync.js.
+// No archive picker (owner 2026-11-28): the extension opens a probe case of each archive after the login; the one that
+// opens says whose login it is, and the run files into that archive.
 import React from 'react';
 import { createUseStyles, useTheme } from 'react-jss';
-import { api, qs } from './api.js';
+import { api } from './api.js';
 import { useT } from './i18n/index.js';
 import { Card, Btn, Badge, fmtWhen } from './ui.js';
 
 const useStyles = createUseStyles((theme) => ({
   row: { display: 'flex', gap: '0.7rem', flexWrap: 'wrap', alignItems: 'center', fontSize: '0.86rem', marginBottom: '0.4rem' },
   note: { fontSize: '0.82rem', color: theme.textSecondary, margin: '0 0 0.5rem', lineHeight: 1.5 },
-  sel: { background: 'transparent', color: 'inherit', border: `1px solid ${theme.border}`, borderRadius: 6, padding: '0.2rem 0.4rem', font: 'inherit' },
   prog: { fontSize: '0.88rem', margin: '0.3rem 0', fontWeight: 600 },
   err: { color: '#f2a3a8', fontSize: '0.82rem' },
   list: { margin: '0.3rem 0 0', padding: 0, listStyle: 'none', fontSize: '0.82rem' },
@@ -30,12 +31,11 @@ export default function LegalUpdate() {
   const { t } = useT();
   const [ext, setExt] = React.useState(extVersion());
   const [state, setState] = React.useState(null);
-  const [person, setPerson] = React.useState('');
   const [prog, setProg] = React.useState(null); // the extension's last message
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState(null);
 
-  const load = React.useCallback(() => api('/legal/sync/state').then((s) => { setState(s); setPerson((p) => p || s.mine || s.people?.[0] || ''); }).catch(() => {}), []);
+  const load = React.useCallback(() => api('/legal/sync/state').then(setState).catch(() => {}), []);
 
   React.useEffect(() => {
     const on = (ev) => {
@@ -67,9 +67,9 @@ export default function LegalUpdate() {
     setBusy(true);
     setProg(null);
     try {
-      const plan = await api(`/legal/sync/plan${qs({ person })}`);
-      const batch = await api('/legal/sync/start', { method: 'POST', body: { person } });
-      window.postMessage({ source: 'joya-page', type: 'start', job: 'legal', person, batchId: batch.id, plan }, window.location.origin);
+      const { plans } = await api('/legal/sync/plan'); // every archive; the extension picks the one the court login belongs to
+      const batch = await api('/legal/sync/start', { method: 'POST', body: {} });
+      window.postMessage({ source: 'joya-page', type: 'start', job: 'legal', batchId: batch.id, plans, mine: state?.mine || null }, window.location.origin);
       load();
     } catch (e) {
       setError(e);
@@ -79,13 +79,14 @@ export default function LegalUpdate() {
   const stop = () => window.postMessage({ source: 'joya-page', type: 'stop' }, window.location.origin);
   // an update left in the middle (the court tab or this page was closed): close it by hand
   const cancel = (id) => api(`/legal/sync/${id}/cancel`, { method: 'POST', body: { why: 'cancelled by the user' } }).then(load).catch(setError);
-  // only a batch that waits for processing blocks a new update; one left in the middle is replaced by a new start
-  const processing = (state?.batches || []).some((b) => b.person === person && (b.state === 'ready' || b.state === 'taken'));
+  // a batch that waits for processing blocks a new update of ITS archive; whose archive a new run is, the court login
+  // decides (owner 2026-11-28) — so the button stays free, and the extension stops at once when that archive is busy
 
   if (!state || (!ext && !active)) return null;
   const line = () => {
     if (!prog) return null;
     if (prog.phase === 'done') return t('joya.legalSync.phase.done', { cases: prog.summary?.casesChecked ?? 0, papers: prog.summary?.newPapers ?? 0 });
+    if (prog.phase === 'nomatch') return t('joya.legalSync.phase.nomatch', { people: (state.people || []).join(' / ') });
     if (/tab was closed/.test(prog.text || '')) return t('joya.legalSync.tabClosed', { papers: prog.summary?.newPapers ?? 0 });
     const key = `joya.legalSync.phase.${prog.phase}`;
     const s = t(key, { text: prog.text || '' });
@@ -103,20 +104,13 @@ export default function LegalUpdate() {
       title={t('joya.legalSync.title')}
       right={
         ext ? (
-          busy ? <Btn small onClick={stop}>{t('joya.legalSync.stop')}</Btn> : <Btn small kind="primary" onClick={start} disabled={!person || processing}>{t('joya.legalSync.button')}</Btn>
+          busy ? <Btn small onClick={stop}>{t('joya.legalSync.stop')}</Btn> : <Btn small kind="primary" onClick={start}>{t('joya.legalSync.button')}</Btn>
         ) : null
       }
     >
       {ext ? (
         <div className={c.row}>
-          {state.people?.length > 1 ? (
-            <label>
-              {t('joya.legalSync.person')}{' '}
-              <select className={c.sel} value={person} onChange={(e) => setPerson(e.target.value)} disabled={busy}>
-                {state.people.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
-            </label>
-          ) : null}
+          {prog?.person ? <Badge tone="ok">{t('joya.legalSync.archiveOf', { person: prog.person })}</Badge> : null}
           <Badge tone={state.agent?.online ? 'ok' : 'warn'} title={state.agent?.lastSeen ? fmtWhen(state.agent.lastSeen) : undefined}>
             {t(state.agent?.online ? 'joya.legalSync.agentOn' : 'joya.legalSync.agentOff')}
           </Badge>

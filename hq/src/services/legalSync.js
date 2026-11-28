@@ -56,6 +56,7 @@ const save = (b) => writeJson(path.join(dirOf(b.id), 'batch.json'), b);
 const brief = (b) => ({
   id: b.id,
   person: b.person,
+  siteUser: b.siteUser || null,
   by: b.by,
   state: b.state, // open (the extension is sending) | ready (waits for the agent) | taken (the agent works) | done | failed
   startedAt: b.startedAt,
@@ -93,8 +94,9 @@ export function listBatches(limit = 6) {
   return out.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1)).slice(0, limit).map(brief);
 }
 
-export function start({ person, by }) {
-  if (!/^[a-z]{2,20}$/.test(String(person || ''))) throw err('BAD_REQUEST', 'person is required');
+const okPerson = (p) => /^[a-z]{2,20}$/.test(String(p || ''));
+/** A run of `person` that is still open is replaced; one that waits for the agent or is being processed blocks a new one. */
+function freePerson(person) {
   const busy = listBatches(20).find((b) => b.person === person && ['open', 'ready', 'taken'].includes(b.state));
   if (busy && busy.state !== 'open') throw err('CONFLICT', 'an update of this archive is still being processed');
   if (busy) {
@@ -105,8 +107,35 @@ export function start({ person, by }) {
     removeFiles(old);
     save(old);
   }
+}
+
+// Since 2026-11-28 (owner: "use the person logged in on the court site as the indicator of the correct storage") a run
+// starts WITHOUT a person: the extension finds out whose login it is (a probe case of each archive) and tells us with
+// setPerson. A person given here is still accepted (the old page).
+export function start({ person = null, by }) {
+  if (person != null && person !== '' && !okPerson(person)) throw err('BAD_REQUEST', 'bad person');
+  person = person || null;
+  if (person) freePerson(person);
   const id = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
   const b = { id, person, by: by || null, state: 'open', startedAt: new Date().toISOString(), cases: {}, files: {} };
+  save(b);
+  return brief(b);
+}
+
+/** The extension found whose court login it is: the run now belongs to that person's archive. */
+export function setPerson(id, { person, siteUser } = {}) {
+  const b = load(id);
+  if (b.state !== 'open') throw err('CONFLICT', 'this update run is closed');
+  if (!okPerson(person)) throw err('BAD_REQUEST', 'bad person');
+  if (b.person && b.person !== person) throw err('CONFLICT', `this run belongs to ${b.person}`);
+  if (!b.person) {
+    const me = b.id;
+    const busy = listBatches(20).find((x) => x.id !== me && x.person === person && ['open', 'ready', 'taken'].includes(x.state));
+    if (busy && busy.state !== 'open') throw err('CONFLICT', 'an update of this archive is still being processed');
+    if (busy) freePerson(person);
+  }
+  b.person = person;
+  if (siteUser) b.siteUser = String(siteUser).slice(0, 80); // the name the court page showed, for the record
   save(b);
   return brief(b);
 }
@@ -118,6 +147,7 @@ const ROW_FIELDS = ['DocumentID', 'DocumentType', 'DocumentDesc', 'PresentationD
 export function putCase(id, c) {
   const b = load(id);
   if (b.state !== 'open') throw err('CONFLICT', 'this update run is closed');
+  if (!b.person) throw err('CONFLICT', 'whose archive this run is was not told yet (setPerson)');
   if (!/^\d+-\d\d-\d\d$/.test(String(c?.number || '')) || !Number.isInteger(Number(c?.caseID))) throw err('BAD_REQUEST', 'bad case');
   const rows = (Array.isArray(c.rows) ? c.rows : []).slice(0, 5000).map((r) => {
     const o = {};
@@ -196,7 +226,12 @@ export function finish(id, summary) {
   b.finishedAt = new Date().toISOString();
   b.summary = compact(summary);
   for (const f of fs.readdirSync(dirOf(id))) if (f.endsWith('.part')) fs.rmSync(path.join(dirOf(id), f), { force: true });
-  if (!Object.keys(b.files).length && !b.summary?.newCases) {
+  if (!b.person) {
+    b.state = 'failed';
+    b.doneAt = b.finishedAt;
+    b.error = 'the court login did not match any archive';
+    removeFiles(b);
+  } else if (!Object.keys(b.files).length && !b.summary?.newCases) {
     b.state = 'done';
     b.doneAt = b.finishedAt;
     b.result = { nothingNew: true };
@@ -231,7 +266,7 @@ export function agentPoll({ host } = {}) {
   const ids = fs.readdirSync(INBOX).filter(okId).sort();
   for (const id of ids) {
     const b = readJson(path.join(INBOX, id, 'batch.json'));
-    if (!b || (b.state !== 'ready' && b.state !== 'taken')) continue;
+    if (!b || !b.person || (b.state !== 'ready' && b.state !== 'taken')) continue;
     b.state = 'taken';
     b.takenAt = new Date().toISOString();
     save(b);

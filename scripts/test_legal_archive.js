@@ -3,7 +3,7 @@
 // No Drive and no DB.  Run: node --test scripts/test_legal_archive.js
 import test from "node:test";
 import assert from "node:assert/strict";
-import { norm, skeleton, isoDate, datesAhead, keyFacts, caseHead, matchScore, allCases, listCases, findCase, hearings, searchDocuments, peopleOf, documentByDriveId, documentById } from "../admin/server/modules/legalArchive.js";
+import { norm, skeleton, isoDate, datesAhead, keyFacts, caseHead, matchScore, allCases, listCases, findCase, hearings, searchDocuments, peopleOf, documentByDriveId, documentById, splitCatalog, syncPlan } from "../admin/server/modules/legalArchive.js";
 
 const DAY = "2026-11-18";
 const doc = (id, date, type, extra = {}) => ({ documentID: id, date, type, detail: "", by: "", kind: "document", attachmentOf: 0, file: `${date} ${type} [${id}].pdf`, key: false, description: type, descriptionSource: "rule", driveId: `drv${id}`, textDriveId: "", ...extra });
@@ -127,4 +127,22 @@ test("papers by words", () => {
   assert.equal(searchDocuments(catalogs, { q: "מכחישים" }).rows[0].documentID, 12);
   assert.equal(searchDocuments(catalogs, { from: "2026-11-01" }).total, 1);
   assert.equal(searchDocuments(catalogs, { q: "תביעה", limit: 1 }).rows.length, 1);
+});
+
+test("the one catalog of the new layout is split per person; the plan's probes are the person's own cases", () => {
+  const one = { builtAt: "2026-11-28T20:00:00Z", people: ["moti", "itzik"], cases: [{ ...bludman, people: ["moti", "itzik"] }, { ...closed, people: ["itzik"] }, { ...appeal, people: ["itzik"] }, { ...notSaved, people: ["itzik"] }] };
+  const split = splitCatalog(one, { catalogId: "cat1", modifiedTime: "2026-11-28T20:01:00Z" });
+  assert.deepEqual(split.map((c) => [c.person, c.cases.length, c.catalogId]), [["moti", 1, "cat1"], ["itzik", 4, "cat1"]]);
+  assert.deepEqual(peopleOf(split).map((p) => [p.person, p.cases, p.saved, p.open]), [["moti", 1, 1, 1], ["itzik", 4, 3, 2]]);
+  assert.deepEqual(allCases(split).find((c) => c.number === "68499-05-26").people, ["moti", "itzik"]);
+  // probes: cases no other person is a party of — open and saved first, newest first; none for moti (his only case is shared)
+  const itzik = syncPlan(split, "itzik");
+  assert.deepEqual(itzik.probes.map((p) => [p.number, p.open]), [["51710-09-26", true], ["64015-08-23", false], ["5757-07-15", false]]); // open + saved first, a case not saved last
+  assert.equal(itzik.cases.length, 4);
+  assert.deepEqual(syncPlan(split, "moti").probes, []);
+  // the old layout gives the same probes
+  assert.deepEqual(syncPlan(catalogs, "itzik").probes.map((p) => p.number), ["51710-09-26", "64015-08-23", "5757-07-15"]);
+  assert.equal(syncPlan(catalogs, "nobody"), null);
+  // a catalog without a people list: every case to everyone named in the cases
+  assert.deepEqual(splitCatalog({ cases: [{ number: "1-01-26", people: ["a"] }, { number: "2-01-26" }] }).map((c) => [c.person, c.cases.length]), [["a", 2]]);
 });

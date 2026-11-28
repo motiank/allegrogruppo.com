@@ -34,3 +34,42 @@ test('a summary too long even after the cut is still valid JSON', () => {
   assert.equal(m.failedPapersCount, 40);
   assert.equal('failedPapers' in m, false);
 });
+
+// a run starts without a person; the extension names the archive after it has seen whose court login it is
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+test('start without a person, setPerson from the login, finish: a run without a person fails', async () => {
+  const inbox = fs.mkdtempSync(path.join(os.tmpdir(), 'joya-legal-inbox-'));
+  process.env.JOYA_LEGAL_INBOX = inbox;
+  const sync = await import('../src/services/legalSync.js?inbox=' + encodeURIComponent(inbox));
+  const b = sync.start({ by: 'eatalia' });
+  assert.equal(b.person, null);
+  assert.equal(b.state, 'open');
+  // papers cannot come before the archive is known
+  assert.throws(() => sync.putCase(b.id, { caseID: 1, number: '1-01-26', rows: [] }), /setPerson/);
+  // the login matched nobody → the run closes as failed
+  const gone = sync.finish(b.id, { casesChecked: 0 });
+  assert.equal(gone.state, 'failed');
+  assert.match(gone.error, /did not match/);
+  // a second run: the login is itzik's
+  const c = sync.start({ by: 'eatalia' });
+  assert.throws(() => sync.setPerson(c.id, { person: 'Itzik!' }), /bad person/);
+  const named = sync.setPerson(c.id, { person: 'itzik', siteUser: 'שלום יצחק' });
+  assert.equal(named.person, 'itzik');
+  assert.equal(named.siteUser, 'שלום יצחק');
+  assert.throws(() => sync.setPerson(c.id, { person: 'moti' }), /belongs to itzik/);
+  assert.deepEqual(sync.putCase(c.id, { caseID: 7, number: '7-01-26', name: 'x', rows: [{ DocumentID: 5, DocumentType: 'החלטה' }] }), { ok: true, rows: 1 });
+  // the agent sees only runs with a person that are ready
+  assert.equal(sync.agentPoll({ host: 'pc' }).batch, null);
+  const done = sync.finish(c.id, { casesChecked: 1, newPapers: 0 });
+  assert.equal(done.state, 'done'); // nothing new → closed at once
+  // a run still open for itzik is replaced when a new run turns out to be itzik's too
+  const d = sync.start({ by: 'eatalia' });
+  const e = sync.start({ by: 'eatalia' });
+  sync.setPerson(d.id, { person: 'itzik' });
+  sync.setPerson(e.id, { person: 'itzik' });
+  assert.equal(sync.listBatches().find((x) => x.id === d.id).state, 'failed');
+  fs.rmSync(inbox, { recursive: true, force: true });
+});

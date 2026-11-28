@@ -1,6 +1,8 @@
 // The manager of an update run. Started only by the Joya HQ System page (through hq.js). Two jobs share it:
 //   job 'legal' (this file) — נט המשפט:
 //   1. opens נט המשפט in a normal tab and waits until the USER has logged in (it never touches the login);
+//   1b. finds out WHOSE login it is (owner 2026-11-28, no archive picker): it opens a probe case of each archive — a case
+//       only that person is a party of — and the one whose paper folder opens names the archive; Joya is told;
 //   2. for every open case of the plan: finds the case, opens its paper folder, reads the paper list;
 //   3. asks the site for each paper the archive does not hold (the page's own form request — what the "הורדת מסמך"
 //      icon sends; the site answers with a short-lived address of the file) and hands the PDF to the Joya page;
@@ -38,7 +40,8 @@ chrome.runtime.onConnect.addListener((port) => {
 
 function say(r, phase, text, extra = {}) {
   r.last = text;
-  try { r.port.postMessage({ type: 'progress', job: r.job || 'legal', phase, text, ...extra }); } catch { r.stop = true; }
+  if (extra.person) r.person = extra.person;
+  try { r.port.postMessage({ type: 'progress', job: r.job || 'legal', phase, text, person: r.person || null, ...extra }); } catch { r.stop = true; }
 }
 
 function toJoya(r, path, body) {
@@ -141,12 +144,34 @@ async function openCase(r, number) {
   throw new Error('the paper list of the case did not open');
 }
 
-async function update(r, { person, batchId, plan, only }) {
-  const cases = (plan?.cases || []).filter((c) => c.open && (!only || only.includes(c.number)));
+/** Whose login is this? The first archive whose probe case opens (its paper folder is found). null = none of them. */
+async function whoseLogin(r, plans, mine) {
+  const order = [...plans].sort((a, b) => (a.person === mine ? -1 : 0) - (b.person === mine ? -1 : 0));
+  for (const p of order) {
+    for (const probe of p.probes || []) {
+      if (r.stop) return null;
+      say(r, 'probe', `${probe.number}`, { person: null });
+      try {
+        await openCase(r, probe.number);
+        return p.person;
+      } catch (e) {
+        if (e.message === 'LOGIN' || /tab was closed/.test(e.message || '')) throw e;
+        // not this person's case (or the site did not answer): try the next probe
+      }
+    }
+  }
+  return null;
+}
+
+async function update(r, m) {
+  const { batchId, only } = m;
+  let { person, plan } = m;
+  const plans = Array.isArray(m.plans) ? m.plans : plan ? [plan] : [];
+  let cases = [];
+  const pick = () => { cases = (plan?.cases || []).filter((c) => c.open && (!only || only.includes(c.number))); };
   // newest first: the case number ends with month-year
   const ym = (n) => { const m = /-(\d\d)-(\d\d)$/.exec(n || ''); return m ? Number(m[2]) * 100 + Number(m[1]) : 0; };
-  cases.sort((a, b) => ym(b.number) - ym(a.number));
-  const sum = { person, casesPlanned: cases.length, casesChecked: 0, newPapers: 0, bytes: 0, failedCases: [], failedPapers: [], stopped: false };
+  const sum = { person, casesPlanned: 0, casesChecked: 0, newPapers: 0, bytes: 0, failedCases: [], failedPapers: [], stopped: false };
 
   // However the run ends, Joya is told: papers already fetched go on to processing; a run with none is closed,
   // so the update button is free again at once.
@@ -172,6 +197,21 @@ async function update(r, { person, batchId, plan, only }) {
   r.tabId = tab.id;
   say(r, 'login', 'log in to נט המשפט in the tab that opened');
   if (!(await waitForLogin(r))) return close(r.stop ? '' : 'no login within 15 minutes');
+
+  if (!person) {
+    // whose login? (the page sent every archive's plan)
+    person = await whoseLogin(r, plans, m.mine);
+    if (r.stop) return close('');
+    if (!person) { say(r, 'nomatch', 'the court login matches no archive'); return close('the court login matches no archive'); }
+    plan = plans.find((p) => p.person === person);
+    const w = await ask(r.tabId, { cmd: 'where' });
+    await toJoya(r, `/legal/sync/${batchId}/person`, { json: { person, siteUser: w?.userName || '' } });
+    say(r, 'person', person, { person });
+  }
+  sum.person = person;
+  pick();
+  cases.sort((a, b) => ym(b.number) - ym(a.number));
+  sum.casesPlanned = cases.length;
 
   for (let i = 0; i < cases.length && !r.stop; i++) {
     const c = cases[i];

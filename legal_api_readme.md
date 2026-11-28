@@ -11,21 +11,24 @@ routes), mounted in `admin/server/server.js` before the Local Data API. Tests: `
 
 ## Where the data comes from
 
-The owner's machine keeps the archive in `~/legal/<person>/` (tools in `~/legal/_tools`, Node.js):
+The owner's machine keeps the archive in `~/legal/` (tools in `~/legal/_tools`, Node.js). Since 2026-11-28 it is **one
+store by case number** with an index per person (owner: a case both owners are a party of was stored twice):
 
 | Step | Tool | Result |
 |---|---|---|
-| Download the papers from the court site | the download tools in `<person>/_tools` | one folder per case, `index.json` |
-| Text of every paper (OCR for scans) | `text.mjs` | `<case>/.text/<documentID>.txt` |
+| Download the papers from the court site | the Joya extension + `file_in.mjs` (the old download tools' notes stay in `people/<person>/_tools`) | `cases/<YY-MM number name>/`, one folder per case, every paper once; `index.json` (`people` per case) |
+| Text of every paper (OCR for scans) | `text.mjs` | `cases/<case>/.text/<documentID>.txt` |
 | AI description of the key papers | `describe.mjs` | cache in `~/legal/_cache/doc` |
-| AI story of every case | `history.mjs` | cache in `~/legal/_cache/case` |
-| Build the catalog | `catalog.mjs <person>` | `cases.json`, `<case>/case.json`, **`catalog.json`** |
-| Copy to Drive | `drive_upload.mjs` | the Drive folder "legal" (only new / changed files) |
+| AI story of every case | `history.mjs` | cache in `~/legal/_cache/case/<caseID>.json` |
+| Build the catalog | `catalog.mjs` | **`catalog.json`** (everything, `people` per case), `cases/<case>/case.json`, `people/<person>/cases.json` |
+| Copy to Drive | `drive_upload.mjs` | the Drive folder "legal" (only new / changed files; `--migrate` once moved the old layout) |
 
-The admin reads **`<person>/catalog.json`** from Drive with the invoice agent's Google login (`INVOICE_DRIVE_CREDENTIALS`,
-`INVOICE_DRIVE_TOKEN`; that login uploaded the files, so its `drive.file` scope sees them). Root folder:
-`LEGAL_ARCHIVE_FOLDER` (default: the owner's "legal" folder). The catalogs stay 5 minutes in memory. Nothing is stored
-in a database and nothing is written to Drive. After new downloads: run `catalog.mjs` for the person, then
+The admin reads **`catalog.json`** from the root of the Drive folder with the invoice agent's Google login
+(`INVOICE_DRIVE_CREDENTIALS`, `INVOICE_DRIVE_TOKEN`; that login uploaded the files, so its `drive.file` scope sees them).
+Root folder: `LEGAL_ARCHIVE_FOLDER` (default: the owner's "legal" folder). Inside the admin the one catalog is split into
+one catalog per person (a case goes to each of its `people`), so every endpoint's `person` filter works as before; the old
+layout (`<person>/catalog.json`) is still read when the root has no `catalog.json`. The catalogs stay 5 minutes in memory.
+Nothing is stored in a database and nothing is written to Drive. After new downloads: run `catalog.mjs`, then
 `drive_upload.mjs` — the API shows the change within 5 minutes.
 
 The stories, summaries, outcomes and descriptions were **written by AI from the papers**. The papers decide.

@@ -280,6 +280,16 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   admin only), calcs `legal_*` — see `hq/CLAUDE.md`. Tests `node --test scripts/test_legal_archive.js` (no Drive, no DB). Deployed
   2026-11-18 (`313adb9`: pull, `allegro-admin` restart, hq build, `joya-hq` + `joya-runner` restart; no new settings needed; the
   API answered on the droplet — people, name search, hearings, a 6 MB PDF).
+  **One store by case number + the archive by the court login** (2026-11-28, owner: a case both owners are a party of was stored
+  twice, 1,486 papers; "use the person logged in on the court site as the indicator of the correct storage"): the owner's machine
+  keeps `~/legal/cases/<case>/` once per case, `~/legal/index.json` with `people` per case, `~/legal/people/<person>/` (the site's
+  list, notes) and ONE `~/legal/catalog.json` (`people` per case) — `~/legal/_tools/restructure.mjs` moved the old `<person>/`
+  folders (second copies → `~/legal/_trash`, delete when happy; `drive_upload.mjs --migrate` moved the same in Drive, no re-upload).
+  The admin (`legalArchive.js` `splitCatalog`) reads the root `catalog.json` and splits it per person, so every `person` filter and
+  the Legal API stay as they were; the old layout is still read when the root has no catalog. `GET /legal/sync/plan` adds `probes`
+  (cases only that person is a party of) and `person=all` → `{ plans }`: the Joya extension (1.2.0) opens a probe case of each archive
+  after the login and files into the archive whose case opened; no archive picker. Tests `scripts/test_legal_archive.js`,
+  `hq/test/test_legal_sync.mjs`.
 - **Bank update from the bank site** (2026-11-22, owner: "update the bank data in the system the same way we have with the legal: click
   the button, it opens the login to the Poalim bank, downloads the missing bank data of the Allegro account and the Pasta Lina account
   and pushes it to the database — the transactions, the transfers, and the new cheque images"): the Joya browser extension

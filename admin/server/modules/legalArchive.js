@@ -2,10 +2,14 @@
 // the owner's machine builds (~/legal/_tools: catalog.mjs, drive_upload.mjs). Owner 2026-11-18: "create api in the
 // allegro admin that manage the legal part … complete browsing and download of any file", for Joya's Legal area and
 // questions like "what was the story with <a claimant>", "what was the verdict", "the last decision", "when is the
-// next hearing". Structure in Drive:
-//   <root folder>/<person>/catalog.json                     { person, builtAt, cases: [ case … ] }
-//   <root folder>/<person>/<YY-MM number name>/<paper>.pdf  the court papers
-//   <root folder>/<person>/<YY-MM number name>/.text/<documentID>.txt   the paper's plain text (OCR for scans)
+// next hearing". Structure in Drive (since 2026-11-28 one store by case number — owner: "storage by the case number and
+// an index per person"; a case both owners are a party of is kept once, `people` names them):
+//   <root folder>/catalog.json                              { builtAt, people: [...], cases: [ { …case, people: ["moti", "itzik"] } … ] }
+//   <root folder>/cases/<YY-MM number name>/<paper>.pdf     the court papers
+//   <root folder>/cases/<YY-MM number name>/.text/<documentID>.txt   the paper's plain text (OCR for scans)
+//   <root folder>/people/<person>/                          the person's own files (the site's case list, notes)
+// The old layout (<root>/<person>/catalog.json + <person>/<case folder>/…, a shared case stored twice) is still read
+// when the root has no catalog.json. Inside this module both look the same: one catalog per person (`splitCatalog`).
 // A case: caseID, number ("68499-05-26"), name, court, type, subject, status ("פתוח" | "סגור"), opened, closed, folder,
 // downloaded, scope ("all" | "claim_and_verdict" — a closed case holds only the opening paper and the verdict),
 // complete, summary (1–2 Hebrew sentences), history (the long story), outcome, amount, parties [{ role, name }],
@@ -282,8 +286,13 @@ export async function loadLegalArchive({ fresh = false } = {}) {
   }
   try {
     const files = driveFiles();
-    const r = await files.list({ q: `${driveQuote(legalRootId())} in parents and mimeType='${FOLDER}' and trashed=false`, fields: "files(id,name)", pageSize: 50 });
     const out = [];
+    // the new layout: one catalog.json in the root, with the people of every case
+    const rootCat = await files.list({ q: `name='catalog.json' and ${driveQuote(legalRootId())} in parents and trashed=false`, fields: "files(id,name,modifiedTime)", pageSize: 1 });
+    const rootFile = rootCat.data.files?.[0];
+    const cat = rootFile ? await readDriveJson(rootFile.id) : null;
+    if (cat && Array.isArray(cat.cases)) out.push(...splitCatalog(cat, { catalogId: rootFile.id, modifiedTime: rootFile.modifiedTime, folderId: legalRootId() }));
+    const r = out.length ? { data: { files: [] } } : await files.list({ q: `${driveQuote(legalRootId())} in parents and mimeType='${FOLDER}' and trashed=false`, fields: "files(id,name)", pageSize: 50 });
     for (const folder of r.data.files || []) {
       const idx = await files.list({ q: `name='catalog.json' and ${driveQuote(folder.id)} in parents and trashed=false`, fields: "files(id,name,modifiedTime)", pageSize: 1 });
       const file = idx.data.files?.[0];
@@ -301,14 +310,42 @@ export async function loadLegalArchive({ fresh = false } = {}) {
 export const forgetLegalArchive = () => (cache = { at: 0, value: null, error: null });
 
 /** The people of the archive with their counts: [{ person, cases, saved, open, documents, builtAt }]. */
+/**
+ * The one catalog of the new layout as one catalog per person (the shape the rest of this module works with):
+ * a case goes to every person in its `people`. A case without `people` goes to everyone.
+ */
+export function splitCatalog(cat, file = {}) {
+  const cases = Array.isArray(cat?.cases) ? cat.cases : [];
+  const people = Array.isArray(cat?.people) && cat.people.length ? cat.people : [...new Set(cases.flatMap((c) => c.people || []))];
+  return people.map((person) => ({
+    person,
+    folderId: file.folderId || null,
+    catalogId: file.catalogId || null,
+    modifiedTime: file.modifiedTime || null,
+    builtAt: cat.builtAt || null,
+    cases: cases.filter((c) => !Array.isArray(c.people) || !c.people.length || c.people.includes(person)),
+  }));
+}
+
 // The update plan of one person, for the browser extension that reads נט המשפט (owner 2026-11-19): every known case
 // with the ids of the papers the archive already holds, so the extension asks the site only for what is new.
+// `probes` (2026-11-28): up to 3 cases of this person that no other person is a party of (open and saved first) — the
+// extension opens one before the run: it opens only when the court login is this person's, so the archive is chosen by
+// the login and a run with the wrong login stops at once.
 export function syncPlan(catalogs, person) {
   const cat = catalogs.find((c) => c.person === person);
   if (!cat) return null;
+  const peopleOfCase = new Map(allCases(catalogs).map((c) => [c.number, c.people]));
+  const rank = (c) => (c.status === "פתוח" ? 0 : 2) + (c.downloaded ? 0 : 1);
+  const probes = (cat.cases || [])
+    .filter((c) => (peopleOfCase.get(c.number) || []).length === 1 && /^\d+-\d\d-\d\d$/.test(c.number || ""))
+    .sort((a, b) => rank(a) - rank(b) || newestFirst(a, b))
+    .slice(0, 3)
+    .map((c) => ({ number: c.number, caseID: c.caseID || null, name: c.name || "", open: c.status === "פתוח" }));
   return {
     person,
     builtAt: cat.builtAt || null,
+    probes,
     cases: (cat.cases || []).map((c) => ({
       number: c.number,
       caseID: c.caseID || null,

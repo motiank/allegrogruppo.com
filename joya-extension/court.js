@@ -7,6 +7,8 @@
   const setValue = (el, v) => { el.focus(); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
   const firstCaseNumber = () => (document.body.innerText.match(/\b\d{1,6}-\d{2}-\d{2}\b/) || [null])[0];
   const generalError = () => /שגיאה כללית/.test(document.body.innerText.slice(0, 4000));
+  // the greeting of the personal area, when the page has one ("שלום <name>") — only recorded with the run, never a decision
+  const userName = () => (document.body.innerText.slice(0, 4000).match(/שלום[,:]?\s+([^\n|·]{2,40}?)(?=\s*(?:\n|\||·|$))/) || [null, ''])[1].trim();
 
   // Clicks are done by court_main.js, in the page's own world: many links of this site are "javascript:" links, and
   // the browser blocks those when an extension's own script clicks them.
@@ -21,7 +23,7 @@
   }
 
   const handlers = {
-    where: () => ({ path: location.pathname, title: document.title, hasSearch: !!$(H + 'BamaCaseNumberTextBoxHT'), generalError: generalError(), firstCase: firstCaseNumber() }),
+    where: () => ({ path: location.pathname, title: document.title, hasSearch: !!$(H + 'BamaCaseNumberTextBoxHT'), generalError: generalError(), firstCase: firstCaseNumber(), userName: userName() }),
     openCase: async ({ number }) => {
       const m = /^(\d+)-(\d\d)-(\d\d)$/.exec(number);
       const no = $(H + 'BamaCaseNumberTextBoxHT'), my = $(H + 'BamaMonthYearTextBoxHT'), go = $(H + 'SearchHeaderCaseButton');

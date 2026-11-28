@@ -341,8 +341,10 @@ r.get(
     return { agent: legalSync.agentState(), batches: legalSync.listBatches(), people, mine: people.includes(me) ? me : null };
   }),
 );
-r.get('/joya/legal/sync/plan', requireAdmin, h(async (req) => (await legalGet('/sync/plan', { person: req.query.person, fresh: 1 })).data));
+// no person → the plans of every person ({ plans }); the extension finds out whose login it is with the plans' probes
+r.get('/joya/legal/sync/plan', requireAdmin, h(async (req) => (await legalGet('/sync/plan', { person: req.query.person || 'all', fresh: 1 })).data));
 r.post('/joya/legal/sync/start', requireAdmin, h(async (req) => legalSync.start({ person: req.body?.person, by: req.joya.username })));
+r.post('/joya/legal/sync/:id/person', requireAdmin, h(async (req) => legalSync.setPerson(req.params.id, req.body || {})));
 r.post('/joya/legal/sync/:id/case', requireAdmin, h(async (req) => legalSync.putCase(req.params.id, req.body)));
 r.post(
   '/joya/legal/sync/:id/file',
