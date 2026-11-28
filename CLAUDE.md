@@ -288,8 +288,10 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   The admin (`legalArchive.js` `splitCatalog`) reads the root `catalog.json` and splits it per person, so every `person` filter and
   the Legal API stay as they were; the old layout is still read when the root has no catalog. `GET /legal/sync/plan` adds `probes`
   (cases only that person is a party of) and `person=all` → `{ plans }`: the Joya extension (1.2.0) opens a probe case of each archive
-  after the login and files into the archive whose case opened; no archive picker. Tests `scripts/test_legal_archive.js`,
-  `hq/test/test_legal_sync.mjs`.
+  after the login and files into the archive whose case opened; no archive picker. First check (same day, owner: the page shows
+  his ID number at the top): `~/legal/people/<person>/person.json` `{ idNumber }` → the catalog's `peopleInfo` holds a salted
+  SHA-256 only → the plan passes it → the extension (1.2.1) hashes the number the page shows; the probes are the fallback.
+  Tests `scripts/test_legal_archive.js`, `hq/test/test_legal_sync.mjs`.
 - **Bank update from the bank site** (2026-11-22, owner: "update the bank data in the system the same way we have with the legal: click
   the button, it opens the login to the Poalim bank, downloads the missing bank data of the Allegro account and the Pasta Lina account
   and pushes it to the database — the transactions, the transfers, and the new cheque images"): the Joya browser extension

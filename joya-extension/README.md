@@ -16,8 +16,10 @@ button of the site, and saves nothing on this computer.
 
 1. Joya HQ → System → "עדכן מנט המשפט" (the card shows only in a Chrome that has this extension — never on a phone).
 2. The extension opens נט המשפט in a normal tab. You log in (government login, phone approval).
-2b. It finds out whose login it is (since 1.2.0, no archive picker): it opens a probe case of each archive — a case only
-   that person is a party of — and the one whose "תיק נייר" opens names the archive. A login that matches no archive
+2b. It finds out whose login it is (since 1.2.0, no archive picker): the ID number the personal area shows at the top is
+   hashed with each archive's salt and compared with the archive's `idHash` (the number itself goes nowhere; the owner keeps
+   it in `~/legal/people/<person>/person.json`). Without a number, or with no match and an archive without a hash, it opens a
+   probe case of each archive — a case only that person is a party of — and the one whose "תיק נייר" opens names the archive. A login that matches no archive
    stops the run with a clear message (log out on the site, log in with the right user, press the button again).
 3. For every OPEN case of that archive it opens the case's paper folder, reads the paper list, and asks the
    site for each paper the archive does not hold — the same request the "הורדת מסמך" icon sends. The PDF goes straight

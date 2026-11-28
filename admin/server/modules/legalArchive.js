@@ -4,7 +4,7 @@
 // questions like "what was the story with <a claimant>", "what was the verdict", "the last decision", "when is the
 // next hearing". Structure in Drive (since 2026-11-28 one store by case number — owner: "storage by the case number and
 // an index per person"; a case both owners are a party of is kept once, `people` names them):
-//   <root folder>/catalog.json                              { builtAt, people: [...], cases: [ { …case, people: ["moti", "itzik"] } … ] }
+//   <root folder>/catalog.json                              { builtAt, people: [...], peopleInfo: { <person>: { idSalt, idHash } }, cases: [ { …case, people: ["moti", "itzik"] } … ] }
 //   <root folder>/cases/<YY-MM number name>/<paper>.pdf     the court papers
 //   <root folder>/cases/<YY-MM number name>/.text/<documentID>.txt   the paper's plain text (OCR for scans)
 //   <root folder>/people/<person>/                          the person's own files (the site's case list, notes)
@@ -323,6 +323,10 @@ export function splitCatalog(cat, file = {}) {
     catalogId: file.catalogId || null,
     modifiedTime: file.modifiedTime || null,
     builtAt: cat.builtAt || null,
+    // a salted hash of the person's ID number (never the number): the court page shows the number of the person logged in,
+    // the extension hashes it the same way and knows at once whose login it is (owner 2026-11-28)
+    idHash: cat.peopleInfo?.[person]?.idHash || null,
+    idSalt: cat.peopleInfo?.[person]?.idSalt || null,
     cases: cases.filter((c) => !Array.isArray(c.people) || !c.people.length || c.people.includes(person)),
   }));
 }
@@ -345,6 +349,8 @@ export function syncPlan(catalogs, person) {
   return {
     person,
     builtAt: cat.builtAt || null,
+    idHash: cat.idHash || null, // sha256(`${idSalt}:${ID number}`) — the extension's first check; the probes are the second
+    idSalt: cat.idSalt || null,
     probes,
     cases: (cat.cases || []).map((c) => ({
       number: c.number,

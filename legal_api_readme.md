@@ -25,6 +25,9 @@ store by case number** with an index per person (owner: a case both owners are a
 
 The admin reads **`catalog.json`** from the root of the Drive folder with the invoice agent's Google login
 (`INVOICE_DRIVE_CREDENTIALS`, `INVOICE_DRIVE_TOKEN`; that login uploaded the files, so its `drive.file` scope sees them).
+`peopleInfo.<person>` holds a salted SHA-256 of the person's ID number (`idSalt`, `idHash`; the number itself stays in
+`~/legal/people/<person>/person.json` on the owner's machine): `GET /sync/plan` passes it on, the extension hashes the number the
+court page shows after the login and so knows whose archive the run is; the plan's `probes` are the second check.
 Root folder: `LEGAL_ARCHIVE_FOLDER` (default: the owner's "legal" folder). Inside the admin the one catalog is split into
 one catalog per person (a case goes to each of its `people`), so every endpoint's `person` filter works as before; the old
 layout (`<person>/catalog.json`) is still read when the root has no `catalog.json`. The catalogs stay 5 minutes in memory.

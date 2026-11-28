@@ -130,7 +130,7 @@ test("papers by words", () => {
 });
 
 test("the one catalog of the new layout is split per person; the plan's probes are the person's own cases", () => {
-  const one = { builtAt: "2026-11-28T20:00:00Z", people: ["moti", "itzik"], cases: [{ ...bludman, people: ["moti", "itzik"] }, { ...closed, people: ["itzik"] }, { ...appeal, people: ["itzik"] }, { ...notSaved, people: ["itzik"] }] };
+  const one = { builtAt: "2026-11-28T20:00:00Z", people: ["moti", "itzik"], peopleInfo: { itzik: { idSalt: "s1", idHash: "h1" } }, cases: [{ ...bludman, people: ["moti", "itzik"] }, { ...closed, people: ["itzik"] }, { ...appeal, people: ["itzik"] }, { ...notSaved, people: ["itzik"] }] };
   const split = splitCatalog(one, { catalogId: "cat1", modifiedTime: "2026-11-28T20:01:00Z" });
   assert.deepEqual(split.map((c) => [c.person, c.cases.length, c.catalogId]), [["moti", 1, "cat1"], ["itzik", 4, "cat1"]]);
   assert.deepEqual(peopleOf(split).map((p) => [p.person, p.cases, p.saved, p.open]), [["moti", 1, 1, 1], ["itzik", 4, 3, 2]]);
@@ -139,6 +139,8 @@ test("the one catalog of the new layout is split per person; the plan's probes a
   const itzik = syncPlan(split, "itzik");
   assert.deepEqual(itzik.probes.map((p) => [p.number, p.open]), [["51710-09-26", true], ["64015-08-23", false], ["5757-07-15", false]]); // open + saved first, a case not saved last
   assert.equal(itzik.cases.length, 4);
+  assert.deepEqual([itzik.idSalt, itzik.idHash], ["s1", "h1"]); // the salted hash of the ID number, never the number
+  assert.deepEqual([syncPlan(split, "moti").idSalt, syncPlan(split, "moti").idHash], [null, null]);
   assert.deepEqual(syncPlan(split, "moti").probes, []);
   // the old layout gives the same probes
   assert.deepEqual(syncPlan(catalogs, "itzik").probes.map((p) => p.number), ["51710-09-26", "64015-08-23", "5757-07-15"]);

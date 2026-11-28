@@ -269,7 +269,11 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   for the record). No match → phase `nomatch`, the run is `failed`. `putCase` before `setPerson` is a CONFLICT; `agentPoll` skips
   runs without a person. The owner's archive is one store (`~/legal/cases/<case>`, `~/legal/index.json` with `people` per case,
   `~/legal/catalog.json` read by the admin; `restructure.mjs` did the move on 2026-11-28, 1,486 duplicate papers to `~/legal/_trash`).
-  Extension 1.2.0 (reload it).
+  **By the ID number first** (same day, owner: "when logged in I see my id number on the top — maybe we can use it"): the owner's
+  `~/legal/people/<person>/person.json` `{ idNumber }` → `catalog.mjs` writes `peopleInfo.<person> = { idSalt, idHash }` (salted
+  SHA-256, the number stays on his machine) → the plan carries `idHash` / `idSalt` → `court.js` `where` reads `idNumber` from the
+  page head → `whoseLogin` hashes and compares, the probes only when that gives nothing. `siteUser` in the run = the greeting +
+  `***` + the last 3 digits. Extension 1.2.1 (reload it).
 - **Bank update from the bank site** (2026-11-22, owner: "the same way we have with the legal"): a card on the System page
   (`client/BankUpdate.js`) for a Chrome with the Joya browser extension (`../joya-extension/`, one extension for the legal and the bank
   jobs — progress messages carry `job`); `src/services/bankSync.js` = a pass-through to the admin's `/local-api/v1/bank/sync/*` with the

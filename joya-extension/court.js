@@ -9,6 +9,13 @@
   const generalError = () => /שגיאה כללית/.test(document.body.innerText.slice(0, 4000));
   // the greeting of the personal area, when the page has one ("שלום <name>") — only recorded with the run, never a decision
   const userName = () => (document.body.innerText.slice(0, 4000).match(/שלום[,:]?\s+([^\n|·]{2,40}?)(?=\s*(?:\n|\||·|$))/) || [null, ''])[1].trim();
+  // the ID number of the person logged in, shown at the top of the personal area (owner 2026-11-28): after "ת.ז." when there is
+  // one, else the first 9-digit number of the page's head. Only hashed by the extension's manager, never sent as it is.
+  const idNumber = () => {
+    const head = document.body.innerText.slice(0, 3000);
+    const m = head.match(/(?:ת\.?\s?ז\.?|ת"ז|מס(?:פר)?\.?\s*זהות|מזהה)\s*:?\s*(\d{9})(?!\d)/) || head.match(/(?<![\d-])(\d{9})(?![\d-])/);
+    return m ? m[1] : '';
+  };
 
   // Clicks are done by court_main.js, in the page's own world: many links of this site are "javascript:" links, and
   // the browser blocks those when an extension's own script clicks them.
@@ -23,7 +30,7 @@
   }
 
   const handlers = {
-    where: () => ({ path: location.pathname, title: document.title, hasSearch: !!$(H + 'BamaCaseNumberTextBoxHT'), generalError: generalError(), firstCase: firstCaseNumber(), userName: userName() }),
+    where: () => ({ path: location.pathname, title: document.title, hasSearch: !!$(H + 'BamaCaseNumberTextBoxHT'), generalError: generalError(), firstCase: firstCaseNumber(), userName: userName(), idNumber: idNumber() }),
     openCase: async ({ number }) => {
       const m = /^(\d+)-(\d\d)-(\d\d)$/.exec(number);
       const no = $(H + 'BamaCaseNumberTextBoxHT'), my = $(H + 'BamaMonthYearTextBoxHT'), go = $(H + 'SearchHeaderCaseButton');

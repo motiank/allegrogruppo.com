@@ -1,8 +1,9 @@
 // The manager of an update run. Started only by the Joya HQ System page (through hq.js). Two jobs share it:
 //   job 'legal' (this file) — נט המשפט:
 //   1. opens נט המשפט in a normal tab and waits until the USER has logged in (it never touches the login);
-//   1b. finds out WHOSE login it is (owner 2026-11-28, no archive picker): it opens a probe case of each archive — a case
-//       only that person is a party of — and the one whose paper folder opens names the archive; Joya is told;
+//   1b. finds out WHOSE login it is (owner 2026-11-28, no archive picker): the ID number the personal area shows, hashed
+//       with each archive's salt against its `idHash`; else it opens a probe case of each archive — a case only that
+//       person is a party of — and the one whose paper folder opens names the archive; Joya is told;
 //   2. for every open case of the plan: finds the case, opens its paper folder, reads the paper list;
 //   3. asks the site for each paper the archive does not hold (the page's own form request — what the "הורדת מסמך"
 //      icon sends; the site answers with a short-lived address of the file) and hands the PDF to the Joya page;
@@ -144,9 +145,20 @@ async function openCase(r, number) {
   throw new Error('the paper list of the case did not open');
 }
 
-/** Whose login is this? The first archive whose probe case opens (its paper folder is found). null = none of them. */
+const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/**
+ * Whose login is this? First by the ID number the personal area shows (owner 2026-11-28): its salted hash against each
+ * archive's `idHash` (the number itself goes nowhere). Else the first archive whose probe case opens (its paper folder
+ * is found). null = none of them.
+ */
 async function whoseLogin(r, plans, mine) {
   const order = [...plans].sort((a, b) => (a.person === mine ? -1 : 0) - (b.person === mine ? -1 : 0));
+  const w = await ask(r.tabId, { cmd: 'where' });
+  if (w?.idNumber) {
+    for (const p of order) if (p.idSalt && p.idHash && (await sha256(`${p.idSalt}:${w.idNumber}`)) === p.idHash) return p.person;
+    if (order.every((p) => p.idHash)) return null; // every archive has a number and this is none of them — no need to try the probes
+  }
   for (const p of order) {
     for (const probe of p.probes || []) {
       if (r.stop) return null;
@@ -205,7 +217,8 @@ async function update(r, m) {
     if (!person) { say(r, 'nomatch', 'the court login matches no archive'); return close('the court login matches no archive'); }
     plan = plans.find((p) => p.person === person);
     const w = await ask(r.tabId, { cmd: 'where' });
-    await toJoya(r, `/legal/sync/${batchId}/person`, { json: { person, siteUser: w?.userName || '' } });
+    const masked = w?.idNumber ? `***${w.idNumber.slice(-3)}` : ''; // for the run's record only
+    await toJoya(r, `/legal/sync/${batchId}/person`, { json: { person, siteUser: [w?.userName || '', masked].filter(Boolean).join(' ') } });
     say(r, 'person', person, { person });
   }
   sum.person = person;
