@@ -9,12 +9,17 @@
   const generalError = () => /שגיאה כללית/.test(document.body.innerText.slice(0, 4000));
   // the greeting of the personal area, when the page has one ("שלום <name>") — only recorded with the run, never a decision
   const userName = () => (document.body.innerText.slice(0, 4000).match(/שלום[,:]?\s+([^\n|·]{2,40}?)(?=\s*(?:\n|\||·|$))/) || [null, ''])[1].trim();
-  // the ID number of the person logged in, shown at the top of the personal area (owner 2026-11-28): after "ת.ז." when there is
-  // one, else the first 9-digit number of the page's head. Only hashed by the extension's manager, never sent as it is.
+  // the ID number of the person logged in, shown at the top of the personal area (owner 2026-11-28). Looked for in the page's
+  // text, its input fields and its title: after a label ("ת.ז.", "מספר זהות"…) first, else the first 9-digit number whose Israeli
+  // check digit is right (so a phone number in a footer is not taken). Only hashed by the extension's manager, never sent as it is.
+  const validId = (d) => { let sum = 0; for (let i = 0; i < 9; i++) { let v = Number(d[i]) * ((i % 2) + 1); if (v > 9) v -= 9; sum += v; } return sum % 10 === 0; };
   const idNumber = () => {
-    const head = document.body.innerText.slice(0, 3000);
-    const m = head.match(/(?:ת\.?\s?ז\.?|ת"ז|מס(?:פר)?\.?\s*זהות|מזהה)\s*:?\s*(\d{9})(?!\d)/) || head.match(/(?<![\d-])(\d{9})(?![\d-])/);
-    return m ? m[1] : '';
+    const texts = [document.body.innerText, ...[...document.querySelectorAll('input')].map((i) => i.value || ''), document.title].join('\n');
+    const t = texts.replace(/(\d)[ \-](?=\d)/g, '$1'); // "022 720304" / "022-720304" → one number
+    const byLabel = t.match(/(?:ת\.?\s?ז\.?|ת"ז|ת״ז|מס(?:פר)?\.?\s*(?:ת\.?ז\.?|זהות)|תעודת זהות|מזהה)\s*:?\s*(\d{9})(?!\d)/);
+    if (byLabel) return byLabel[1];
+    for (const m of t.matchAll(/(?<!\d)(\d{9})(?!\d)/g)) if (validId(m[1])) return m[1];
+    return '';
   };
 
   // Clicks are done by court_main.js, in the page's own world: many links of this site are "javascript:" links, and
