@@ -21,9 +21,12 @@ button of the site, and saves nothing on this computer.
    it in `~/legal/people/<person>/person.json`). Without a number, or with no match and an archive without a hash, it opens a
    probe case of each archive — a case only that person is a party of — and the one whose "תיק נייר" opens names the archive. A login that matches no archive
    stops the run with a clear message (log out on the site, log in with the right user, press the button again).
-3. For every OPEN case of that archive it opens the case's paper folder, reads the paper list, and asks the
-   site for each paper the archive does not hold — the same request the "הורדת מסמך" icon sends. The PDF goes straight
-   to Joya HQ through the open Joya page (keep that page open).
+3. For every OPEN case of that archive it opens the case's paper folder and reads the paper list (the old interface has
+   the complete list). The old interface refuses the file download itself (403 since 2026-11-21), so:
+3b. the same tab switches to the NEW interface (the site's own link, same login; since 1.3.0, owner 2026-11-28) and asks
+   its data service for the pages of every missing paper. The pages come as pictures; the extension makes one PDF of
+   them (`pdf_pages.js`) and sends it to Joya HQ through the open Joya page (keep that page open). A paper the new
+   interface has no pages for (case-level papers such as כתב תביעה) is reported as "no pages on the new site".
 4. Joya HQ keeps the papers in an inbox until the legal agent on the owner's computer (`~/legal/_tools/sync_agent.mjs`,
    cron) files them, reads their text (OCR), writes the descriptions, rebuilds the catalog and copies them to Drive.
    The System page shows the state: בהורדה → ממתין לעיבוד → בעיבוד → הושלם.
@@ -84,7 +87,8 @@ gets through. So (owner 2026-11-28) the extension can do the Beecomm calls:
   and the Joya pages.
 - `hq.js` — inside the Joya page: marks "installed", passes start / stop (with the job), sends what was fetched to
   Joya with the page's login.
-- `court.js`, `court_main.js` — inside the נט המשפט page: search a case, open its paper folder, read the list.
+- `court.js`, `court_main.js` — inside the old נט המשפט personal area: search a case, open its paper folder, read the list, the link to the new interface.
+- `court_new.js`, `pdf_pages.js` — inside the new interface: a paper's pages from the site's data service → one PDF (JPEG pages, A4).
 - `bank.js` — inside the bank site: where the page is, the site's JSON services with the page's login, a picture's bytes.
 - `background.js` — the manager of a run (one at a time, either job) and the legal run; `bank-run.js` — the bank run.
 

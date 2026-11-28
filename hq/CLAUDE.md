@@ -274,6 +274,13 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   SHA-256, the number stays on his machine) → the plan carries `idHash` / `idSalt` → `court.js` `where` reads `idNumber` from the
   page head → `whoseLogin` hashes and compares, the probes only when that gives nothing. `siteUser` in the run = the greeting +
   `***` + the last 3 digits. Extension 1.2.1 (reload it).
+  **The papers from the NEW interface** (same day, owner: the old interface refuses every download with 403; "collect all what is possible
+  on the old site and then switch to the new site UI", one tab, one login): `background.js` reads every open case's list in the old
+  personal area (phase 1, nothing fetched), then moves the SAME tab to the new interface (`court.js` `newUiLink`, else
+  `NGCS.Web.Secured.LE/le/cases`) and asks its data service `/NGCS.Site.WebApi/documents?documentId=&startPage=&endPage=&caseId=` for
+  each missing paper (`court_new.js`): the pages come as pictures → JPEG → one A4 PDF (`pdf_pages.js`, no library) → Joya as before.
+  "no pages on the new site" = a paper only the old interface has (case-level papers: כתב תביעה, כתב הגנה…). Phase `switch` on the
+  card. Extension 1.3.0 (reload it). First real run still to confirm: the ids are shared by both interfaces, the link's address.
 - **Bank update from the bank site** (2026-11-22, owner: "the same way we have with the legal"): a card on the System page
   (`client/BankUpdate.js`) for a Chrome with the Joya browser extension (`../joya-extension/`, one extension for the legal and the bank
   jobs — progress messages carry `job`); `src/services/bankSync.js` = a pass-through to the admin's `/local-api/v1/bank/sync/*` with the

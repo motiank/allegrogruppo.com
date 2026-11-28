@@ -78,6 +78,7 @@ export default {
   'joya.legalSync.phase.person': 'Login recognised: the archive of {text}',
   'joya.legalSync.phase.nomatch': 'The Net HaMishpat login matches no archive ({people}). Log out on the site, log in with the right user, then press "Update from Net HaMishpat" again.',
   'joya.legalSync.phase.case': 'Checking case {text}',
+  'joya.legalSync.phase.switch': 'Lists read – switching to the new interface to fetch {text}',
   'joya.legalSync.phase.paper': 'Downloading a paper – case {text}',
   'joya.legalSync.phase.done': 'Done: {cases} cases checked, {papers} new papers',
   'joya.legalSync.phase.reload': 'The extension was updated while this page was open – reload the page (F5) and press again',

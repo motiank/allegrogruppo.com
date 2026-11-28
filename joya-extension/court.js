@@ -1,6 +1,6 @@
 // Runs inside the נט המשפט personal area. It does the few page steps the update needs, when the extension's manager
 // (background.js) asks: find a case with the page's own search box, open its paper folder, read the paper list, and
-// hand over the page's own form fields for one paper request. It never reads or touches the login.
+// find the site's link to the new interface (court_new.js fetches the papers there). It never reads or touches the login.
 (() => {
   const H = '#Header1_CaseLocatorHeaderUC2_';
   const $ = (q) => document.querySelector(q);
@@ -51,13 +51,10 @@
       return { ok: !!r?.ready, rows: r?.rows || [], caseId: Number(arg.split('&')[0]) || null, argTail: arg.split('&').slice(2).join('&') || '1', firstCase: firstCaseNumber(), generalError: generalError(), path: location.pathname };
     },
     // the page's own form, set to ask for one paper (the same request the "הורדת מסמך" icon sends)
-    formFor: ({ arg }) => {
-      const f = document.forms[0];
-      if (!f) return { ok: false, error: 'the page form was not found' };
-      const fd = new FormData(f);
-      fd.set('__EVENTTARGET', '_ctl0:btnDownloadDocument');
-      fd.set('__EVENTARGUMENT', arg);
-      return { ok: true, action: f.action, body: new URLSearchParams(fd).toString() };
+    // the site's own link to the new interface (same login): its address, so the manager can move the tab there
+    newUiLink: () => {
+      const a = [...document.querySelectorAll('a')].find((x) => /NGCS\.Web\.Secured\.LE/i.test(x.href || '') || /(ממשק|אתר|תצוגה)\s*(ה)?חדש/.test(x.innerText || ''));
+      return { href: a && /^https?:/.test(a.href || '') ? a.href : '', text: a ? (a.innerText || '').trim().slice(0, 60) : '' };
     },
   };
 

@@ -4,9 +4,11 @@
 //   1b. finds out WHOSE login it is (owner 2026-11-28, no archive picker): the ID number the personal area shows, hashed
 //       with each archive's salt against its `idHash`; else it opens a probe case of each archive — a case only that
 //       person is a party of — and the one whose paper folder opens names the archive; Joya is told;
-//   2. for every open case of the plan: finds the case, opens its paper folder, reads the paper list;
-//   3. asks the site for each paper the archive does not hold (the page's own form request — what the "הורדת מסמך"
-//      icon sends; the site answers with a short-lived address of the file) and hands the PDF to the Joya page;
+//   2. for every open case of the plan: finds the case, opens its paper folder, reads the paper list (the old interface
+//      has the complete list); the papers the archive does not hold are noted;
+//   3. switches the same tab to the NEW interface (the site's own link, same login — owner 2026-11-28: the old interface
+//      refuses the file download with 403) and asks its data service for the pages of every noted paper (court_new.js:
+//      page pictures → one PDF), which goes to the Joya page;
 //   4. tells Joya it is done. Nothing is saved on this computer.
 //   job 'bank' (bank-run.js) — the Bank Hapoalim business site: the new moves and the new cheque pictures.
 //   job 'beecomm' (beecomm-run.js) — Beecomm's API, fetched from this browser with the server's token (no tab, no login).
@@ -14,6 +16,8 @@
 importScripts('bank-run.js', 'beecomm-run.js');
 const COURT = 'https://securesso.court.gov.il/Ngcs.Web.Secured/';
 const START = COURT + 'PersonalAreaPage.aspx';
+const NEW_UI = 'https://securesso.court.gov.il/NGCS.Web.Secured.LE/';
+const NEW_START = NEW_UI + 'le/cases';
 const CHUNK = 700 * 1024; // pieces small enough for any upload limit on the way
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -95,27 +99,38 @@ async function waitForLogin(r) {
 
 const bytesToB64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 
-/** Ask the site for one paper with the page's own form and return its bytes. */
-async function fetchPaper(r, arg) {
-  const f = await ask(r.tabId, { cmd: 'formFor', arg });
-  if (!f?.ok) throw new Error(f?.error || 'the page did not give its form');
-  const res = await fetch(f.action, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: f.body, credentials: 'include', redirect: 'follow' });
-  if (!res.ok) throw new Error(`the site answered ${res.status}`);
-  if (new URL(res.url).host.endsWith('login.gov.il')) throw new Error('LOGIN');
-  const u8 = new Uint8Array(await res.arrayBuffer());
-  if (String.fromCharCode(...u8.subarray(0, 5)) !== '%PDF-') {
-    if (new URL(res.url).host === 'securesso.court.gov.il') throw new Error('the site sent a page, not a file');
-    throw new Error('the file is not a PDF');
+/**
+ * Move the tab to the new interface (the site's own link when the page has one, else its address) and wait until its
+ * page script answers; a login page on the way is the user's to pass. false = no new interface within 15 minutes / stopped.
+ */
+async function switchToNewUi(r) {
+  const link = await ask(r.tabId, { cmd: 'newUiLink' });
+  await chrome.tabs.update(r.tabId, { url: link?.href || NEW_START });
+  const end = Date.now() + 15 * 60 * 1000;
+  let told = false, pushed = false;
+  while (Date.now() < end && !r.stop) {
+    await sleep(1500);
+    const t = await tabInfo(r.tabId);
+    if (!t) throw new Error('the נט המשפט tab was closed');
+    if (t.status !== 'complete') continue;
+    if (t.url?.startsWith(NEW_UI)) { const w = await ask(r.tabId, { cmd: 'whereNew' }); if (w?.ready) return true; }
+    else if (/login\.gov\.il/.test(t.url || '')) { if (!told) { told = true; say(r, 'login', 'log in again in the נט המשפט tab (the new interface)'); } }
+    else if (!pushed && t.url?.startsWith(COURT)) { pushed = true; await chrome.tabs.update(r.tabId, { url: NEW_START }); } // the link led back to the old interface: go by address
   }
-  return u8;
+  return false;
 }
 
-async function sendPaper(r, batchId, caseNumber, doc, u8) {
-  const n = Math.max(1, Math.ceil(u8.length / CHUNK));
-  for (let i = 0; i < n; i++) {
-    const part = u8.subarray(i * CHUNK, (i + 1) * CHUNK);
-    await toJoya(r, `/legal/sync/${batchId}/file?doc=${doc}&case=${encodeURIComponent(caseNumber)}&i=${i}&last=${i === n - 1 ? 1 : 0}`, { b64: bytesToB64(part) });
-  }
+/** One paper from the new interface's data service (court_new.js): its bytes, or an Error with the site's reason. */
+async function fetchPaperNew(r, documentId, caseId) {
+  const t = await tabInfo(r.tabId);
+  if (!t) throw new Error('the נט המשפט tab was closed');
+  if (/login\.gov\.il/.test(t.url || '')) throw new Error('LOGIN');
+  const a = await ask(r.tabId, { cmd: 'paper', documentId, caseId });
+  if (!a) throw new Error('the new interface page did not answer');
+  if (!a.ok) throw new Error(a.error || 'no pages');
+  const u8 = Uint8Array.from(atob(a.b64), (c) => c.charCodeAt(0));
+  if (String.fromCharCode(...u8.subarray(0, 5)) !== '%PDF-') throw new Error('the file is not a PDF');
+  return u8;
 }
 
 /** Open one case's paper folder; returns the rows answer, or throws. Retries once from the personal area. */
@@ -225,6 +240,7 @@ async function update(r, m) {
   pick();
   cases.sort((a, b) => ym(b.number) - ym(a.number));
   sum.casesPlanned = cases.length;
+  const todo = []; // the papers to fetch from the new interface, after every list was read
 
   for (let i = 0; i < cases.length && !r.stop; i++) {
     const c = cases[i];
@@ -239,20 +255,8 @@ async function update(r, m) {
       const caseId = rows.caseId || c.caseID;
       if (!caseId) throw new Error('the case id was not found on the page');
       await toJoya(r, `/legal/sync/${batchId}/case`, { json: { caseID: caseId, number: c.number, name: c.name || '', rows: rows.rows } });
-      for (let k = 0; k < missing.length && !r.stop; k++) {
-        const d = missing[k];
-        say(r, 'paper', `${i + 1}/${cases.length} ${c.number}: ${k + 1}/${missing.length}`, { done: i, total: cases.length, newPapers: sum.newPapers });
-        try {
-          const u8 = await fetchPaper(r, `${caseId}&${d.DocumentID}&${rows.argTail || '1'}`);
-          await sendPaper(r, batchId, c.number, d.DocumentID, u8);
-          sum.newPapers++;
-          sum.bytes += u8.length;
-        } catch (e) {
-          if (e.message === 'LOGIN') throw e;
-          sum.failedPapers.push({ case: c.number, doc: d.DocumentID, type: d.DocumentType, why: String(e.message || e).slice(0, 120) });
-        }
-        await sleep(1200);
-      }
+      for (const d of missing) todo.push({ caseNumber: c.number, caseId, doc: d.DocumentID, type: d.DocumentType });
+      say(r, 'case', `${i + 1}/${cases.length} ${c.number}: ${missing.length} new`, { done: i + 1, total: cases.length, newPapers: 0, toFetch: todo.length });
     } catch (e) {
       if (e.message === 'LOGIN') {
         say(r, 'login', 'the login ended — log in again in the נט המשפט tab');
@@ -262,6 +266,35 @@ async function update(r, m) {
       }
       if (/tab was closed/.test(e.message || '')) throw e;
       sum.failedCases.push({ case: c.number, why: String(e.message || e).slice(0, 160) });
+    }
+  }
+
+  // phase 2: the noted papers, from the new interface (same login, same tab)
+  if (todo.length && !r.stop) {
+    say(r, 'switch', `${todo.length} papers to fetch`, { toFetch: todo.length });
+    if (!(await switchToNewUi(r))) { if (!r.stop) for (const x of todo) sum.failedPapers.push({ case: x.caseNumber, doc: x.doc, type: x.type, why: 'the new interface did not open' }); }
+    else {
+      sum.via = 'new-ui';
+      for (let k = 0; k < todo.length && !r.stop; k++) {
+        const x = todo[k];
+        say(r, 'paper', `${x.caseNumber}: ${k + 1}/${todo.length}`, { done: k, total: todo.length, newPapers: sum.newPapers });
+        try {
+          const u8 = await fetchPaperNew(r, x.doc, x.caseId);
+          await sendPaper(r, batchId, x.caseNumber, x.doc, u8);
+          sum.newPapers++;
+          sum.bytes += u8.length;
+        } catch (e) {
+          if (e.message === 'LOGIN') {
+            say(r, 'login', 'the login ended — log in again in the נט המשפט tab');
+            if (!(await switchToNewUi(r))) break;
+            k--; // the same paper again
+            continue;
+          }
+          if (/tab was closed/.test(e.message || '')) throw e;
+          sum.failedPapers.push({ case: x.caseNumber, doc: x.doc, type: x.type, why: String(e.message || e).slice(0, 120) });
+        }
+        await sleep(800);
+      }
     }
   }
   } catch (e) {
