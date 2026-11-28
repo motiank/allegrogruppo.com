@@ -656,6 +656,19 @@ expected line whose day passed with no bank line stays in the list as `late` and
 expected standing orders too (only on the page — the chat and the Drive file do not count them yet). Card debits (491 ישראכרט) are
 irregular and are not predicted. Tests: `test/test_standing_orders.mjs` (in `npm test`). Needs an hq client build on deploy.
 
+**The page or the chat — two links first (owner 2026-11-28: "when the nature of the request is שקלפ or bank moves, show it in the
+designated page by providing the link, and another link 'show it here in the chat'; the immediate answer is the two links").** A
+question that asks for the שקלפ (שקלפ / שקל"פ, שיקים לפרעון, צ'קים לפירעון, future cheques, cheques due…) or for the bank moves
+(תנועות בנק / בחשבון, דף בנק, bank transactions / moves / statement…) is answered AT ONCE, with no AI call: the server
+(`src/services/ai.js` `ask`, the words in `lib/pageChoice.js`) marks the request answered with `meta.choice = { kind, path }`, and
+the chat shows "איפה להציג?" with two buttons — "📅 בדף שיקים לפרעון" (→ `/cheques`, with the company of the picker and the month
+the question names: "דצמבר", "next month", "החודש שעבר") or "🏦 בדף תנועות בנק" (→ `/bank/lines`, with the company and the month
+as from / to) — and "💬 כאן בצ׳אט", which sends the same question again with `inChat: true`: that one goes to the planner and is
+answered like any other (the old jump to the שקלפ page after the answer is gone; the bank reconciliation report still opens its
+page). Not offered: to the accountant (the pages are the chain admin's), with a file attached, for a reconciliation request, or
+when the question itself says "כאן" / "בצ'אט" / "here". The two-links row is not part of the planner's chat history. ↻ on it
+answers the question the normal way too. Tests `test/test_page_choice.mjs`. Needs an hq client build on deploy.
+
 **Calculate when it is needed (owner, 2026-11-08, the first hard rule of both prompts).** The model separates DATA
 (sales, hours, balances, bank lines — only from the system's calculations or the user's words, never guessed) from
 ARITHMETIC on that data (a sum, a difference, a split into N payments, a share, an average, a per-unit value, a VAT

@@ -549,7 +549,7 @@ await ta('finance calcs refuse a non-admin before calling Allegro, and check the
     ['2026-11-15', 0, 0, 100, 'expected', -92100],
     ['2026-11-20', 1, 3000, 0, 'expected', -95100],
   ]);
-  assert.deepEqual(byDayB[1].cheques[0], { reference: 1, payee: 'א', amount: 1000, paid: true });
+  assert.deepEqual(byDayB[1].cheques[0], { reference: 1, payee: 'א', amount: 1000, paid: true, bankDate: '2026-11-03' });
   assert.deepEqual(byDayB[2].cheques[0], { reference: 2, payee: 'ב', amount: 500, source: 'priority' });
   assert.deepEqual(byDayB[1].balance, { amount: -50000, kind: 'actual', source: 'bank_file', asOf: '2026-11-02' });
   assert.deepEqual(byDayB[5].payments, [{ id: 8, payee: 'ארנונה', amount: 100, window: '2026-11-15–2026-11-21' }]);

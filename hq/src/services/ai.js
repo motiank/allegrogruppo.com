@@ -29,6 +29,7 @@ import { attendanceReport, clockRows } from './attendance.js';
 import { recentSameWeekday } from './demand.js';
 import { addDays } from '../lib/recommend.js';
 import { listRoles, listShifts, listLocations } from './master.js';
+import { pageChoice } from '../../lib/pageChoice.js';
 
 const THINKING_TIMEOUT_MS = Number(process.env.JOYA_AI_TIMEOUT_MS ?? 6 * 60_000);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -758,7 +759,7 @@ async function contextAllowed(access, kind, id) {
   return null;
 }
 
-export async function ask(access, { question, locationId = null, companyKey = null, contextKind = 'GENERAL', contextId = null, lang = 'he', attachment = null }) {
+export async function ask(access, { question, locationId = null, companyKey = null, contextKind = 'GENERAL', contextId = null, lang = 'he', attachment = null, inChat = false }) {
   if (!String(question || '').trim()) throw err('BAD_REQUEST', 'the question is empty');
   if (String(question).length > 2000) throw err('BAD_REQUEST', 'the question is too long');
   if (!['GENERAL', 'ORDER_LIST', 'STAFFING_PLAN', 'AREA'].includes(contextKind)) throw err('BAD_REQUEST', 'bad context');
@@ -774,6 +775,15 @@ export async function ask(access, { question, locationId = null, companyKey = nu
   if (attachment && typeof attachment === 'object' && attachment.text) meta = { ...(meta || {}), attachment };
   if (access.role === 'ACCOUNTANT' && contextKind !== 'AREA') throw err('FORBIDDEN', 'the accountant sees the accounting area only');
   if (contextKind !== 'GENERAL') await contextAllowed(access, contextKind, contextId);
+  // a שקלפ or bank-moves question has a page of its own (owner 2026-11-28): the answer is at once the two links — the page,
+  // or "show it here in the chat" (the same question again with inChat: true, answered the normal way). Chain admin only:
+  // the pages are theirs. No AI call. lib/pageChoice.js decides; the row is ANSWERED with meta.choice and no text.
+  let choice = null;
+  if (!inChat && !attachment && access.isAdmin) {
+    const coKey = meta?.scope?.companyKey ?? (locationId != null ? (await listLocations(access)).find((l) => String(l.id) === String(locationId))?.company?.key ?? null : null);
+    choice = pageChoice(question, { companyKey: coKey, today: todayLocal() });
+    if (choice) meta = { ...(meta || {}), choice };
+  }
   const id = (
     await q(`INSERT INTO joya_ai_requests (username, location_id, context_kind, context_id, question, lang, meta_json) VALUES (:u, :l, :k, :c, :qq, :lang, :m)`, {
       m: meta ? JSON.stringify(meta) : null,
@@ -785,6 +795,7 @@ export async function ask(access, { question, locationId = null, companyKey = nu
       lang: lang === 'en' ? 'en' : 'he',
     })
   ).insertId;
+  if (choice) await q(`UPDATE joya_ai_requests SET status='ANSWERED', answer_text='', answered_at=NOW() WHERE id=:id`, { id });
   await pruneChat(access.username, contextKind, contextId);
   return getRequest(access, id);
 }
@@ -922,6 +933,7 @@ async function chatHistory(access, r) {
   const rows = await q(
     `SELECT question, calcs_json, answer_text, created_at FROM joya_ai_requests
       WHERE username=:u AND context_kind=:k AND id < :id AND status='ANSWERED'
+        AND (meta_json IS NULL OR JSON_EXTRACT(meta_json, '$.choice') IS NULL)
         AND created_at >= NOW() - INTERVAL ${HISTORY_HOURS} HOUR
         ${r.context_id != null ? 'AND context_id=:c' : 'AND context_id IS NULL'}
         ${r.context_kind === 'GENERAL' ? (r.location_id != null ? 'AND location_id=:l' : 'AND location_id IS NULL') : ''}

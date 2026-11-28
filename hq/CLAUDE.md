@@ -301,6 +301,13 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   day with the last amount; real lines where the bank covers the day; `late` when the day passed without a line, never deducted).
   The chat's future-cheques answer shows a button to the page (`AskBox.js` `ChequesPage`, WRITE rule). README → "The שקלפ page".
   Tests `test/test_standing_orders.mjs`. Needs an hq client build on deploy. Deployed 2026-11-22 (`cc9b78d`: pull, hq build, `joya-hq` + `joya-runner` restarted).
+- **Two links first for שקלפ and bank-move questions** (2026-11-28, owner: "show it in the designated page by providing the link, and
+  another link 'show it here in the chat'; the immediate answer is 2 links"): `ask` in `src/services/ai.js` answers such a question at
+  once (no AI) with `meta.choice = { kind: cheques | bankLines, path }` — the words and the month in the question are read by
+  `lib/pageChoice.js` (pure); the chat shows the page button and "כאן בצ׳אט" (`AskBox.js` `PageChoice`), the latter re-asks with
+  `inChat: true`. Chain admin only, not with a file attached, not for a reconciliation request. The old automatic jump to the שקלפ page
+  after a chat answer is gone (`toolHref` keeps only the reconciliation report). README → "The page or the chat — two links first".
+  Tests `test/test_page_choice.mjs`. Needs an hq client build on deploy.
 - **Payments** (תשלומים, owner 2026-11-07): a main-menu area for the chain admin — the planned bank transfers of a
   company in Joya's own table `joya_payments` (created on production 2026-11-07; `sql/add-joya.sql`). Page `/payments`
   (`client/pages/Payments.js`) = a read-only board (today / this week / 30 days / all, totals, "bank loaded up to") + the

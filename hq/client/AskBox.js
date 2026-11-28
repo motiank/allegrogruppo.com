@@ -311,24 +311,16 @@ function LegalFiles({ r, classes }) {
   );
 }
 
-// Answers that open a dedicated tool/page instead of carrying the data: the bank reconciliation report and the future
-// cheques (שקלפ). toolHref returns the page route of such an answer (the first company's), else null. The Excel and the
-// Drive Google Sheet are made ON the tool now (owner 2026-11-24), not in the chat.
+// Answers that open a dedicated tool/page instead of carrying the data: the bank reconciliation report. toolHref returns
+// the page route of such an answer (the first company's), else null. The Excel and the Drive Google Sheet are made ON the
+// tool now (owner 2026-11-24), not in the chat. The future cheques (שקלפ) and the bank moves no longer jump: the user
+// picks the page or the chat BEFORE the answer (PageChoice, owner 2026-11-28), so a chat answer stays in the chat.
 const openedTools = new Set(); // answer ids already opened as a tool this session — open once, not again on re-render
 function toolHref(r) {
   const calcs = r?.calcs || [];
   const recon = calcs.find((c) => c.calc === 'bank_recon_report');
   const page = recon && (recon.result?.companies || []).find((x) => x.downloads)?.downloads?.page;
-  if (page) return page;
-  const chq = calcs.find((c) => c.calc === 'cheques' && c.params?.state === 'future' && c.result?.companies?.length);
-  if (chq) {
-    const x = (chq.result.companies || []).find((y) => y.available !== false && y.companyKey);
-    if (x) {
-      const month = String(chq.result.params?.from || chq.params?.from || '').slice(0, 7);
-      return `/cheques?company=${encodeURIComponent(x.companyKey)}${/^\d{4}-\d{2}$/.test(month) ? `&month=${month}` : ''}`;
-    }
-  }
-  return null;
+  return page || null;
 }
 
 /** The bank reconciliation report of a bank_recon_report calc: per company, a button that OPENS the report page (the tool). */
@@ -372,8 +364,31 @@ function ChequesPage({ r, classes }) {
   );
 }
 
+/**
+ * A question with a page of its own (meta.choice, owner 2026-11-28: שקלפ or the bank moves): the answer is two links — the
+ * page, or "show it here in the chat" (the same question again, answered the normal way).
+ */
+function PageChoice({ r, classes, onHere }) {
+  const { t } = useT();
+  const navigate = useNavigate();
+  const [sent, setSent] = useState(false);
+  const ch = r.meta?.choice;
+  if (!ch) return null;
+  return (
+    <div className={classes.files}>
+      <span>{t('joya.ask.choice.lead')}</span>
+      <a className={classes.fileBtn} href={ch.path} onClick={(e) => { e.preventDefault(); navigate(ch.path); }}>
+        {t(`joya.ask.choice.${ch.kind}`)}
+      </a>
+      <button type="button" className={classes.fileBtn} disabled={sent || !onHere} onClick={() => { setSent(true); onHere(); }}>
+        {t('joya.ask.choice.here')}
+      </button>
+    </div>
+  );
+}
+
 /** The answer to one question: the text, how it was calculated, and a proposed change. head = show the question and time. */
-export function Answer({ r, onChanged, head = true }) {
+export function Answer({ r, onChanged, onAskHere = null, head = true }) {
   const theme = useTheme();
   const classes = useStyles(theme);
   const { t } = useT();
@@ -420,6 +435,7 @@ export function Answer({ r, onChanged, head = true }) {
       {r.status === 'FAILED' && <ErrorBox error={{ message: `${t('joya.ask.failed')} ${r.error ? `(${r.error})` : ''}` }} />}
       {r.status === 'ANSWERED' && (
         <>
+          <PageChoice r={r} classes={classes} onHere={onAskHere} />
           <AnswerBody r={r} classes={classes} />
           <SheetFile r={r} classes={classes} />
           <PayrollFiles r={r} classes={classes} />
@@ -519,13 +535,13 @@ export default function AskBox({ contextKind = 'GENERAL', contextId = null, loca
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
 
-  const send = async (q) => {
+  const send = async (q, { inChat = false } = {}) => {
     const question = (q ?? text).trim();
     if (!question) return;
     setBusy(true);
     setErr(null);
     try {
-      const { request } = await api('/ai/ask', { method: 'POST', body: { question, contextKind, contextId, locationId, companyKey: locationId == null ? companyKey : null, lang } });
+      const { request } = await api('/ai/ask', { method: 'POST', body: { question, contextKind, contextId, locationId, companyKey: locationId == null ? companyKey : null, lang, ...(inChat ? { inChat: true } : {}) } });
       setItems((xs) => [request, ...xs]);
       setText('');
     } catch (e) {
@@ -572,6 +588,7 @@ export default function AskBox({ contextKind = 'GENERAL', contextId = null, loca
         <Answer
           key={r.id}
           r={r}
+          onAskHere={() => send(r.question, { inChat: true })}
           onChanged={(what) => {
             load();
             if (what === 'apply') onApplied?.();

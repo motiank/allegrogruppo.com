@@ -342,6 +342,9 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   (`hq/client/pages/Cheques.js`), data `hq/src/services/finance.js` `chequesMonth` (the chat's future-cheques data + the known bank
   payments of `hq/src/services/standingOrders.js`, learned from the stored bank file's standing-order lines 515 / 469: seen in ≥ 2 of
   the last 4 months → expected on the usual day with the last amount). No admin change. `hq/README.md` → "The שקלפ page". Deployed 2026-11-22 (`cc9b78d`: pull, hq build, `joya-hq` + `joya-runner` restarted).
+  **Two links first** (2026-11-28, owner): a chat question about the שקלפ or the bank moves is answered at once, with no AI, with two
+  links — the page (`/cheques` or `/bank/lines`, with the company and the month named) or "כאן בצ׳אט" (the same question again, answered the
+  normal way). `hq/lib/pageChoice.js`, `ask` in `hq/src/services/ai.js`; chain admin only. No admin change.
 - **Invoice agent: several mailboxes, several Drive folders, the latest invoices** (2026-11-22, owner). The agent runs on the
   OWNER'S MACHINE (cron every 15 minutes), not on the server; its folder is not in git. `invoice-agent/config/`: `mailboxes.json`
   (accountant@allegrogruppo.com = main, saved login; the owner's Gmail = `"login": "ask"`: read only by `npm run backfill`, with

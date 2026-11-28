@@ -301,7 +301,7 @@ function Composer({ classes, docked, suggestions, pool, busy, onSend, onFiles, d
   );
 }
 
-function Card({ r, classes, busy, onDelete, onChanged, onResend, onEdit }) {
+function Card({ r, classes, busy, onDelete, onChanged, onResend, onEdit, onAskHere }) {
   const { t } = useT();
   return (
     <div className={classes.card}>
@@ -325,7 +325,7 @@ function Card({ r, classes, busy, onDelete, onChanged, onResend, onEdit }) {
         </div>
       </div>
       <hr className={classes.sep} />
-      <Answer r={r} head={false} onChanged={onChanged} />
+      <Answer r={r} head={false} onChanged={onChanged} onAskHere={onAskHere} />
     </div>
   );
 }
@@ -460,12 +460,13 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
 
   const pool = useMemo(() => [...new Set([...suggestions, ...(items || []).map((r) => r.question)])], [suggestions, items]);
 
-  const send = async (question) => {
+  // inChat: the user chose "show it here" under a two-links answer (AskBox PageChoice) — the server answers the normal way
+  const send = async (question, { inChat = false } = {}) => {
     setBusy(true);
     setErr(null);
     try {
       let request;
-      if (attached) {
+      if (attached && !inChat) {
         const form = new FormData();
         form.append('file', attached, attached.name);
         form.append('question', question || t('joya.ask.attachDefault'));
@@ -480,7 +481,7 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
         request = data.request;
         setAttached(null);
       } else {
-        ({ request } = await api('/ai/ask', { method: 'POST', body: { question, contextKind, contextId, locationId, companyKey: locationId == null ? companyKey : null, lang } }));
+        ({ request } = await api('/ai/ask', { method: 'POST', body: { question, contextKind, contextId, locationId, companyKey: locationId == null ? companyKey : null, lang, ...(inChat ? { inChat: true } : {}) } }));
       }
       scrollDown.current = true;
       setItems((xs) => [request, ...(xs || [])]);
@@ -548,6 +549,7 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
               if (what === 'apply') onChanged?.();
             }}
             onResend={() => retry(r.id)}
+            onAskHere={() => send(r.question, { inChat: true })}
             onEdit={() => setDraft((d) => ({ text: r.question, n: (d?.n || 0) + 1 }))}
           />
         ))}
