@@ -165,12 +165,36 @@ export function putChunk(id, { doc, caseNumber, index, last }, buf) {
   return { ok: true, saved: true, bytes: b.files[n].bytes };
 }
 
+/**
+ * A JSON value kept small enough to store: the failure lists are cut to their first rows, with a count of every
+ * reason (`whyCounts`), and anything still too long is dropped — never cut as text (a cut JSON string does not parse;
+ * on 2026-11-28 a run with 277 failed papers crashed here and the run stayed open).
+ */
+const MAX_LIST = 40;
+export function compact(v, max = 20000) {
+  if (!v || typeof v !== 'object') return null;
+  const o = { ...v };
+  for (const k of ['failedPapers', 'failedCases']) {
+    if (!Array.isArray(o[k])) continue;
+    const whyCounts = {};
+    for (const x of o[k]) whyCounts[String(x?.why ?? '')] = (whyCounts[String(x?.why ?? '')] || 0) + 1;
+    o[`${k}Count`] = o[k].length;
+    o[`${k}Why`] = whyCounts;
+    o[k] = o[k].slice(0, MAX_LIST);
+  }
+  const s = JSON.stringify(o);
+  if (s.length <= max) return JSON.parse(s);
+  for (const k of ['failedPapers', 'failedCases']) delete o[k];
+  const t = JSON.stringify(o);
+  return t.length <= max ? JSON.parse(t) : { truncated: true };
+}
+
 /** The extension is done: the batch waits for the agent (or is closed at once when nothing new came). */
 export function finish(id, summary) {
   const b = load(id);
   if (b.state !== 'open') return brief(b);
   b.finishedAt = new Date().toISOString();
-  b.summary = summary && typeof summary === 'object' ? JSON.parse(JSON.stringify(summary).slice(0, 20000)) : null;
+  b.summary = compact(summary);
   for (const f of fs.readdirSync(dirOf(id))) if (f.endsWith('.part')) fs.rmSync(path.join(dirOf(id), f), { force: true });
   if (!Object.keys(b.files).length && !b.summary?.newCases) {
     b.state = 'done';
@@ -240,7 +264,7 @@ export function agentReport(id, { state, step, result, error } = {}) {
     b.state = state;
     b.doneAt = new Date().toISOString();
     b.step = null;
-    b.result = result && typeof result === 'object' ? JSON.parse(JSON.stringify(result).slice(0, 20000)) : null;
+    b.result = compact(result);
     b.error = error ? String(error).slice(0, 500) : null;
     if (state === 'done') removeFiles(b); // the papers now live in the archive
   }

@@ -80,6 +80,7 @@ export default {
   'joya.legalSync.phase.error': 'Error: {text}',
   'joya.legalSync.phase.stopped': 'The extension stopped',
   'joya.legalSync.failed': '{cases} cases and {papers} papers failed',
+  'joya.legalSync.why': 'Why: {why}',
   'joya.legalSync.last': 'Last updates',
   'joya.legalSync.state.open': 'downloading',
   'joya.legalSync.state.ready': 'waits for processing',

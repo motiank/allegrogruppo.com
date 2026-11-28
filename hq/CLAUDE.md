@@ -256,6 +256,11 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   papers; never write links — `LegalFiles` in `AskBox.js` shows the case and PDF buttons). The stories are AI-written from the papers; a
   closed case of Itzik holds only its opening paper and verdict (`partial`). Tests: `test/test_joya_lib.mjs` (access), admin
   `scripts/test_legal_archive.js`; eval `l-*` 10/10 (context kind `LEGAL`). Deployed 2026-11-18 (`313adb9`, hq build).
+- **Legal update — the run summary** (2026-11-28, owner: "שגיאה: Joya: server error, 3 תיקים ו-277 מסמכים לא הצליחו"): `finish` / `agentReport`
+  in `src/services/legalSync.js` store the summary through `compact` (the failure lists cut to 40 rows + `failedPapersCount` /
+  `failedPapersWhy` per reason), never as a cut JSON string — 277 failures crashed the finish and left the run `open`. The System page
+  card now shows WHY ("הסיבה: the site answered 403 (277)"). Test `test/test_legal_sync.mjs`. Fact: since 2026-11-21 every paper download
+  from נט המשפט answered 403 to the extension (0 new papers in all 5 production runs); the case lists still come through.
 - **Bank update from the bank site** (2026-11-22, owner: "the same way we have with the legal"): a card on the System page
   (`client/BankUpdate.js`) for a Chrome with the Joya browser extension (`../joya-extension/`, one extension for the legal and the bank
   jobs — progress messages carry `job`); `src/services/bankSync.js` = a pass-through to the admin's `/local-api/v1/bank/sync/*` with the

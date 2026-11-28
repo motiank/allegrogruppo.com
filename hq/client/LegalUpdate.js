@@ -92,6 +92,12 @@ export default function LegalUpdate() {
     return s === key ? prog.text : s;
   };
   const fails = prog?.summary ? (prog.summary.failedCases?.length || 0) + (prog.summary.failedPapers?.length || 0) : 0;
+  // why they failed, grouped: "the site answered 403 (277)" — the owner saw only the counts on 2026-11-28
+  const whys = () => {
+    const m = {};
+    for (const x of [...(prog.summary.failedCases || []), ...(prog.summary.failedPapers || [])]) m[x.why || '?'] = (m[x.why || '?'] || 0) + 1;
+    return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([why, n]) => `${why} (${n})`).join(' · ');
+  };
   return (
     <Card
       title={t('joya.legalSync.title')}
@@ -117,7 +123,12 @@ export default function LegalUpdate() {
         </div>
       ) : null}
       {line() ? <div className={c.prog} dir="auto">{line()}</div> : null}
-      {fails ? <div className={c.err}>{t('joya.legalSync.failed', { cases: prog.summary.failedCases?.length || 0, papers: prog.summary.failedPapers?.length || 0 })}</div> : null}
+      {fails ? (
+        <div className={c.err}>
+          {t('joya.legalSync.failed', { cases: prog.summary.failedCases?.length || 0, papers: prog.summary.failedPapers?.length || 0 })}
+          <div dir="auto">{t('joya.legalSync.why', { why: whys() })}</div>
+        </div>
+      ) : null}
       {error ? <div className={c.err}>{String(error.message || error)}</div> : null}
       {ext ? <p className={c.note}>{t('joya.legalSync.hint')}</p> : null}
       {state.batches?.length ? (

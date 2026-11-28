@@ -80,6 +80,7 @@ export default {
   'joya.legalSync.phase.error': 'שגיאה: {text}',
   'joya.legalSync.phase.stopped': 'התוסף נעצר',
   'joya.legalSync.failed': '{cases} תיקים ו-{papers} מסמכים לא הצליחו',
+  'joya.legalSync.why': 'הסיבה: {why}',
   'joya.legalSync.last': 'עדכונים אחרונים',
   'joya.legalSync.state.open': 'בהורדה',
   'joya.legalSync.state.ready': 'ממתין לעיבוד',
