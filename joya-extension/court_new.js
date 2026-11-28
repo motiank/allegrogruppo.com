@@ -75,8 +75,30 @@
     return { ok: true, b64: btoa(s), pages: pages.length, total };
   }
 
+  // Open the case the way the interface does: its own lists (details, decisions, motions, hearings and their papers).
+  // Found 2026-11-29: the page service gives a paper's pages only after its case was opened like this in the session —
+  // the run served the 6 papers of the one case the owner had opened by hand and none of the other cases'. The answer
+  // also says which document ids the new interface lists for the case; a paper not among them has no pages there.
+  const idsIn = (v, out) => {
+    if (Array.isArray(v)) v.forEach((x) => idsIn(x, out));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (/document.?id/i.test(k) && Number(x) > 0) out.add(Number(x)); else if (x && typeof x === 'object') idsIn(x, out); }
+    return out;
+  };
+  async function openCase({ caseId }) {
+    const c = `/Cases/${Number(caseId)}`;
+    const paths = [`${c}/Details`, `${c}/Decisions`, `${c}/Motions`, `${c}/Sittings?isFutureSittings=false`, `${c}/Sittings?isFutureSittings=true`,
+      `${c}/Documents?case`, `${c}/Decisions/Documents?Decisions`, `${c}/Motions/Documents?Motions`, `${c}/Sittings/Documents?Sittings`];
+    const ids = new Set(); const errors = [];
+    for (const path of paths) {
+      try { idsIn(await getJson(path), ids); }
+      catch (e) { errors.push(path.slice(c.length + 1).split('?')[0] + ': ' + String(e.message || e).slice(0, 60)); }
+    }
+    return { ok: errors.length < paths.length, ids: [...ids], errors };
+  }
+
   chrome.runtime.onMessage.addListener((m, _sender, reply) => {
     if (m?.cmd === 'whereNew') { reply({ ready: ready(), path: location.pathname, title: document.title }); return false; }
+    if (m?.cmd === 'openCase') { openCase(m).then(reply, (e) => reply({ ok: false, ids: [], errors: [String(e.message || e).slice(0, 160)] })); return true; }
     if (m?.cmd !== 'paper') return false;
     paper(m).then(reply, (e) => reply({ ok: false, error: String(e.message || e).slice(0, 160) }));
     return true;

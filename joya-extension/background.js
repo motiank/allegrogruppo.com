@@ -133,6 +133,15 @@ async function fetchPaperNew(r, documentId, caseId) {
   return u8;
 }
 
+/** Hand one paper's bytes to Joya in parts (through the Joya page, with its login). */
+async function sendPaper(r, batchId, caseNumber, doc, u8) {
+  const n = Math.max(1, Math.ceil(u8.length / CHUNK));
+  for (let i = 0; i < n; i++) {
+    const part = u8.subarray(i * CHUNK, (i + 1) * CHUNK);
+    await toJoya(r, `/legal/sync/${batchId}/file?doc=${doc}&case=${encodeURIComponent(caseNumber)}&i=${i}&last=${i === n - 1 ? 1 : 0}`, { b64: bytesToB64(part) });
+  }
+}
+
 /** Open one case's paper folder; returns the rows answer, or throws. Retries once from the personal area. */
 async function openCase(r, number) {
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -275,10 +284,18 @@ async function update(r, m) {
     if (!(await switchToNewUi(r))) { if (!r.stop) for (const x of todo) sum.failedPapers.push({ case: x.caseNumber, doc: x.doc, type: x.type, why: 'the new interface did not open' }); }
     else {
       sum.via = 'new-ui';
+      sum.newUiCases = {};   // caseNumber → { listed, errors } from opening the case on the new interface
+      const listed = new Map();   // caseId → Set of the document ids the new interface lists, or null when opening failed
       for (let k = 0; k < todo.length && !r.stop; k++) {
         const x = todo[k];
         say(r, 'paper', `${x.caseNumber}: ${k + 1}/${todo.length}`, { done: k, total: todo.length, newPapers: sum.newPapers });
         try {
+          if (!listed.has(x.caseId)) {   // the pages come only after the case was opened in the new interface (its own lists)
+            const o = await ask(r.tabId, { cmd: 'openCase', caseId: x.caseId });
+            listed.set(x.caseId, o?.ok ? new Set(o.ids) : null);
+            sum.newUiCases[x.caseNumber] = { listed: o?.ids?.length || 0, errors: (o?.errors || []).slice(0, 4) };
+            if (!o) { const t = await tabInfo(r.tabId); if (!t) throw new Error('the נט המשפט tab was closed'); if (/login\.gov\.il/.test(t.url || '')) throw new Error('LOGIN'); }
+          }
           const u8 = await fetchPaperNew(r, x.doc, x.caseId);
           await sendPaper(r, batchId, x.caseNumber, x.doc, u8);
           sum.newPapers++;
@@ -287,11 +304,16 @@ async function update(r, m) {
           if (e.message === 'LOGIN') {
             say(r, 'login', 'the login ended — log in again in the נט המשפט tab');
             if (!(await switchToNewUi(r))) break;
+            listed.delete(x.caseId);   // a new session: open the case again
             k--; // the same paper again
             continue;
           }
           if (/tab was closed/.test(e.message || '')) throw e;
-          sum.failedPapers.push({ case: x.caseNumber, doc: x.doc, type: x.type, why: String(e.message || e).slice(0, 120) });
+          let why = String(e.message || e).slice(0, 120);
+          const ids = listed.get(x.caseId);
+          if (/^no pages on the new site/.test(why) && ids) why = ids.has(x.doc) ? 'no pages on the new site (the case lists it)' : 'not in the new interface (only the old one has it)';
+          else if (/^no pages on the new site/.test(why) && ids === null) why = 'no pages on the new site (the case could not be opened there)';
+          sum.failedPapers.push({ case: x.caseNumber, doc: x.doc, type: x.type, why });
         }
         await sleep(800);
       }

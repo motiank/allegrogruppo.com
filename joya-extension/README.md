@@ -24,9 +24,12 @@ button of the site, and saves nothing on this computer.
 3. For every OPEN case of that archive it opens the case's paper folder and reads the paper list (the old interface has
    the complete list). The old interface refuses the file download itself (403 since 2026-11-21), so:
 3b. the same tab switches to the NEW interface (the site's own link, same login; since 1.3.0, owner 2026-11-28) and asks
-   its data service for the pages of every missing paper. The pages come as pictures; the extension makes one PDF of
-   them (`pdf_pages.js`) and sends it to Joya HQ through the open Joya page (keep that page open). A paper the new
-   interface has no pages for (case-level papers such as כתב תביעה) is reported as "no pages on the new site".
+   its data service for the pages of every missing paper. Before a case's first paper it opens the case there the way
+   the interface does (its lists of decisions, motions and hearings) — the service gives pages only for a case opened
+   like this in the session (found 2026-11-29). The pages come as pictures; the extension makes one PDF of them
+   (`pdf_pages.js`) and sends it to Joya HQ through the open Joya page (keep that page open). A paper the new
+   interface does not list (case-level papers such as כתב תביעה, automatic confirmations, most hearing notices) is
+   reported as "not in the new interface (only the old one has it)".
 4. Joya HQ keeps the papers in an inbox until the legal agent on the owner's computer (`~/legal/_tools/sync_agent.mjs`,
    cron) files them, reads their text (OCR), writes the descriptions, rebuilds the catalog and copies them to Drive.
    The System page shows the state: בהורדה → ממתין לעיבוד → בעיבוד → הושלם.

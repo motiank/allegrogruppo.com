@@ -294,7 +294,8 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   **Papers from the new interface** (same day; the old personal area answers 403 to every file download since 2026-11-21, with both
   logins): the extension (1.3.0) reads the lists in the old interface, then switches the same tab to the new interface and fetches each
   missing paper's pages from its data service, builds an A4 PDF of the page pictures (`joya-extension/pdf_pages.js`) and sends it to
-  Joya; case-level papers (כתב תביעה…) exist only in the old interface and stay "no pages on the new site". Tests
+  Joya; case-level papers (כתב תביעה…) exist only in the old interface and stay "not in the new interface". The service gives a
+  paper's pages only after its case was opened in the new interface (its own lists; extension 1.3.4, 2026-11-29). Tests
   `scripts/test_legal_archive.js`, `hq/test/test_legal_sync.mjs`, `hq/test/test_pdf_pages.mjs`.
 - **Bank update from the bank site** (2026-11-22, owner: "update the bank data in the system the same way we have with the legal: click
   the button, it opens the login to the Poalim bank, downloads the missing bank data of the Allegro account and the Pasta Lina account

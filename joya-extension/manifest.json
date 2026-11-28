@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Joya Update — נט המשפט + בנק הפועלים + ביקום",
-  "version": "1.3.2",
+  "version": "1.3.4",
   "description": "Brings new court papers from נט המשפט into the Joya HQ legal archive, the new bank moves and cheque pictures from the Bank Hapoalim business site into the admin, and the Beecomm sales data (fetched from this browser with the server's login). Works only when started from the Joya HQ System page.",
   "permissions": ["tabs"],
   "host_permissions": [
