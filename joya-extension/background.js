@@ -5,10 +5,11 @@
 //       with each archive's salt against its `idHash`; else it opens a probe case of each archive — a case only that
 //       person is a party of — and the one whose paper folder opens names the archive; Joya is told;
 //   2. for every open case of the plan: finds the case, opens its paper folder, reads the paper list (the old interface
-//      has the complete list); the papers the archive does not hold are noted;
-//   3. switches the same tab to the NEW interface (the site's own link, same login — owner 2026-11-28: the old interface
-//      refuses the file download with 403) and asks its data service for the pages of every noted paper (court_new.js:
-//      page pictures → one PDF), which goes to the Joya page;
+//      has the complete list) and fetches every paper the archive does not hold from the old interface itself — the page
+//      sends the download request, the site's file link is read from the request log (2026-11-30; real text PDFs);
+//      a paper the old interface refuses is noted;
+//   3. switches the same tab to the NEW interface (the site's own link, same login) and asks its data service for the
+//      pages of every noted paper (court_new.js: page pictures → one PDF), which goes to the Joya page;
 //   4. tells Joya it is done. Nothing is saved on this computer.
 //   job 'bank' (bank-run.js) — the Bank Hapoalim business site: the new moves and the new cheque pictures.
 //   job 'beecomm' (beecomm-run.js) — Beecomm's API, fetched from this browser with the server's token (no tab, no login).
@@ -133,6 +134,39 @@ async function fetchPaperNew(r, documentId, caseId) {
   return u8;
 }
 
+/**
+ * One paper from the OLD interface — a real text PDF, the complete list's own file (2026-11-30). The page sends the
+ * "הורדת מסמך" request itself (court.js `paperRequest`, same origin — a request sent from here was refused with 403 since
+ * 2026-11-21); the site answers with the file's link (a signed address at its file store), which shows up in the browser's
+ * request log below; the file is read from that link. Works only while the tab shows the paper's own case.
+ */
+let fileLink = null; // { tabId, resolve } while one request waits for its link
+const sawLink = (d, url) => {
+  if (!fileLink || d.tabId !== fileLink.tabId || d.method !== 'POST' || !url) return;
+  const p = fileLink; fileLink = null;
+  try { p.resolve(new URL(url, d.url).href); } catch { p.resolve(null); }
+};
+chrome.webRequest.onBeforeRedirect.addListener((d) => sawLink(d, d.redirectUrl), { urls: [COURT + '*'] });
+chrome.webRequest.onHeadersReceived.addListener((d) => {
+  if (d.statusCode >= 300 && d.statusCode < 400) sawLink(d, (d.responseHeaders || []).find((h) => /^location$/i.test(h.name))?.value);
+}, { urls: [COURT + '*'] }, ['responseHeaders']);
+
+async function fetchPaperOld(r, arg) {
+  const link = new Promise((resolve) => { fileLink = { tabId: r.tabId, resolve }; });
+  const a = await ask(r.tabId, { cmd: 'paperRequest', arg });
+  if (!a?.ok) { fileLink = null; throw new Error(a?.error || 'the old interface page did not answer'); }
+  const url = await Promise.race([link, sleep(15000).then(() => null)]);
+  fileLink = null;
+  if (!url) throw new Error('the file link was not seen in the request log');
+  if (/login\.gov\.il/.test(url)) throw new Error('LOGIN');
+  if (new URL(url).host === 'securesso.court.gov.il') throw new Error('the old interface sent a page, not a file');
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`the file store answered ${res.status}`);
+  const u8 = new Uint8Array(await res.arrayBuffer());
+  if (String.fromCharCode(...u8.subarray(0, 5)) !== '%PDF-') throw new Error('the file is not a PDF');
+  return u8;
+}
+
 /** Hand one paper's bytes to Joya in parts (through the Joya page, with its login). */
 async function sendPaper(r, batchId, caseNumber, doc, u8) {
   const n = Math.max(1, Math.ceil(u8.length / CHUNK));
@@ -249,7 +283,9 @@ async function update(r, m) {
   pick();
   cases.sort((a, b) => ym(b.number) - ym(a.number));
   sum.casesPlanned = cases.length;
-  const todo = []; // the papers to fetch from the new interface, after every list was read
+  const todo = []; // the papers the old interface refused — for the new interface, after every list was read
+  const sent = new Set(); // document ids already handed to Joya in this run
+  sum.oldPapers = 0;
 
   for (let i = 0; i < cases.length && !r.stop; i++) {
     const c = cases[i];
@@ -264,8 +300,25 @@ async function update(r, m) {
       const caseId = rows.caseId || c.caseID;
       if (!caseId) throw new Error('the case id was not found on the page');
       await toJoya(r, `/legal/sync/${batchId}/case`, { json: { caseID: caseId, number: c.number, name: c.name || '', rows: rows.rows } });
-      for (const d of missing) todo.push({ caseNumber: c.number, caseId, doc: d.DocumentID, type: d.DocumentType });
-      say(r, 'case', `${i + 1}/${cases.length} ${c.number}: ${missing.length} new`, { done: i + 1, total: cases.length, newPapers: 0, toFetch: todo.length });
+      // first the old interface's own files (real text PDFs, every listed paper), while the tab shows this case;
+      // what it refuses waits for the new interface (phase 2)
+      let got = 0;
+      for (let k = 0; k < missing.length && !r.stop; k++) {
+        const d = missing[k];
+        if (sent.has(d.DocumentID)) continue; // fetched before the login ended
+        say(r, 'case', `${i + 1}/${cases.length} ${c.number}: paper ${k + 1}/${missing.length}`, { done: i, total: cases.length, newPapers: sum.newPapers, toFetch: todo.length });
+        try {
+          const u8 = await fetchPaperOld(r, `${caseId}&${d.DocumentID}&${rows.argTail || '1'}`);
+          await sendPaper(r, batchId, c.number, d.DocumentID, u8);
+          sent.add(d.DocumentID);
+          sum.newPapers++; sum.oldPapers++; sum.bytes += u8.length; got++;
+        } catch (e) {
+          if (e.message === 'LOGIN' || /tab was closed/.test(e.message || '')) throw e;
+          todo.push({ caseNumber: c.number, caseId, doc: d.DocumentID, type: d.DocumentType, oldWhy: String(e.message || e).slice(0, 80) });
+        }
+        await sleep(1200);
+      }
+      say(r, 'case', `${i + 1}/${cases.length} ${c.number}: ${missing.length} new, ${got} fetched`, { done: i + 1, total: cases.length, newPapers: sum.newPapers, toFetch: todo.length });
     } catch (e) {
       if (e.message === 'LOGIN') {
         say(r, 'login', 'the login ended — log in again in the נט המשפט tab');
@@ -313,6 +366,7 @@ async function update(r, m) {
           const ids = listed.get(x.caseId);
           if (/^no pages on the new site/.test(why) && ids) why = ids.has(x.doc) ? 'no pages on the new site (the case lists it)' : 'not in the new interface (only the old one has it)';
           else if (/^no pages on the new site/.test(why) && ids === null) why = 'no pages on the new site (the case could not be opened there)';
+          if (x.oldWhy) why = `${x.oldWhy}; new interface: ${why}`.slice(0, 160);
           sum.failedPapers.push({ case: x.caseNumber, doc: x.doc, type: x.type, why });
         }
         await sleep(800);

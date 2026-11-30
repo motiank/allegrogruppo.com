@@ -55,7 +55,22 @@
       const arg = (href.match(/,\s*"([^"]+)"\)/) || [])[1] || '';
       return { ok: !!r?.ready, rows: r?.rows || [], caseId: Number(arg.split('&')[0]) || null, argTail: arg.split('&').slice(2).join('&') || '1', firstCase: firstCaseNumber(), generalError: generalError(), path: location.pathname };
     },
-    // the page's own form, set to ask for one paper (the same request the "הורדת מסמך" icon sends)
+    // The same request the "הורדת מסמך" icon sends, sent by the page itself (its own form, same origin), without following
+    // the site's answer: a redirect = the site gave the file's link (the manager reads it from the browser's request log
+    // and fetches the file); a page instead = the site's refusal. Found 2026-11-30: a request sent by the extension itself
+    // was refused (403) since 2026-11-21, while the page's own request is answered as before.
+    paperRequest: async ({ arg }) => {
+      const f = document.forms[0];
+      if (!f) return { ok: false, error: 'the page form was not found' };
+      const fd = new FormData(f);
+      fd.set('__EVENTTARGET', '_ctl0:btnDownloadDocument');
+      fd.set('__EVENTARGUMENT', arg);
+      const res = await fetch(f.action, { method: 'POST', body: new URLSearchParams(fd), credentials: 'include', redirect: 'manual' });
+      if (res.type === 'opaqueredirect') return { ok: true };
+      const text = res.ok ? await res.text().catch(() => '') : '';
+      if (/המסמך אינו זמין/.test(text)) return { ok: false, error: 'the old interface says the paper is not available now' };
+      return { ok: false, error: res.ok ? 'the old interface sent a page, not a file' : `the old interface answered ${res.status}` };
+    },
     // the site's own link to the new interface (same login): its address, so the manager can move the tab there
     newUiLink: () => {
       const a = [...document.querySelectorAll('a')].find((x) => /NGCS\.Web\.Secured\.LE/i.test(x.href || '') || /(ממשק|אתר|תצוגה)\s*(ה)?חדש/.test(x.innerText || ''));

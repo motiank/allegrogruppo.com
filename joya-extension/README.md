@@ -22,9 +22,14 @@ button of the site, and saves nothing on this computer.
    probe case of each archive — a case only that person is a party of — and the one whose "תיק נייר" opens names the archive. A login that matches no archive
    stops the run with a clear message (log out on the site, log in with the right user, press the button again).
 3. For every OPEN case of that archive it opens the case's paper folder and reads the paper list (the old interface has
-   the complete list). The old interface refuses the file download itself (403 since 2026-11-21), so:
+   the complete list), then fetches every missing paper from the old interface itself while the tab shows that case
+   (since 1.4.0, 2026-11-30): the page sends the same request the "הורדת מסמך" icon sends, the site answers with the
+   file's link (a signed address at its file store), the extension reads that link from the browser's request log
+   (`webRequest` permission) and fetches the file — a real text PDF. A request sent by the extension itself was refused
+   (403) since 2026-11-21; the page's own request is answered. A paper the old interface refuses ("not available now")
+   waits for:
 3b. the same tab switches to the NEW interface (the site's own link, same login; since 1.3.0, owner 2026-11-28) and asks
-   its data service for the pages of every missing paper. Before a case's first paper it opens the case there the way
+   its data service for the pages of every paper left. Before a case's first paper it opens the case there the way
    the interface does (its lists of decisions, motions and hearings) — the service gives pages only for a case opened
    like this in the session (found 2026-11-29). The pages come as pictures; the extension makes one PDF of them
    (`pdf_pages.js`) and sends it to Joya HQ through the open Joya page (keep that page open). A paper the new

@@ -295,8 +295,14 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   logins): the extension (1.3.0) reads the lists in the old interface, then switches the same tab to the new interface and fetches each
   missing paper's pages from its data service, builds an A4 PDF of the page pictures (`joya-extension/pdf_pages.js`) and sends it to
   Joya; case-level papers (כתב תביעה…) exist only in the old interface and stay "not in the new interface". The service gives a
-  paper's pages only after its case was opened in the new interface (its own lists; extension 1.3.4, 2026-11-29). Tests
-  `scripts/test_legal_archive.js`, `hq/test/test_legal_sync.mjs`, `hq/test/test_pdf_pages.mjs`.
+  paper's pages only after its case was opened in the new interface (its own lists; extension 1.3.4, 2026-11-29).
+  **The old interface's own files again** (2026-11-30, owner: "try different approaches until all files are downloaded"; the first
+  Itzik run left 144 papers only the old interface lists): the 403 hit only a request sent by the extension itself — the page's own
+  request is still answered with a redirect to the file (a real click gave a text PDF). Extension 1.4.0: while the tab shows a case
+  (phase 1), `court.js` `paperRequest` sends the icon's request from the page without following it, the manager reads the file's
+  link from the request log (`webRequest`, `onBeforeRedirect` / `onHeadersReceived`) and fetches it (host permission for the file
+  store); real text PDFs, every listed paper; only what the old interface refuses goes to the new interface. Reload the extension
+  after a pull. Tests `scripts/test_legal_archive.js`, `hq/test/test_legal_sync.mjs`, `hq/test/test_pdf_pages.mjs`.
 - **Bank update from the bank site** (2026-11-22, owner: "update the bank data in the system the same way we have with the legal: click
   the button, it opens the login to the Poalim bank, downloads the missing bank data of the Allegro account and the Pasta Lina account
   and pushes it to the database — the transactions, the transfers, and the new cheque images"): the Joya browser extension
