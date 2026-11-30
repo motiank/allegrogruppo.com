@@ -439,6 +439,14 @@ t('sheetTabs: row lists become tabs, biggest first; containers, warnings and pla
 t('sheetTabs: two lists with the same name get different tab names', () => {
   const tabs = tabsOf([{ calc: 'a', result: { x: { rows: [{ v: 1 }] }, y: { rows: [{ v: 2 }] } } }]);
   assert.deepEqual(tabs.map((x) => x.name), ['a', 'a 2']);
+  // a name longer than the 31-character limit: the number is kept inside the limit (2026-11-30: it was cut off, the name
+  // never changed and the server looped for ever)
+  const long = 'פסטה לינה בע"מ · חשבוניות ספקים לפי חודש';
+  const same = tabsOf([{ calc: long, result: { [long]: { rows: [{ v: 1 }] }, [long + ' '] : { rows: [{ v: 2 }] }, z: { [long]: { rows: [{ v: 3 }] } } } }]);
+  assert.equal(same.length, 3);
+  assert.equal(new Set(same.map((x) => x.name)).size, 3);
+  for (const x of same) assert.ok(x.name.length <= 31, x.name);
+  assert.ok(same.some((x) => /\b2$/.test(x.name)) && same.some((x) => /\b3$/.test(x.name)), same.map((x) => x.name).join('|'));
 });
 
 console.log(`\n${n} passed${process.exitCode ? ', some FAILED' : ''}`);

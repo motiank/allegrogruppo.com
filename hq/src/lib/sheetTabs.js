@@ -86,8 +86,10 @@ export function tabsOf(results, only = null) {
     const last = t.path.split('.').pop();
     const base = [...new Set([...t.labels, last === 'rows' ? null : last].filter(Boolean))].join(' · ') || t.calc || 'rows';
     let name = cleanName(base);
-    let i = 2;
-    while (used.has(name)) name = cleanName(`${base} ${i++}`);
+    // a second tab with the same name gets " 2", " 3"… INSIDE the 31-character limit: cut from the base, never from the
+    // number (2026-11-30: a base longer than the limit lost its number to the cut, the name never changed, and the server
+    // looped for ever — every page answered 504 for an hour)
+    for (let i = 2; used.has(name); i++) name = cleanName(`${base.slice(0, MAX_TAB - String(i).length - 1)} ${i}`);
     used.add(name);
     t.name = name;
     delete t.labels;
