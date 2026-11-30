@@ -181,6 +181,13 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   with the invoice agent's login (accountant@, `INVOICE_DRIVE_*`); `meta_json.file` → one link under the answer
   (`SheetFile`); writer rules "FILE ANSWERS"; the table's Excel link stays as it was. Eval `x-file-*`. README → "Files to Drive".
   Deployed 2026-11-09 (`17809f0`: hq/.env on the droplet got the three settings, hq built, admin + joya restarted).
+  **Outage 2026-11-30, 12:16–13:10 Israel time** (owner: "the service on the server returns 503 timeout"): a cash-flow Excel question made
+  two tabs with the same base name LONGER than 31 characters; `tabsOf` appended " 2" and cut the name to 31, so the number was lost, the
+  name never changed and the loop never ended — the hq process spun at 100% CPU, its accept queue filled and nginx answered 504 for every
+  page (the runner and the legal agent logged "fetch failed" / 504 the whole time). Fixed in `sheetTabs.js` (the number stays inside the
+  limit, cut from the base; test in `test_joya_lib.mjs`); deployed `147651a` (pull, `joya-hq` + `joya-runner` restarted, no build).
+  How it was found: `kill -USR1 <pid>` opens the inspector on 127.0.0.1:9229, then a small raw-WebSocket script sends
+  `Debugger.pause` and prints the call frames (the function names say where it loops).
 - **Supplier invoices from the books** (2026-11-09, owner): calc `supplier_invoices` (`fin.supplierInvoices`, Finance API
   `/invoices?side=supplier`: date, `entryDate`, supplier, expense account, credit notes minus) — "חשבוניות ספקים שבספרים",
   "תאריך הזנה ותאריך הוצאה"; the planner never uses `missing_invoices` for it. Eval `f-supplier-*`.
