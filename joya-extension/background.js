@@ -285,6 +285,7 @@ async function update(r, m) {
   sum.casesPlanned = cases.length;
   const todo = []; // the papers the old interface refused — for the new interface, after every list was read
   const sent = new Set(); // document ids already handed to Joya in this run
+  const noFolder = []; // cases without a paper folder in the old interface — listed from the new interface in phase 2
   sum.oldPapers = 0;
 
   for (let i = 0; i < cases.length && !r.stop; i++) {
@@ -327,18 +328,42 @@ async function update(r, m) {
         continue;
       }
       if (/tab was closed/.test(e.message || '')) throw e;
+      // an insolvency case (חדל"ת, פר"ק) has no paper folder in the old interface: its list comes from the new one (phase 2)
+      if (/paper folder/.test(e.message || '') && c.caseID) { noFolder.push(c); continue; }
       sum.failedCases.push({ case: c.number, why: String(e.message || e).slice(0, 160) });
     }
   }
 
   // phase 2: the noted papers, from the new interface (same login, same tab)
-  if (todo.length && !r.stop) {
+  if ((todo.length || noFolder.length) && !r.stop) {
     say(r, 'switch', `${todo.length} papers to fetch`, { toFetch: todo.length });
     if (!(await switchToNewUi(r))) { if (!r.stop) for (const x of todo) sum.failedPapers.push({ case: x.caseNumber, doc: x.doc, type: x.type, why: 'the new interface did not open' }); }
     else {
       sum.via = 'new-ui';
       sum.newUiCases = {};   // caseNumber → { listed, errors } from opening the case on the new interface
       const listed = new Map();   // caseId → Set of the document ids the new interface lists, or null when opening failed
+      // the cases without a paper folder: the new interface's lists are their paper list
+      for (const c of noFolder) {
+        if (r.stop) break;
+        say(r, 'case', `${c.number}: its list from the new interface (no paper folder in the old one)`, { toFetch: todo.length, newPapers: sum.newPapers });
+        try {
+          const o = await ask(r.tabId, { cmd: 'openCase', caseId: c.caseID });
+          if (!o) { const t = await tabInfo(r.tabId); if (!t) throw new Error('the נט המשפט tab was closed'); throw new Error(/login\.gov\.il/.test(t.url || '') ? 'LOGIN' : 'the new interface page did not answer'); }
+          sum.newUiCases[c.number] = { listed: o.ids?.length || 0, errors: (o.errors || []).slice(0, 4), noFolder: true };
+          if (!o.ok || !o.rows?.length) throw new Error('no paper folder in the old interface and no list in the new one');
+          listed.set(c.caseID, new Set(o.ids));
+          const have = new Set(c.ids || []);
+          const missing = o.rows.filter((x) => !have.has(x.DocumentID) && !sent.has(x.DocumentID));
+          sum.casesChecked++;
+          if (!missing.length) continue;
+          await toJoya(r, `/legal/sync/${batchId}/case`, { json: { caseID: c.caseID, number: c.number, name: c.name || '', rows: o.rows } });
+          for (const d of missing) todo.push({ caseNumber: c.number, caseId: c.caseID, doc: d.DocumentID, type: d.DocumentType, oldWhy: 'no paper folder in the old interface' });
+        } catch (e) {
+          if (e.message === 'LOGIN') { say(r, 'login', 'the login ended — log in again in the נט המשפט tab'); if (!(await switchToNewUi(r))) break; noFolder.push(c); continue; }
+          if (/tab was closed/.test(e.message || '')) throw e;
+          sum.failedCases.push({ case: c.number, why: String(e.message || e).slice(0, 160) });
+        }
+      }
       for (let k = 0; k < todo.length && !r.stop; k++) {
         const x = todo[k];
         say(r, 'paper', `${x.caseNumber}: ${k + 1}/${todo.length}`, { done: k, total: todo.length, newPapers: sum.newPapers });

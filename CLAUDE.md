@@ -301,8 +301,10 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   request is still answered with a redirect to the file (a real click gave a text PDF). Extension 1.4.0: while the tab shows a case
   (phase 1), `court.js` `paperRequest` sends the icon's request from the page without following it, the manager reads the file's
   link from the request log (`webRequest`, `onBeforeRedirect` / `onHeadersReceived`) and fetches it (host permission for the file
-  store); real text PDFs, every listed paper; only what the old interface refuses goes to the new interface. Reload the extension
-  after a pull. Tests `scripts/test_legal_archive.js`, `hq/test/test_legal_sync.mjs`, `hq/test/test_pdf_pages.mjs`.
+  store); real text PDFs, every listed paper; only what the old interface refuses goes to the new interface. A case with no paper
+  folder in the old interface (חדל"ת / פר"ק: 5162-07-22, 43423-06-20, 42013-04-19) is listed from the new interface's own lists
+  (`court_new.js` `openCase` → `rows` in the old row shape) and fetched as pages. Reload the extension after a pull. Tests
+  `scripts/test_legal_archive.js`, `hq/test/test_legal_sync.mjs`, `hq/test/test_pdf_pages.mjs`.
 - **Bank update from the bank site** (2026-11-22, owner: "update the bank data in the system the same way we have with the legal: click
   the button, it opens the login to the Poalim bank, downloads the missing bank data of the Allegro account and the Pasta Lina account
   and pushes it to the database — the transactions, the transfers, and the new cheque images"): the Joya browser extension

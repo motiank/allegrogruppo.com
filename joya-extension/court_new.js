@@ -84,16 +84,37 @@
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (/document.?id/i.test(k) && Number(x) > 0) out.add(Number(x)); else if (x && typeof x === 'object') idsIn(x, out); }
     return out;
   };
+  // The same lists as a paper list in the old interface's row shape (2026-11-30: an insolvency case — חדל"ת, פר"ק — has no
+  // "תיק נייר" folder in the old interface at all; here its papers are listed in full, 482 for 5162-07-22, with pages).
+  const stamp = (s) => {   // "2022-07-05T10:12:15.86" | "01/07/2027 00:00:00" → "dd/mm/yyyy hh:mm:ss"
+    const iso = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d):(\d\d))?/.exec(String(s || ''));
+    if (iso) return `${iso[3]}/${iso[2]}/${iso[1]} ${iso[4] || '00'}:${iso[5] || '00'}:${iso[6] || '00'}`;
+    const il = /^(\d\d\/\d\d\/\d{4})(?: (\d\d:\d\d(?::\d\d)?))?/.exec(String(s || ''));
+    return il ? `${il[1]} ${il[2] ? il[2].padEnd(8, ':00').slice(0, 8) : '00:00:00'}` : '';
+  };
+  const rowsIn = (list, kind) => (Array.isArray(list) ? list : []).filter((x) => Number(x?.documentID) > 0).map((x) => ({
+    DocumentID: Number(x.documentID),
+    DocumentType: kind === 'sitting' ? 'פרוטוקול' : x.documentTypeName || x.decisionTypeName || kind,
+    DocumentDesc: kind === 'sitting' ? String(x.sittingTypeName || '') : x.motionTypeName ? `${x.motionTypeName}${x.motionNumber ? ' ' + x.motionNumber : ''}` : '',
+    PresentationDate: stamp(x.presentationDate || x.decisionSignatureDate || x.sittingDate),
+    CasePartyDisplayName: '',
+    attachmentOf: 0,
+  }));
   async function openCase({ caseId }) {
     const c = `/Cases/${Number(caseId)}`;
     const paths = [`${c}/Details`, `${c}/Decisions`, `${c}/Motions`, `${c}/Sittings?isFutureSittings=false`, `${c}/Sittings?isFutureSittings=true`,
       `${c}/Documents?case`, `${c}/Decisions/Documents?Decisions`, `${c}/Motions/Documents?Motions`, `${c}/Sittings/Documents?Sittings`];
-    const ids = new Set(); const errors = [];
+    const kinds = { Details: '', Decisions: 'החלטה', Motions: '', Sittings: 'sitting', Documents: 'מסמך' };
+    const ids = new Set(); const errors = []; const rows = new Map();
     for (const path of paths) {
-      try { idsIn(await getJson(path), ids); }
-      catch (e) { errors.push(path.slice(c.length + 1).split('?')[0] + ': ' + String(e.message || e).slice(0, 60)); }
+      try {
+        const list = await getJson(path);
+        idsIn(list, ids);
+        const kind = kinds[path.slice(c.length + 1).split('?')[0].split('/').pop()] ?? 'מסמך';
+        if (kind) for (const row of rowsIn(list, kind)) if (!rows.has(row.DocumentID)) rows.set(row.DocumentID, row);
+      } catch (e) { errors.push(path.slice(c.length + 1).split('?')[0] + ': ' + String(e.message || e).slice(0, 60)); }
     }
-    return { ok: errors.length < paths.length, ids: [...ids], errors };
+    return { ok: errors.length < paths.length, ids: [...ids], rows: [...rows.values()], errors };
   }
 
   chrome.runtime.onMessage.addListener((m, _sender, reply) => {

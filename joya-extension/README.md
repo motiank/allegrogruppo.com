@@ -34,7 +34,9 @@ button of the site, and saves nothing on this computer.
    like this in the session (found 2026-11-29). The pages come as pictures; the extension makes one PDF of them
    (`pdf_pages.js`) and sends it to Joya HQ through the open Joya page (keep that page open). A paper the new
    interface does not list (case-level papers such as כתב תביעה, automatic confirmations, most hearing notices) is
-   reported as "not in the new interface (only the old one has it)".
+   reported as "not in the new interface (only the old one has it)". A case with NO paper folder in the old interface
+   (insolvency cases — חדל"ת, פר"ק; 2026-11-30) is listed here instead: the case's own lists (documents, decisions,
+   motions, hearings) become its paper list, sent to Joya in the same row shape, and every missing paper comes as pages.
 4. Joya HQ keeps the papers in an inbox until the legal agent on the owner's computer (`~/legal/_tools/sync_agent.mjs`,
    cron) files them, reads their text (OCR), writes the descriptions, rebuilds the catalog and copies them to Drive.
    The System page shows the state: בהורדה → ממתין לעיבוד → בעיבוד → הושלם.
