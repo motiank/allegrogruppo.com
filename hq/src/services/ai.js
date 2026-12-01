@@ -863,11 +863,13 @@ export async function retryRequest(access, id) {
   const r = await getRequest(access, id);
   if (r.status === 'THINKING') throw err('CONFLICT', 'this question is still being answered');
   const raw = await one(`SELECT meta_json FROM joya_ai_requests WHERE id=:id`, { id });
-  const scope = parseJson(raw?.meta_json)?.scope;
+  const old = parseJson(raw?.meta_json) || {};
+  // the picker scope and the attached file (its text too, so the new plan reads it again) stay with the question
+  const keep = { ...(old.scope ? { scope: old.scope } : {}), ...(old.attachment ? { attachment: old.attachment } : {}) };
   await q(
     `UPDATE joya_ai_requests SET status='THINKING', answer_text=NULL, calcs_json=NULL, proposal_json=NULL, proposal_status=NULL,
             error=NULL, meta_json=:m, claimed_at=NULL, answered_at=NULL, created_at=NOW() WHERE id=:id`,
-    { id, m: scope ? JSON.stringify({ scope }) : null },
+    { id, m: Object.keys(keep).length ? JSON.stringify(keep) : null },
   );
   return getRequest(access, id);
 }
@@ -1146,7 +1148,9 @@ export async function answer(id, { answer: text, failed = false, error = null, m
   if (!r) throw err('NOT_FOUND', 'not found');
   if (r.status !== 'THINKING') throw err('CONFLICT', 'already answered');
   const kept = parseJson(r.meta_json) || {};
-  if (kept.scope || kept.file || kept.fileError) meta = { ...(meta || {}), ...(kept.scope ? { scope: kept.scope } : {}), ...(kept.file ? { file: kept.file } : {}), ...(kept.fileError ? { fileError: kept.fileError } : {}) };
+  // the attached file stays with the answered question too (owner 2026-12-02: the chat shows its name under the question;
+  // a retry plans with its text again)
+  if (kept.scope || kept.file || kept.fileError || kept.attachment) meta = { ...(meta || {}), ...(kept.scope ? { scope: kept.scope } : {}), ...(kept.file ? { file: kept.file } : {}), ...(kept.fileError ? { fileError: kept.fileError } : {}), ...(kept.attachment ? { attachment: kept.attachment } : {}) };
   await q(`UPDATE joya_ai_requests SET status=:s, answer_text=:a, error=:e, meta_json=:m, answered_at=NOW() WHERE id=:id`, {
     s: failed ? 'FAILED' : 'ANSWERED',
     a: failed ? null : String(text || '').slice(0, 20000),
