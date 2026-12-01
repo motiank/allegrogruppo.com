@@ -28,6 +28,8 @@ const useStyles = createUseStyles((theme) => ({
   good: { color: '#3fb950' },
   dim: { color: theme.textSecondary, fontSize: '0.78rem' },
   payee: { display: 'block', color: theme.textSecondary, fontSize: '0.76rem' },
+  missing: { display: 'inline-block', marginInlineStart: '0.4rem', padding: '0 0.4rem', borderRadius: 999, fontSize: '0.7rem', fontWeight: 650, color: '#f2a3a8', background: '#3a1f22', whiteSpace: 'nowrap', verticalAlign: 'middle' },
+  transfers: { display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center', fontSize: '0.84rem', margin: '0 0 0.5rem' },
   paid: { display: 'inline-block', marginInlineStart: '0.4rem', padding: '0 0.4rem', borderRadius: 999, fontSize: '0.7rem', fontWeight: 650, color: '#3fb950', background: 'rgba(63,185,80,0.12)', whiteSpace: 'nowrap', verticalAlign: 'middle' },
   secHead: { display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap', fontSize: '0.84rem', fontWeight: 400, color: theme.textSecondary },
   sum: { fontWeight: 650, color: theme.text },
@@ -156,6 +158,14 @@ function ReconPage({ c, t, dir, sp, setSp, request }) {
         <>
           <div className={c.question} dir="auto">{t('joya.sr.question')}: {d.request.question} · <Term>{fmtWhen(d.request.createdAt)}</Term></div>
           <div className={c.counts}>{countsLine(t, co.counts || {})}</div>
+          {co.transfers ? (
+            <div className={c.transfers}>
+              <span>{co.transfers.total ? t('joya.sr.transfers', { found: co.transfers.found, total: co.transfers.total }) : t('joya.sr.transfersNone')}</span>
+              {co.transfers.total ? (co.transfers.missing ? <Badge tone="bad">{t('joya.sr.transfersMissing', { n: co.transfers.missing })}</Badge> : <Badge tone="ok">{t('joya.sr.transfersAll')}</Badge>) : null}
+              {co.transfers.missing ? <Btn small onClick={() => set({ q: q === 'לא נמצא בבנק' ? '' : 'לא נמצא בבנק' })}>{t('joya.sr.showMissing')}</Btn> : null}
+              {co.bankWindow ? <span className={c.dim} title={t('joya.sr.bankWindow', { from: fmtDay(co.bankWindow.from), to: fmtDay(co.bankWindow.to) })}>({t('joya.sr.bankWindow', { from: fmtDay(co.bankWindow.from), to: fmtDay(co.bankWindow.to) })})</span> : null}
+            </div>
+          ) : null}
           <Card title={t('joya.sr.balance.title')}>
             <div className={c.balance}>
               <div className={c.bal}><span className={c.balLabel}>{t('joya.sr.balance.theirs')}</span><span className={c.balVal}>{fmtILS(bal?.theirs)}</span></div>
@@ -220,6 +230,7 @@ function Section({ c, t, dir, name, party, rows, filters, filtered, open, onTogg
           {text}
           {x.type ? <span className={c.dim}> · {x.type}</span> : null}
           {a?.imageId ? <> <ChequeThumb row={a} icon /></> : null}
+          {x.bankMissing ? <span className={c.missing} title={t('joya.sr.bankMissingTip')}>✗ {t('joya.sr.bankMissing')}</span> : null}
           {x.paid ? <span className={c.paid} title={t(x.paid.source === 'archive' ? 'joya.sr.paidArchiveTip' : 'joya.sr.paidTip', { date: fmtDay(x.paid.date) })}>✓ {t('joya.sr.paid', { date: fmtDay(x.paid.date) })}</span> : null}
           {hint ? <span className={c.payee}>{hint}</span> : null}
         </span>

@@ -2,7 +2,7 @@
 //   node --test hq/test/test_statement_recon.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sectionRows, filterRows, totalsOf, kindFacets, periodOf, summaryOf, howKey, detailFacets, attachArchive, attachBankPaid } from '../lib/statementRecon.js';
+import { sectionRows, filterRows, totalsOf, kindFacets, periodOf, summaryOf, howKey, detailFacets, attachArchive, attachBankPaid, verifyTransfers, isTransfer } from '../lib/statementRecon.js';
 
 const cmp = {
   perspective: 'supplier',
@@ -122,4 +122,35 @@ test('attachBankPaid: a cheque line of the bank page with the number and the amo
   assert.equal(s.onlyOurs[3].paid, undefined);
   assert.equal(filterRows(s.onlyOurs, { q: 'נפרע' }).length, 2);
   assert.equal(attachBankPaid(s, null), 0);
+});
+
+test('verifyTransfers: every transfer claimed on either side needs a bank line with the amount near the date; each bank line answers once', () => {
+  assert.ok(isTransfer({ description: 'העברה לאחר', reference: '' }));
+  assert.ok(isTransfer({ description: 'ה.ב', reference: '' }));
+  assert.ok(isTransfer({ description: 'תשלום', reference: '402699832' }));
+  assert.ok(!isTransfer({ description: 'שיק', reference: '1513' }));
+  const s = sectionRows({
+    onlyOurs: [
+      { date: '2026-01-10', reference: '402699832', description: 'העברה לאחר', kind: 'payment', amount: 21649 },
+      { date: '2026-02-10', reference: '', description: 'העברה', kind: 'payment', amount: 5000 },
+      { date: '2026-03-10', reference: '', description: 'העברה', kind: 'payment', amount: 5000 }, // the same amount a month later: no second bank line
+      { date: '2026-03-10', reference: '1513', description: 'שיק', kind: 'payment', amount: 777 }, // a cheque: not a transfer
+    ],
+    onlyTheirs: [{ date: '2026-02-12', reference: 'ZK1', description: 'ה.ב', kind: 'payment', amount: 900 }],
+  });
+  const bank = [
+    { date: '2026-01-10', reference: '402699832', action: 'העברה לאחר', moneyOut: 21649 },
+    { date: '2026-02-08', reference: '77', action: 'העברה מהבנק', moneyOut: 5000 },
+    { date: '2026-02-08', reference: '78', action: 'שיק', moneyOut: 900 }, // not a transfer line, but the only one with the amount near the date → counts
+  ];
+  attachBankPaid(s, bank); // the first one is paid by number already
+  const v = verifyTransfers(s, bank);
+  assert.deepEqual(v, { total: 4, found: 3, missing: 1 });
+  assert.equal(s.onlyOurs[0].paid.source, 'bank');
+  assert.deepEqual(s.onlyOurs[1].paid, { date: '2026-02-08', reference: '77', source: 'bank', by: 'amount+date' });
+  assert.equal(s.onlyOurs[2].bankMissing, true);
+  assert.equal(s.onlyOurs[3].bankMissing, undefined);
+  assert.equal(s.onlyTheirs[0].paid.reference, '78');
+  assert.equal(filterRows(s.onlyOurs, { q: 'לא נמצא בבנק' }).length, 1);
+  assert.deepEqual(verifyTransfers({ a: [] }, null), { total: 0, found: 0, missing: 0 });
 });

@@ -119,6 +119,43 @@ export function attachBankPaid(sections, bankRows, { tolerance = 0.05 } = {}) {
   return n;
 }
 
+/** A payment row that is a bank transfer (a "wire"): its words say so, or its reference is a bank reference (8+ digits). */
+export const isTransfer = (r) => /העבר|ה\.?ב\.?(?![א-ת])|זיכוי בנק|מס"?ב(?![א-ת])|transfer|wire|bank/i.test(`${r?.description || ''} ${r?.oursDescription || ''}`) || digits(r?.reference).length >= 8 || digits(r?.oursReference).length >= 8;
+const isBankTransfer = (b) => /העבר|מס"?ב|זה"ב|transfer/i.test(String(b?.action || b?.details || ''));
+
+/**
+ * The transfers claimed in the statement or in our books against the bank data (owner 2026-12-02: "verify that every wire
+ * claimed in the card file exists in the bank data"): every payment row that isTransfer must have a bank line with the
+ * same amount (± tolerance) within `days` of one of its dates — a transfer line of the bank first, else any money-out
+ * line; each bank line answers one claim. A row already marked paid (by number) counts as found. A claim with no bank
+ * line gets row.bankMissing = true. Returns { total, found, missing }.
+ */
+export function verifyTransfers(sections, bankRows, { days = 10, tolerance = 0.05 } = {}) {
+  const lines = (Array.isArray(bankRows) ? bankRows : []).map((b, i) => ({ ...b, i, out: Number(b.moneyOut ?? b.debit) || 0 })).filter((b) => b.out > 0);
+  const used = new Set();
+  const out = { total: 0, found: 0, missing: 0 };
+  for (const rows of Object.values(sections || {})) for (const r of rows || []) {
+    if (r.kind !== 'payment' || !isTransfer(r)) continue;
+    out.total++;
+    if (r.paid?.source === 'bank') { out.found++; continue; }
+    const amount = Number(r.amount) || 0;
+    const dates = [r.date, r.oursDate].filter(Boolean);
+    const near = (b) => Math.min(...dates.map((d) => gapDays(d, b.date)), Infinity);
+    const cands = lines.filter((b) => !used.has(b.i) && Math.abs(b.out - amount) <= tolerance + 1e-9 && near(b) <= days)
+      .sort((a, b) => (isBankTransfer(b) - isBankTransfer(a)) || (near(a) - near(b)));
+    const hit = cands[0] || null;
+    if (hit) {
+      used.add(hit.i);
+      r.paid = { date: hit.date, reference: hit.reference == null ? '' : String(hit.reference), source: 'bank', by: 'amount+date' };
+      out.found++;
+    } else {
+      r.bankMissing = true;
+      out.missing++;
+    }
+  }
+  return out;
+}
+
 /** The kinds of the rows with their counts, charges first: [{ kind, count }]. */
 export function kindFacets(rows) {
   const by = new Map();
@@ -158,7 +195,7 @@ export function filterRows(rows, { q = null, kinds = null, details = null, from 
       if (days.length && !days.some((d) => (!f || d >= f) && (!t || d <= t))) return false;
     }
     if (words.length) {
-      const hay = [r.reference, r.oursReference, r.description, r.oursDescription, r.amount, r.theirsAmount, r.oursAmount, r.difference, r.archiveCheque?.cheque, r.archiveCheque?.payee, r.paid ? 'נפרע' : '']
+      const hay = [r.reference, r.oursReference, r.description, r.oursDescription, r.amount, r.theirsAmount, r.oursAmount, r.difference, r.archiveCheque?.cheque, r.archiveCheque?.payee, r.paid ? 'נפרע' : '', r.bankMissing ? 'לא נמצא בבנק' : '']
         .filter((v) => v != null && v !== '').map((v) => String(v).toLowerCase()).join(' ');
       if (!words.every((w) => hay.includes(w))) return false;
     }

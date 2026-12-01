@@ -4,7 +4,7 @@
 // and the page reads it by the question's id. Chain admin only (the route); any admin may open any such question — the
 // data is the books, which every chain admin sees anyway.
 import { q, one, err, parseJson } from '../db.js';
-import { sectionRows, summaryOf, attachArchive, attachBankPaid } from '../../lib/statementRecon.js';
+import { sectionRows, summaryOf, attachArchive, attachBankPaid, verifyTransfers } from '../../lib/statementRecon.js';
 import { finance, financeCompanies, bank as sourceBank } from './source.js';
 import { todayLocal } from '../db.js';
 import logger from '../../lib/log.js';
@@ -34,19 +34,26 @@ const compareOf = (r) => (parseJson(r?.calcs_json) || []).find((x) => x?.calc ==
 const companiesOf = (c) => (c?.result?.companies || []).filter((x) => x && x.available !== false && !x.ambiguous && x.counts);
 
 // "נפרע" (owner 2026-12-02): the stored bank lines of the company from the statement's first day to today (a cheque is paid
-// after its line), matched to the payment rows by number and amount (lib attachBankPaid). No bank data = no marks.
+// after its line), matched to the payment rows by number and amount (lib attachBankPaid); then every transfer claimed on
+// either side is looked for by amount and date (lib verifyTransfers — owner: "verify that every wire claimed in the card
+// file exists in the bank data"). No bank data = no marks, transfers null.
 async function withBankPaid(co) {
+  const none = { paid: 0, transfers: null, bankFrom: null, bankTo: null };
   try {
     const hasPayments = Object.values(co.sections).some((rows) => rows.some((r) => r.kind === 'payment'));
-    if (!hasPayments || !co.companyKey) return 0;
+    if (!hasPayments || !co.companyKey) return none;
     const from = co.period?.from || Object.values(co.sections).flat().map((r) => r.date || r.oursDate).filter(Boolean).sort()[0];
-    if (!from) return 0;
-    const res = await sourceBank(co.companyKey, from, todayLocal(), { group: 'none' });
-    if (!res.available) return 0;
-    return attachBankPaid(co.sections, res.rows.map((r) => ({ date: r.date, reference: r.reference, action: r.action, moneyOut: r.debit })));
+    if (!from) return none;
+    const to = todayLocal();
+    const res = await sourceBank(co.companyKey, from, to, { group: 'none' });
+    if (!res.available) return none;
+    const bank = res.rows.map((r) => ({ date: r.date, reference: r.reference, action: r.action, details: r.details, moneyOut: r.debit }));
+    const paid = attachBankPaid(co.sections, bank);
+    const transfers = verifyTransfers(co.sections, bank);
+    return { paid, transfers, bankFrom: from, bankTo: to };
   } catch (e) {
     logger.warn(`[joya] statement recon: the bank lines were not read: ${e.message}`);
-    return 0;
+    return none;
   }
 }
 
@@ -72,7 +79,10 @@ export async function statementReconOf(requestId) {
   const days = Number(c.result?.params?.days ?? c.params?.days) || 45;
   for (const co of companies) {
     co.archivePictures = await withArchive(co, days);
-    co.paidCheques = await withBankPaid(co);
+    const b = await withBankPaid(co);
+    co.paidCheques = b.paid;
+    co.transfers = b.transfers;
+    co.bankWindow = b.bankFrom ? { from: b.bankFrom, to: b.bankTo } : null;
   }
   const notes = (c.result?.companies || []).filter((x) => x && (x.available === false || x.ambiguous)).map((x) => ({ company: x.company, note: x.ambiguous ? 'several accounts match the party name' : x.note || 'not available' }));
   return {
