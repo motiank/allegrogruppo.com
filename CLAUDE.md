@@ -230,6 +230,10 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   `pdftotext -layout` when installed on the server, else `pdf-parse` — new root dependency, `npm install` on deploy), the AI
   planner extracts the rows, calc `statement_compare` pulls our account card (`/finance/ledger`) and `shared/statementCompare.js`
   returns only the differences (missing on each side, amount differs, the balance gap). hq README → "Statement compare".
+  **The התאמת כרטסות page** (2026-12-02, owner: "a dedicated interface like the bank recon … a filter tool and sections: on our side and
+  missing on theirs, the opposite, common"): the chat answer opens Joya's page `/accounting/statement-recon?request=<id>` (the
+  question's stored comparison, now with the matched pairs — `shared/statementCompare.js` `matched`), four filterable sections with
+  totals; see `hq/CLAUDE.md`. No admin change.
 - **Priority cheque file** (2026-11-11, owner: "all the cheques created in Priority… use it when you need more info about
   cheques and you don't have it in our books or the bank details; a constant file, our history, no updates; e.g. בהתאמות
   בנקים"): `shared/priority_cheques.json` (2,678 Pasta Lina cheques written in Priority, April 2025 – March 2026, with the

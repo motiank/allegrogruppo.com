@@ -364,6 +364,9 @@ export async function statementCompare(companies, p = {}) {
     const r = await finance('/ledger', { company: co.finance.code, ...params });
     if (!r.available || r.meta?.ambiguous) return r;
     const cmp = compareStatements({ ...theirs, perspective }, { lines: r.data || [], openingBalance: r.meta.openingBalance, closingBalance: r.meta.closingBalance }, { days, tolerance });
+    // the matched pairs are for the התאמת כרטסות page only (2026-12-02): stored with the request, never given to the model
+    cmp.pageOnly = { matched: cmp.matched };
+    delete cmp.matched;
     // a payment THEY show and our books lack may be a cheque the bank paid that is not entered yet: the Drive archive
     // (the scanned cheques) is asked by amount, one call; the nearest bank day within `days` names the cheque
     const payments = cmp.onlyTheirs.filter((x) => x.kind === 'payment' && x.amount > 0);
@@ -387,7 +390,7 @@ export async function statementCompare(companies, p = {}) {
     if (m.ambiguous) return { ambiguous: true, accounts: m.accounts };
     return { account: m.account, period: { from: m.from, to: m.to }, ours: { lines: m.total, openingBalance: m.openingBalance, closingBalance: m.closingBalance }, theirs: { party: theirs.party ?? null, rows: theirs.rows.length, openingBalance: theirs.openingBalance ?? null, closingBalance: theirs.closingBalance ?? null }, ...cmp };
   }, { load }), {
-    note: 'only the differences are listed: onlyTheirs = in their statement and not in our books, onlyOurs = in our books and not in their statement, amountDiffers = the same document with another amount; kind charge = an invoice (raises the debt), payment = money or a credit note; balance = the debt in one direction (debt says which), theirs as they give it, ours from our books, difference = theirs − ours, explainedByDifferences = what the listed differences add up to, unexplained = the rest (opening balance, lines outside the period). An onlyTheirs payment with archiveCheque = a cheque the bank paid with that amount near that date, from the scanned-cheque archive (cheque number, bank day, payee — unsure when it says so, inBooks = Hashavshevet knows it; the picture is behind image): the payment probably happened and the cheque is not entered in our books yet — say so',
+    note: 'the chat OPENS the התאמת כרטסות page (the tool) with every section, incl. the matched lines; only the differences are listed here: onlyTheirs = in their statement and not in our books, onlyOurs = in our books and not in their statement, amountDiffers = the same document with another amount; kind charge = an invoice (raises the debt), payment = money or a credit note; balance = the debt in one direction (debt says which), theirs as they give it, ours from our books, difference = theirs − ours, explainedByDifferences = what the listed differences add up to, unexplained = the rest (opening balance, lines outside the period). An onlyTheirs payment with archiveCheque = a cheque the bank paid with that amount near that date, from the scanned-cheque archive (cheque number, bank day, payee — unsure when it says so, inBooks = Hashavshevet knows it; the picture is behind image): the payment probably happened and the cheque is not entered in our books yet — say so',
   });
 }
 

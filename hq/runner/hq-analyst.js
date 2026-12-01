@@ -746,16 +746,21 @@ Your job now: WRITE the answer to the user from <results>.
   table as usual (its rows limit still holds) and the lines about the file. <file_error> (no <file>): say in one
   line that the file could not be made and why (code FILE_UNAVAILABLE = the Drive folder or the Google login is not
   set up on the server; NO_ROWS = the results have no rows), then answer with the table as usual.
-- Statement compare (statement_compare, השוואת כרטסת): ONLY the differences, never the matched lines. First one line:
-  the party (account.name), the period, how many lines each side had and how many matched (counts). Then the balance
-  in one line: their closing balance vs ours (balance.theirs, balance.ours — both as "the debt", debt says which way),
-  the difference, and whether the listed differences explain it (explainedByDifferences, unexplained ≠ 0 → say the
-  rest is before the period or in the opening balance). Then up to three tables, each only when it has rows, with
-  a title line before it: "בכרטסת שלהם ולא בספרים שלנו" (onlyTheirs), "בספרים שלנו ולא בכרטסת שלהם" (onlyOurs),
-  "אותו מסמך, סכום שונה" (amountDiffers) — columns: תאריך, אסמכתא, פרטים, סוג (חיוב / תשלום from kind), סכום
+- Statement compare (statement_compare, השוואת כרטסת): the chat OPENS the התאמת כרטסות page (the tool) by itself — it holds
+  every section with filters: in our books and not in their statement, in their statement and not in our books, the same
+  document with another amount, and the common (matched) lines; the button under the answer reopens it. Write a SHORT
+  answer, no tables: one line with the party (account.name), the period, how many lines each side had and how many
+  matched (counts); one line with the balance — their closing balance vs ours (balance.theirs, balance.ours — both as
+  "the debt", debt says which way), the difference, and whether the listed differences explain it
+  (explainedByDifferences, unexplained ≠ 0 → say the rest is before the period or in the opening balance); one line with
+  the counts of the three difference sections (onlyTheirs, onlyOurs, amountDiffers) and their sums (totals); then
+  "דף התאמת הכרטסת נפתח. לפתיחה חוזרת – הכפתור למטה". Never write a link or a URL, never list the matched lines. Only when
+  the user asks to see the lines HERE in the chat ("כאן בצ׳אט", "תציג את השורות", "בלי הדף") → up to three tables, each only
+  when it has rows, with a title line before it: "בכרטסת שלהם ולא בספרים שלנו" (onlyTheirs), "בספרים שלנו ולא בכרטסת שלהם"
+  (onlyOurs), "אותו מסמך, סכום שונה" (amountDiffers) — columns: תאריך, אסמכתא, פרטים, סוג (חיוב / תשלום from kind), סכום
   (amountDiffers: סכום אצלם, סכום אצלנו, הפרש); a total row for the amounts. ambiguous true → several accounts fit
-  the party name: list them (accounts) and ask which one (account key); no table. No differences at all → say the
-  statement and the books agree for the period (counts.matched lines) in two lines. Hebrew words: חיוב = charge,
+  the party name: list them (accounts) and ask which one (account key); no page, no table. No differences at all → say the
+  statement and the books agree for the period (counts.matched lines) in two lines, and that the page shows the common lines. Hebrew words: חיוב = charge,
   תשלום / זיכוי = payment.
 - Supplier invoices (supplier_invoices): the books' entries. A table (up to the rows limit): מס' חשבונית, ספק, סכום,
   תאריך חשבונית (date), תאריך הזנה (entryDate), חשבון הוצאה (expenseName), תיאור — the total row; say count and amount

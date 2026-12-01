@@ -12,6 +12,7 @@
 import express, { Router } from 'express';
 import { createRequire } from 'module';
 import { requireJoya, limitAccountant, requireAdmin, requirePayroll, scopeLocations, canLocation } from './access.js';
+import { statementReconOf, listStatementRecons } from './services/statementRecon.js';
 import { requireMachineKey } from './auth/machineKey.js';
 import { q, parseJson, todayLocal } from './db.js';
 import * as master from './services/master.js';
@@ -221,6 +222,9 @@ r.get('/joya/payroll/lines', requirePayroll, h(async (req) => payroll.payrollLin
 // kind / party / q / amount / sections = the report's filters (shared/bankReconFilter.js), done by the admin server
 const reportParams = (req) => ({ company: req.query.company, account: req.query.account, from: req.query.from, to: req.query.to, kind: req.query.kind, party: req.query.party, q: req.query.q, amount: req.query.amount, sections: req.query.sections, noise: req.query.noise });
 r.get('/joya/finance/bank-recon/accounts', requireAdmin, h(async () => financeBankAccounts()));
+// the התאמת כרטסות page (owner 2026-12-02): a statement_compare answer's whole comparison by the question's id (?request=),
+// or without it the list of the last comparisons asked in the chat. Chain admin only; nothing is computed again.
+r.get('/joya/finance/statement-recon', requireAdmin, h(async (req) => (req.query.request ? statementReconOf(req.query.request) : listStatementRecons({ limit: req.query.limit }))));
 // the "System" page (owner 2026-11-18): how fresh every data source is — the admin computes it (dataFreshness.js), chain admin only
 r.get('/joya/system/freshness', requireAdmin, h(async () => systemFreshness()));
 r.get(

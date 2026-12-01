@@ -60,3 +60,24 @@ test("a one-off amount matches across a long gap; a recurring amount does not", 
   assert.deepEqual(r.onlyTheirs.map((x) => x.date), ["2026-09-01"]);
   assert.deepEqual(r.onlyOurs.map((x) => x.date), ["2026-01-05"]);
 });
+
+test("the matched pairs are returned too, with how they matched (the התאמת כרטסות page's common section)", () => {
+  const theirs = { perspective: "supplier", rows: [
+    { date: "2026-01-05", reference: "1001", description: "invoice", debit: 1000, credit: 0 },
+    { date: "2026-02-10", reference: "", description: "payment", debit: 0, credit: 1000 },
+    { date: "2026-03-01", reference: "1003", description: "invoice", debit: 300, credit: 0 },
+  ] };
+  const ours = { lines: [
+    { date: "2026-01-06", reference: "1001", description: "inv", debit: 0, credit: 1000 },
+    { date: "2026-02-12", reference: "77", description: "cheque", debit: 1000, credit: 0 },
+  ], openingBalance: 0, closingBalance: 0 };
+  const r = compareStatements(theirs, ours);
+  assert.equal(r.matched.length, 2);
+  assert.equal(r.matched[0].how, "amount and number");
+  assert.deepEqual(r.matched[0].theirs, { date: "2026-01-05", reference: "1001", description: "invoice", kind: "charge", amount: 1000 });
+  assert.equal(r.matched[0].ours.date, "2026-01-06");
+  assert.equal(r.matched[1].how, "amount and date (45 days)");
+  assert.deepEqual(r.totals.matched, { charges: 1000, payments: 1000 });
+  assert.equal(r.onlyTheirs.length, 1);
+  assert.equal(r.counts.matched, 2);
+});

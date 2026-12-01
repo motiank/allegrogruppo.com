@@ -31,6 +31,7 @@ import UpdateDialog from './UpdateDialog.js';
 import Payments from './pages/Payments.js';
 import Cheques from './pages/Cheques.js';
 import BankLines from './pages/BankLines.js';
+import StatementRecon from './pages/StatementRecon.js';
 import Legal, { LegalCase } from './pages/Legal.js';
 
 // The one picker: '' = all (admin), 'co:<key>' = all restaurants of a company (admin), else a restaurant id.
@@ -219,6 +220,7 @@ function Shell() {
         <Route path="bank/lines" element={me.isAdmin ? <BankLines /> : <Navigate to="/" replace />} />
         <Route path="accounting" element={me.isAdmin ? <Area area="accounting" /> : <Navigate to="/" replace />} />
         <Route path="accounting/bank-recon" element={me.isAdmin ? <BankRecon /> : <Navigate to="/" replace />} />
+        <Route path="accounting/statement-recon" element={me.isAdmin ? <StatementRecon /> : <Navigate to="/" replace />} />
         <Route path="payments" element={me.isAdmin ? <Payments /> : <Navigate to="/" replace />} />
         <Route path="cheques" element={me.isAdmin ? <Cheques /> : <Navigate to="/" replace />} />
         <Route path="legal" element={me.isAdmin ? <Legal /> : <Navigate to="/" replace />} />

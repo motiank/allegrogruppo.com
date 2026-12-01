@@ -319,6 +319,16 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   `<context>`) and the write prompt (after `<request>`), every turn, also in live sessions: the restaurant (`scope.location`,
   new on `scopeOf` in `ai.js`) or company by name with its locationIds, and the rule; PLAN "Locations" rule and a WRITE rule
   (name it in the first line). Test in `runner/test/runner.test.js`; eval `g-scope-*`. README → "Asking in words" (the picker).
+- **The התאמת כרטסות page** (2026-12-02, owner: "a dedicated interface like the bank recon for the supplier / customer כרטסת
+  reconciliation: the answer opens the page or links to it; a filter tool and sections: on our side and missing on theirs, the
+  opposite, common"): `/accounting/statement-recon?request=<question id>` (`client/pages/StatementRecon.js`, chain admin) ←
+  `GET /api/joya/finance/statement-recon` (`src/services/statementRecon.js`: the question's stored `calcs_json`, nothing computed
+  again; without `request` the list of past comparisons). `shared/statementCompare.js` returns the matched pairs too (`matched`);
+  the calc stores them in `pageOnly` and `compute` strips every `pageOnly` field from the runner's copy (the model never sees
+  them). The chat opens the page by itself (`AskBox.js` `toolHref`, a fresh answer once) and shows a reopen button
+  (`StatementReconPage`); WRITE rule "Statement compare": three short lines, no tables unless asked "כאן בצ׳אט". Pure helpers
+  `lib/statementRecon.js` (sections, filters, totals), tests `test/test_statement_recon.mjs`, `scripts/test_statement_compare.js`.
+  Needs an hq client build on deploy. README → "The התאמת כרטסות page".
 - **The bank lines page** (תנועות בנק, 2026-11-28, owner: "a small 📷 icon in the details column as on the bank reconciliation page; a
   bank page with filters by name (details), type of action and an extended date filter; totals of the in and out columns when filtered"):
   menu item → `/bank/lines` (`client/pages/BankLines.js`, chain admin) ← `GET /joya/bank/lines` (`src/services/bank.js` `bankLines` over

@@ -509,6 +509,22 @@ listed differences explain. The writer (WRITE "Statement compare") shows one lin
 three tables; several accounts fit the name → it lists them and asks. Follow-up questions stay in the same chat.
 Tests: `node --test scripts/test_statement_compare.js`; eval `st-*` (fixtures carry an `attachment`).
 
+**The התאמת כרטסות page (owner 2026-12-02: "a dedicated interface like the bank recon: once I upload a supplier or customer
+כרטסת and ask for a reconciliation, the answer opens the page or links to it; a filter tool and sections: on our side and
+missing on theirs, the opposite, common").** A statement compare answer now OPENS the page `/accounting/statement-recon?request=
+<question id>` by itself (a fresh answer, once — like the bank reconciliation report) and shows a button that reopens it;
+the chat answer is three short lines (counts, the balance gap, the sums of the differences) and no tables unless the user
+asks for the lines in the chat. The page (`client/pages/StatementRecon.js`) reads `GET /api/joya/finance/statement-recon?request=`
+(`src/services/statementRecon.js`): nothing is computed again — the question's `calcs_json` already holds the whole
+comparison, and since 2026-12-02 also the matched pairs (`shared/statementCompare.js` `matched`; the calc keeps them in
+`pageOnly`, which `compute` strips from the model's copy, so the writer never lists them). The page: the party, the period
+and the balance line (theirs vs ours, difference, explained, unexplained), a search box (reference, details, amount, cheque
+number), a kind filter and a day-window filter in the table heads (`client/HeadFilter.js`), and four sections, each with its
+count and sums and a show / hide button: בספרים שלנו ולא בכרטסת (onlyOurs), בכרטסת ולא בספרים (onlyTheirs, with the bank
+cheque hint and its 📷), אותו מסמך סכום שונה (amountDiffers), משותף (matched; empty for comparisons made before 2026-12-02).
+Without `?request=` the page lists the last comparisons asked in the chat. Chain admin only. Pure helpers `lib/statementRecon.js`,
+tests `test/test_statement_recon.mjs`.
+
 **Priority cheques (owner 2026-11-11: "all the cheques created in Priority — use it when you need more info about cheques
 and you don't have it in our books or the bank details; a constant file, our history; e.g. bank reconciliations").**
 Pasta Lina wrote its cheques in Priority before Hashavshevet (April 2025 – March 2026). The owner's export became the

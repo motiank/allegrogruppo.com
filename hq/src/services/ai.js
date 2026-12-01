@@ -1133,7 +1133,9 @@ export async function compute(id, { calcs = [], ops = null, whatIf = null, rule 
     m: JSON.stringify({ ...meta, ...(made ? { file: made } : {}), ...(fileError ? { fileError } : {}) }),
     id,
   });
-  return { results, proposal, proposalError, file: made, fileError };
+  // a result field named pageOnly (the matched pairs of a statement compare, 2026-12-02) stays in calcs_json for its page
+  // and is never sent to the model
+  return { results: JSON.parse(JSON.stringify(results, (k, v) => (k === 'pageOnly' ? undefined : v))), proposal, proposalError, file: made, fileError };
 }
 
 const toOrderOp = (o) => (o.op === 'add' ? { op: 'add', ingredientId: o.ingredientId, name: o.name, qty: o.qty, unit: o.unit, note: o.note } : { op: o.op, lineId: o.lineId, qty: o.qty, note: o.note });

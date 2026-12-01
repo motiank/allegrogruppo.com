@@ -22,6 +22,8 @@ import chequesHe from './cheques.he.js';
 import chequesEn from './cheques.en.js';
 import bankLinesHe from './banklines.he.js';
 import bankLinesEn from './banklines.en.js';
+import statementReconHe from './statementrecon.he.js';
+import statementReconEn from './statementrecon.en.js';
 
-export const joyaHe = { ...commonHe, ...ordersHe, ...staffingHe, ...mgmtHe, ...dataHe, ...paymentsHe, ...legalHe, ...bankSyncHe, ...beecommSyncHe, ...chequesHe, ...bankLinesHe };
-export const joyaEn = { ...commonEn, ...ordersEn, ...staffingEn, ...mgmtEn, ...dataEn, ...paymentsEn, ...legalEn, ...bankSyncEn, ...beecommSyncEn, ...chequesEn, ...bankLinesEn };
+export const joyaHe = { ...commonHe, ...ordersHe, ...staffingHe, ...mgmtHe, ...dataHe, ...paymentsHe, ...legalHe, ...bankSyncHe, ...beecommSyncHe, ...chequesHe, ...bankLinesHe, ...statementReconHe };
+export const joyaEn = { ...commonEn, ...ordersEn, ...staffingEn, ...mgmtEn, ...dataEn, ...paymentsEn, ...legalEn, ...bankSyncEn, ...beecommSyncEn, ...chequesEn, ...bankLinesEn, ...statementReconEn };

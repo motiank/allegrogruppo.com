@@ -320,7 +320,27 @@ function toolHref(r) {
   const calcs = r?.calcs || [];
   const recon = calcs.find((c) => c.calc === 'bank_recon_report');
   const page = recon && (recon.result?.companies || []).find((x) => x.downloads)?.downloads?.page;
-  return page || null;
+  if (page) return page;
+  // a statement compare (השוואת כרטסת) opens the התאמת כרטסות page of this answer (owner 2026-12-02)
+  const st = statementReconCompanies(r)[0];
+  return st ? statementReconPath(r, st) : null;
+}
+const statementReconCompanies = (r) => (r?.calcs || []).filter((c) => c.calc === 'statement_compare' && c.result).flatMap((c) => c.result.companies || []).filter((x) => x && x.available !== false && !x.ambiguous && x.counts);
+const statementReconPath = (r, x) => `/accounting/statement-recon?request=${r.id}${x.companyKey ? `&company=${encodeURIComponent(x.companyKey)}` : ''}`;
+
+/** A statement compare answer: per company, a button that (re)opens the התאמת כרטסות page of this question (owner 2026-12-02). */
+function StatementReconPage({ r, classes }) {
+  const { t } = useT();
+  return statementReconCompanies(r).map((x) => (
+    <div key={x.companyKey || x.company} className={classes.files}>
+      <span dir="auto">
+        {x.company} · {x.theirs?.party || x.account?.name || ''}{x.period?.from ? <> · <Term>{x.period.from}</Term>–<Term>{x.period.to}</Term></> : null}
+      </span>
+      <a className={classes.fileBtn} href={statementReconPath(r, x)}>
+        {t('joya.ask.file.statementReconPage')}
+      </a>
+    </div>
+  ));
 }
 
 /** The bank reconciliation report of a bank_recon_report calc: per company, a button that OPENS the report page (the tool). */
@@ -440,6 +460,7 @@ export function Answer({ r, onChanged, onAskHere = null, head = true }) {
           <SheetFile r={r} classes={classes} />
           <PayrollFiles r={r} classes={classes} />
       <BankReconFiles r={r} classes={classes} />
+      <StatementReconPage r={r} classes={classes} />
       <ChequesPage r={r} classes={classes} />
       <LegalFiles r={r} classes={classes} />
       <ChequeCards r={r} />

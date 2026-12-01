@@ -14,6 +14,8 @@
 // onlyOurs (in our books, not in their statement), and amountDiffers (the number fits within 2×days but another
 // amount — paired from the leftovers). The balances are compared in ONE direction, "what we owe them" (supplier) or
 // "what they owe us" (customer); their closing balance is taken as they give it (plus = the debt).
+// The matched pairs are returned too (`matched`, 2026-12-02: the התאמת כרטסות page shows a "common" section) — the chat
+// answer never lists them (Joya keeps them out of the model's copy).
 
 export const digits = (s) => String(s ?? '').replace(/\D/g, '').replace(/^0+/, '');
 export function referenceFits(a, b) {
@@ -113,7 +115,8 @@ export function compareStatements(theirs, ours, { tolerance = 0.05, days = 45 } 
     onlyTheirs,
     onlyOurs,
     amountDiffers: amountDiffers.map((d) => ({ theirs: strip(d.theirs), ours: strip(d.ours), difference: d.difference })),
+    matched: matched.map((m) => ({ theirs: strip(m.theirs), ours: strip(m.ours), how: m.how })),
     matchedHow: matched.reduce((m, x) => ((m[x.how] = (m[x.how] || 0) + 1), m), {}),
-    totals: { onlyTheirs: { charges: sum(onlyTheirs, 'charge'), payments: sum(onlyTheirs, 'payment') }, onlyOurs: { charges: sum(onlyOurs, 'charge'), payments: sum(onlyOurs, 'payment') } },
+    totals: { onlyTheirs: { charges: sum(onlyTheirs, 'charge'), payments: sum(onlyTheirs, 'payment') }, onlyOurs: { charges: sum(onlyOurs, 'charge'), payments: sum(onlyOurs, 'payment') }, matched: { charges: sum(matched.map((m) => m.theirs), 'charge'), payments: sum(matched.map((m) => m.theirs), 'payment') } },
   };
 }
