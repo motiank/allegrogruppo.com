@@ -4,6 +4,8 @@
 // of a statement_compare calc) as four flat row lists, the filters and the totals. Shared by the server
 // (src/services/statementRecon.js), the page (client/pages/StatementRecon.js) and the tests; no DOM, no DB.
 
+import { digits } from '../../shared/statementCompare.js';
+
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const norm = (s) => String(s ?? '').trim();
 /** The sections in the page's order: ours-only, theirs-only, the same document with another amount, common. */
@@ -45,6 +47,50 @@ export function totalsOf(rows) {
   return { count: (rows || []).length, charges: r2(charges), payments: r2(payments), net: r2(charges - payments), difference: r2(difference) };
 }
 
+/** The DETAILS of a row (the details column's filter, owner 2026-12-02): their description, else ours, else "—". */
+export const detailKey = (r) => norm(r?.description) || norm(r?.oursDescription) || '—';
+
+/** The details of the rows, most frequent first: [{ name, count }] (the empty one last among equals). */
+export function detailFacets(rows) {
+  const by = new Map();
+  for (const r of rows || []) by.set(detailKey(r), (by.get(detailKey(r)) || 0) + 1);
+  return [...by.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || (a.name === '—') - (b.name === '—') || a.name.localeCompare(b.name, 'he'));
+}
+
+/** A row's reference against a cheque number: the same digits, or one ends with the other when both have 4+ digits. */
+const numberFits = (a, b) => { const x = digits(a), y = digits(b); return !!x && !!y && (x === y || (x.length >= 4 && y.length >= 4 && (x.endsWith(y) || y.endsWith(x)))); };
+const dayMs = 86400000;
+const gapDays = (a, b) => (a && b ? Math.abs((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / dayMs) : Infinity);
+/**
+ * The scanned cheques of the Drive archive (Finance API /cheques/archive rows: cheque, date = the bank day, amount, payee,
+ * payeeGuess, inBooks, imageId, image) put next to the PAYMENT rows of every section (owner 2026-12-02: "do the best to display
+ * the cheque image"): the same amount (± tolerance) and the row's reference fits the cheque number, else the same amount
+ * within `days` of one of the row's dates (the nearest). A row that already carries archiveCheque keeps it. Returns how many
+ * rows got one. The hint = { cheque, bankDate, date, amount, payee, unsure?, inBooks, imageId, image, byNumber }.
+ */
+export function attachArchive(sections, archive, { days = 45, tolerance = 0.05 } = {}) {
+  const list = (Array.isArray(archive) ? archive : []).filter((c) => c && Number.isFinite(Number(c.amount)));
+  if (!list.length) return 0;
+  let n = 0;
+  for (const rows of Object.values(sections || {})) for (const r of rows || []) {
+    if (r.kind !== 'payment' || r.archiveCheque) continue;
+    const amount = Number(r.amount) || 0;
+    const same = list.filter((c) => Math.abs(Math.abs(Number(c.amount)) - amount) <= tolerance + 1e-9);
+    if (!same.length) continue;
+    const refs = [r.reference, r.oursReference].filter(Boolean);
+    const byNumber = same.filter((c) => refs.some((x) => numberFits(x, c.cheque)));
+    const dates = [r.date, r.oursDate].filter(Boolean);
+    const near = (c) => Math.min(...dates.map((d) => gapDays(d, c.date)), Infinity);
+    let pick = null; let viaNumber = false;
+    if (byNumber.length) { pick = byNumber.sort((a, b) => near(a) - near(b))[0]; viaNumber = true; }
+    else { const close = same.filter((c) => near(c) <= days).sort((a, b) => near(a) - near(b)); pick = close[0] || null; }
+    if (!pick) continue;
+    r.archiveCheque = { cheque: pick.cheque, bankDate: pick.date, date: pick.date, amount: Math.abs(Number(pick.amount)), payee: pick.payee || pick.payeeGuess || null, ...(pick.payee ? {} : pick.payeeGuess ? { unsure: true } : {}), inBooks: pick.inBooks, imageId: pick.imageId || null, image: pick.image || null, byNumber: viaNumber };
+    n++;
+  }
+  return n;
+}
+
 /** The kinds of the rows with their counts, charges first: [{ kind, count }]. */
 export function kindFacets(rows) {
   const by = new Map();
@@ -68,15 +114,17 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /**
  * The rows that pass the filters: q = words (every word) in the reference, the description (both sides), the amount's
  * digits or the cheque number of an archive hint; kinds = a set of allowed kinds (charge / payment; empty = all);
- * from / to = a day window — a row passes when one of its dates is inside.
+ * details = a set of allowed details (detailKey; empty = all); from / to = a day window — a row passes when one of its dates is inside.
  */
-export function filterRows(rows, { q = null, kinds = null, from = null, to = null } = {}) {
+export function filterRows(rows, { q = null, kinds = null, details = null, from = null, to = null } = {}) {
   const words = norm(q).toLowerCase().split(/\s+/).filter(Boolean);
   const kindSet = asSet(kinds);
+  const detailSet = asSet(details);
   const f = DAY.test(from || '') ? from : null;
   const t = DAY.test(to || '') ? to : null;
   return (rows || []).filter((r) => {
     if (kindSet && !kindSet.has(r.kind)) return false;
+    if (detailSet && !detailSet.has(detailKey(r))) return false;
     if (f || t) {
       const days = [r.date, r.oursDate].filter(Boolean);
       if (days.length && !days.some((d) => (!f || d >= f) && (!t || d <= t))) return false;

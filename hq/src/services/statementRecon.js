@@ -4,7 +4,30 @@
 // and the page reads it by the question's id. Chain admin only (the route); any admin may open any such question — the
 // data is the books, which every chain admin sees anyway.
 import { q, one, err, parseJson } from '../db.js';
-import { sectionRows, summaryOf } from '../../lib/statementRecon.js';
+import { sectionRows, summaryOf, attachArchive } from '../../lib/statementRecon.js';
+import { finance, financeCompanies } from './source.js';
+import logger from '../../lib/log.js';
+
+// The scanned cheques of the Drive archive next to the payment rows (owner 2026-12-02: "do the best to display the cheque
+// image"): one call per company with every payment amount of the comparison (the admin filters by amount, ± 0.01), matched
+// here by cheque number else by date (lib attachArchive). Read time, so comparisons made before today get them too; the
+// archive down = no pictures, the page still works.
+async function withArchive(co, days) {
+  try {
+    const amounts = new Set();
+    for (const rows of Object.values(co.sections)) for (const r of rows) if (r.kind === 'payment' && r.amount > 0 && !r.archiveCheque) amounts.add(r.amount);
+    if (!amounts.size || !co.companyKey) return 0;
+    const fc = await financeCompanies();
+    const code = fc.companies?.find((c) => c.allegroKey === co.companyKey)?.code;
+    if (!code) return 0;
+    const a = await finance('/cheques/archive', { company: code, amount: [...amounts].join(','), limit: 5000 });
+    if (!a.available) return 0;
+    return attachArchive(co.sections, a.data || [], { days: days || 45 });
+  } catch (e) {
+    logger.warn(`[joya] statement recon: the cheque archive was not read: ${e.message}`);
+    return 0;
+  }
+}
 
 const compareOf = (r) => (parseJson(r?.calcs_json) || []).find((x) => x?.calc === 'statement_compare' && x.result && !x.error) || null;
 const companiesOf = (c) => (c?.result?.companies || []).filter((x) => x && x.available !== false && !x.ambiguous && x.counts);
@@ -28,6 +51,8 @@ export async function statementReconOf(requestId) {
     warnings: co.warnings ?? [],
     sections: sectionRows(co),
   }));
+  const days = Number(c.result?.params?.days ?? c.params?.days) || 45;
+  for (const co of companies) co.archivePictures = await withArchive(co, days);
   const notes = (c.result?.companies || []).filter((x) => x && (x.available === false || x.ambiguous)).map((x) => ({ company: x.company, note: x.ambiguous ? 'several accounts match the party name' : x.note || 'not available' }));
   return {
     request: { id: r.id, username: r.username, question: r.question, status: r.status, createdAt: r.created_at },

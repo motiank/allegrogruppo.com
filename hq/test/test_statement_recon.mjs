@@ -2,7 +2,7 @@
 //   node --test hq/test/test_statement_recon.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sectionRows, filterRows, totalsOf, kindFacets, periodOf, summaryOf, howKey } from '../lib/statementRecon.js';
+import { sectionRows, filterRows, totalsOf, kindFacets, periodOf, summaryOf, howKey, detailFacets, attachArchive } from '../lib/statementRecon.js';
 
 const cmp = {
   perspective: 'supplier',
@@ -62,4 +62,37 @@ test('summaryOf: the short record of a company result', () => {
   assert.equal(sm.party, 'מיט בע"מ');
   assert.equal(sm.perspective, 'supplier');
   assert.equal(sm.counts.matched, 2);
+});
+
+test('the details facets and filter (the details column header)', () => {
+  const s = sectionRows(cmp);
+  const all = [...s.onlyOurs, ...s.onlyTheirs, ...s.matched];
+  assert.deepEqual(detailFacets(all), [{ name: 'חשבונית', count: 2 }, { name: 'תשלום', count: 1 }, { name: 'invoice', count: 1 }, { name: 'payment', count: 1 }]);
+  assert.equal(filterRows(all, { details: ['חשבונית'] }).length, 2);
+  assert.equal(filterRows(all, { details: new Set(['payment']) })[0].section, 'matched');
+  assert.equal(filterRows([{ description: '', oursDescription: '', kind: 'charge', amount: 1 }], { details: ['—'] }).length, 1);
+});
+
+test('attachArchive: a scanned cheque by number and amount, else by amount and date; charges and hinted rows are left alone', () => {
+  const s = sectionRows(cmp);
+  const archive = [
+    { cheque: '77', date: '2026-02-13', amount: -1000, payee: 'מיט', inBooks: true, imageId: 'IMG77', image: 'https://x/77' },
+    { cheque: '9999', date: '2026-02-10', amount: -1000, payeeGuess: 'משהו', inBooks: false, imageId: 'IMG99' },
+    { cheque: '5000', date: '2026-02-10', amount: -300.5, payee: 'x', imageId: 'IMG5' }, // the amount of a CHARGE row: never
+  ];
+  const n = attachArchive(s, archive);
+  assert.equal(n, 1);
+  const m = s.matched.find((x) => x.oursReference === '77');
+  assert.equal(m.archiveCheque.imageId, 'IMG77');
+  assert.equal(m.archiveCheque.byNumber, true);
+  assert.equal(m.archiveCheque.amount, 1000);
+  assert.equal(s.onlyTheirs[0].archiveCheque.cheque, '16272'); // kept from the calc
+  assert.equal(s.onlyTheirs[1].archiveCheque, undefined); // a charge
+  // by amount and date when no number fits
+  const s2 = sectionRows({ onlyOurs: [{ date: '2026-03-01', reference: '', description: 'העברה', kind: 'payment', amount: 250 }, { date: '2025-01-01', reference: '', description: 'ישן', kind: 'payment', amount: 250 }] });
+  assert.equal(attachArchive(s2, [{ cheque: '1', date: '2026-03-20', amount: -250, payee: 'p', imageId: 'I' }]), 1);
+  assert.equal(s2.onlyOurs[0].archiveCheque.byNumber, false);
+  assert.equal(s2.onlyOurs[0].archiveCheque.unsure, undefined);
+  assert.equal(s2.onlyOurs[1].archiveCheque, undefined);
+  assert.equal(attachArchive(s2, null), 0);
 });

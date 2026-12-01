@@ -13,7 +13,7 @@ import { useT, Term } from '../i18n/index.js';
 import { Page, Card, Btn, Badge, Select, Input, Loading, Empty, ErrorBox, DataTable, useLoad, fmtILS, fmtDay, fmtWhen } from '../ui.js';
 import { ChequeThumb } from '../ChequeCards.js';
 import { HeadFilter, DateHeadFilter } from '../HeadFilter.js';
-import { SECTIONS, filterRows, totalsOf, kindFacets, periodOf } from '../../lib/statementRecon.js';
+import { SECTIONS, filterRows, totalsOf, kindFacets, detailFacets, periodOf } from '../../lib/statementRecon.js';
 
 const useStyles = createUseStyles((theme) => ({
   bar: { display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center', margin: '0 0 0.6rem' },
@@ -27,6 +27,7 @@ const useStyles = createUseStyles((theme) => ({
   bad: { color: '#f2a3a8' },
   good: { color: '#3fb950' },
   dim: { color: theme.textSecondary, fontSize: '0.78rem' },
+  payee: { display: 'block', color: theme.textSecondary, fontSize: '0.76rem' },
   secHead: { display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap', fontSize: '0.84rem', fontWeight: 400, color: theme.textSecondary },
   sum: { fontWeight: 650, color: theme.text },
   foot: { fontWeight: 700 },
@@ -97,11 +98,12 @@ function ReconPage({ c, t, dir, sp, setSp, request }) {
   const companyKey = sp.get('company') || '';
   const q = sp.get('q') || '';
   const kinds = useMemo(() => new Set(setParam(sp.get('kinds'))), [sp]);
+  const details = useMemo(() => new Set(setParam(sp.get('details'))), [sp]);
   const from = DAY.test(sp.get('from') || '') ? sp.get('from') : null;
   const to = DAY.test(sp.get('to') || '') ? sp.get('to') : null;
   const closed = useMemo(() => new Set(setParam(sp.get('closed'))), [sp]);
   const set = (patch) => {
-    const next = { request, company: companyKey, q, kinds: [...kinds].join(SEP), from: from || '', to: to || '', closed: [...closed].join(SEP), ...patch };
+    const next = { request, company: companyKey, q, kinds: [...kinds].join(SEP), details: [...details].join(SEP), from: from || '', to: to || '', closed: [...closed].join(SEP), ...patch };
     setSp(Object.fromEntries(Object.entries(next).filter(([, v]) => v)), { replace: true });
   };
   const r = useLoad(() => api(`/finance/statement-recon${qs({ request })}`), [request]);
@@ -117,9 +119,12 @@ function ReconPage({ c, t, dir, sp, setSp, request }) {
   const kindOfLabel = (label) => ['charge', 'payment'].find((k) => kindLabel(k) === label) || label;
   const span = useMemo(() => periodOf(allRows), [allRows]);
   const period = { from: co?.period?.from || span.from, to: co?.period?.to || span.to };
-  const filtered = !!(q || kinds.size || from || to);
-  const filters = { q, kinds, from, to };
+  const filtered = !!(q || kinds.size || details.size || from || to);
+  const filters = { q, kinds, details, from, to };
   const kindFilter = <HeadFilter label={t('joya.sr.col.kind')} options={kindOptions} selected={kinds.size ? new Set([...kinds].map(kindLabel)) : null} onChange={(s) => set({ kinds: s ? [...s].map(kindOfLabel).join(SEP) : '' })} />;
+  // the details column's filter (owner 2026-12-02: "a header filter on the details like the type field"): the distinct details of every section
+  const detailOptions = useMemo(() => detailFacets(allRows).map((f) => ({ value: f.name, count: f.count })), [allRows]);
+  const detailFilter = <HeadFilter label={t('joya.sr.col.details')} options={detailOptions} selected={details.size ? details : null} onChange={(s) => set({ details: s ? [...s].join(SEP) : '' })} />;
   const dateFilter = (label) => (
     <DateHeadFilter
       label={label}
@@ -164,7 +169,7 @@ function ReconPage({ c, t, dir, sp, setSp, request }) {
           <div className={c.bar}>
             <div className={c.search}><Input value={q} placeholder={t('joya.sr.search')} onChange={(e) => set({ q: e.target.value })} dir="auto" style={{ width: '100%' }} /></div>
             {filtered ? <Badge tone="info">{t('joya.sr.filtered')}</Badge> : null}
-            {filtered ? <Btn small onClick={() => set({ q: '', kinds: '', from: '', to: '' })}>{t('joya.sr.clear')}</Btn> : null}
+            {filtered ? <Btn small onClick={() => set({ q: '', kinds: '', details: '', from: '', to: '' })}>{t('joya.sr.clear')}</Btn> : null}
           </div>
           {SECTIONS.map((s) => (
             <Section
@@ -180,6 +185,7 @@ function ReconPage({ c, t, dir, sp, setSp, request }) {
               open={!closed.has(s)}
               onToggle={() => set({ closed: (closed.has(s) ? [...closed].filter((x) => x !== s) : [...closed, s]).join(SEP) })}
               kindFilter={kindFilter}
+              detailFilter={detailFilter}
               dateFilter={dateFilter}
             />
           ))}
@@ -190,7 +196,7 @@ function ReconPage({ c, t, dir, sp, setSp, request }) {
 }
 
 /** One section: a card with the count and the sums in its head, a show / hide button, and the table of its rows. */
-function Section({ c, t, dir, name, party, rows, filters, filtered, open, onToggle, kindFilter, dateFilter }) {
+function Section({ c, t, dir, name, party, rows, filters, filtered, open, onToggle, kindFilter, detailFilter, dateFilter }) {
   const shown = useMemo(() => filterRows(rows, filters), [rows, filters]);
   const tot = useMemo(() => totalsOf(shown), [shown]);
   const [cards, setCards] = useState(false);
@@ -198,18 +204,23 @@ function Section({ c, t, dir, name, party, rows, filters, filtered, open, onTogg
   const kindCell = (x) => ({ node: t(`joya.sr.kind.${x.kind === 'charge' ? 'charge' : 'payment'}`) });
   const refCell = (v) => ({ node: v ? <Term>{v}</Term> : '', num: true });
   const dayCell = (v) => ({ node: v ? <Term>{fmtDay(v)}</Term> : '', num: true });
-  const chequeCell = (x) => {
+  // the details cell: the words of the line, the ledger type, and — when a scanned cheque fits the payment — the 📷 icon that
+  // opens the picture (owner 2026-12-02: "the cheque image, an icon within the details field"); the cheque's number and bank
+  // day are written only when the line's own reference is not that number
+  const detailsCell = (x) => {
     const a = x.archiveCheque;
-    if (!a) return { node: '' };
+    const text = x.description || x.oursDescription || '';
+    const hint = a && !a.byNumber ? `${t('joya.sr.cheque', { cheque: a.cheque, date: a.bankDate ? fmtDay(a.bankDate) : '—' })}${a.payee ? ` · ${a.payee}` : ''}${a.unsure ? ` (${t('joya.sr.chequeUnsure')})` : ''}` : '';
+    const tip = [x.oursDescription && x.description && x.description !== x.oursDescription ? x.oursDescription : '', a ? `${t('joya.sr.cheque', { cheque: a.cheque, date: a.bankDate ? fmtDay(a.bankDate) : '—' })}${a.payee ? ` · ${a.payee}` : ''}${a.inBooks ? ` · ${t('joya.sr.chequeInBooks')}` : ''}` : ''].filter(Boolean).join(' · ');
     return {
+      title: tip || undefined,
       node: (
-        <>
-          {t('joya.sr.cheque', { cheque: a.cheque, date: a.bankDate ? fmtDay(a.bankDate) : '—' })}
-          {a.payee ? ` · ${a.payee}` : ''}
-          {a.unsure ? ` (${t('joya.sr.chequeUnsure')})` : ''}
-          {a.inBooks ? ` · ${t('joya.sr.chequeInBooks')}` : ''}
-          {a.imageId ? <> <ChequeThumb row={a} icon /></> : null}
-        </>
+        <span dir="auto">
+          {text}
+          {x.type ? <span className={c.dim}> · {x.type}</span> : null}
+          {a?.imageId ? <> <ChequeThumb row={a} icon /></> : null}
+          {hint ? <span className={c.payee}>{hint}</span> : null}
+        </span>
       ),
     };
   };
@@ -217,18 +228,17 @@ function Section({ c, t, dir, name, party, rows, filters, filtered, open, onTogg
   let body;
   let foot;
   if (name === 'amountDiffers') {
-    head = [dateFilter(t('joya.sr.col.date')), t('joya.sr.col.reference'), t('joya.sr.col.details'), kindFilter, t('joya.sr.col.theirsAmount'), t('joya.sr.col.oursAmount'), t('joya.sr.col.difference')];
-    body = shown.map((x) => ({ key: x.id, cells: [dayCell(x.date), refCell(x.reference || x.oursReference), { node: <span dir="auto">{x.description || x.oursDescription}</span> }, kindCell(x), { node: fmtILS(x.theirsAmount), num: true }, { node: fmtILS(x.oursAmount), num: true }, { node: <span className={c.bad}>{fmtILS(x.difference)}</span>, num: true }] }));
+    head = [dateFilter(t('joya.sr.col.date')), t('joya.sr.col.reference'), detailFilter, kindFilter, t('joya.sr.col.theirsAmount'), t('joya.sr.col.oursAmount'), t('joya.sr.col.difference')];
+    body = shown.map((x) => ({ key: x.id, cells: [dayCell(x.date), refCell(x.reference || x.oursReference), detailsCell(x), kindCell(x), { node: fmtILS(x.theirsAmount), num: true }, { node: fmtILS(x.oursAmount), num: true }, { node: <span className={c.bad}>{fmtILS(x.difference)}</span>, num: true }] }));
     foot = { className: c.foot, cells: [{ node: `${t('joya.sr.total')} (${tot.count})` }, { node: '' }, { node: '' }, { node: '' }, { node: '' }, { node: '' }, { node: fmtILS(tot.difference), num: true }] };
   } else if (name === 'matched') {
-    head = [dateFilter(t('joya.sr.col.theirsDate')), t('joya.sr.col.oursDate'), t('joya.sr.col.reference'), t('joya.sr.col.details'), kindFilter, t('joya.sr.col.amount'), t('joya.sr.col.how')];
-    body = shown.map((x) => ({ key: x.id, cells: [dayCell(x.date), dayCell(x.oursDate), refCell(x.reference || x.oursReference), { node: <span dir="auto">{x.description || x.oursDescription}</span>, title: x.oursDescription && x.description !== x.oursDescription ? x.oursDescription : undefined }, kindCell(x), { node: fmtILS(x.amount), num: true }, { node: <span className={c.dim}>{t(`joya.sr.how.${x.how || 'other'}`)}</span> }] }));
+    head = [dateFilter(t('joya.sr.col.theirsDate')), t('joya.sr.col.oursDate'), t('joya.sr.col.reference'), detailFilter, kindFilter, t('joya.sr.col.amount'), t('joya.sr.col.how')];
+    body = shown.map((x) => ({ key: x.id, cells: [dayCell(x.date), dayCell(x.oursDate), refCell(x.reference || x.oursReference), detailsCell(x), kindCell(x), { node: fmtILS(x.amount), num: true }, { node: <span className={c.dim}>{t(`joya.sr.how.${x.how || 'other'}`)}</span> }] }));
     foot = { className: c.foot, cells: [{ node: `${t('joya.sr.total')} (${tot.count})` }, { node: '' }, { node: '' }, { node: <span className={c.dim}>{t('joya.sr.totalCharges')} {fmtILS(tot.charges)} · {t('joya.sr.totalPayments')} {fmtILS(tot.payments)}</span> }, { node: '' }, { node: fmtILS(tot.net), num: true }, { node: '' }] };
   } else {
-    const withCheque = name === 'onlyTheirs' && rows.some((x) => x.archiveCheque);
-    head = [dateFilter(t('joya.sr.col.date')), t('joya.sr.col.reference'), t('joya.sr.col.details'), kindFilter, t('joya.sr.col.amount'), ...(withCheque ? [t('joya.sr.col.cheque')] : [])];
-    body = shown.map((x) => ({ key: x.id, cells: [dayCell(x.date), refCell(x.reference), { node: <span dir="auto">{x.description}{x.type ? <span className={c.dim}> · {x.type}</span> : null}</span> }, kindCell(x), { node: fmtILS(x.amount), num: true }, ...(withCheque ? [chequeCell(x)] : [])] }));
-    foot = { className: c.foot, cells: [{ node: `${t('joya.sr.total')} (${tot.count})` }, { node: '' }, { node: <span className={c.dim}>{t('joya.sr.totalCharges')} {fmtILS(tot.charges)} · {t('joya.sr.totalPayments')} {fmtILS(tot.payments)}</span> }, { node: t('joya.sr.net') }, { node: fmtILS(tot.net), num: true }, ...(withCheque ? [{ node: '' }] : [])] };
+    head = [dateFilter(t('joya.sr.col.date')), t('joya.sr.col.reference'), detailFilter, kindFilter, t('joya.sr.col.amount')];
+    body = shown.map((x) => ({ key: x.id, cells: [dayCell(x.date), refCell(x.reference), detailsCell(x), kindCell(x), { node: fmtILS(x.amount), num: true }] }));
+    foot = { className: c.foot, cells: [{ node: `${t('joya.sr.total')} (${tot.count})` }, { node: '' }, { node: <span className={c.dim}>{t('joya.sr.totalCharges')} {fmtILS(tot.charges)} · {t('joya.sr.totalPayments')} {fmtILS(tot.payments)}</span> }, { node: t('joya.sr.net') }, { node: fmtILS(tot.net), num: true }] };
   }
   const headLine = (
     <span className={c.secHead}>
@@ -242,7 +252,7 @@ function Section({ c, t, dir, name, party, rows, filters, filtered, open, onTogg
       {open ? (
         !rows.length ? <Empty>{t('joya.sr.section.empty')}</Empty> : (
           <>
-            {cards || !shown.length ? <div className={c.cardsBar}>{dateFilter(t('joya.sr.col.date'))}{kindFilter}</div> : null}
+            {cards || !shown.length ? <div className={c.cardsBar}>{dateFilter(t('joya.sr.col.date'))}{detailFilter}{kindFilter}</div> : null}
             {!shown.length ? <Empty>{t('joya.sr.section.emptyFiltered')}</Empty> : <DataTable dir={dir} onModeChange={setCards} head={head} rows={body} foot={foot} />}
           </>
         )
