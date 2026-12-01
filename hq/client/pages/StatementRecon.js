@@ -162,7 +162,7 @@ function ReconPage({ c, t, dir, sp, setSp, request }) {
             {co.warnings?.length ? <div className={c.notes}>{co.warnings.map((w) => w.message || w.text || w.code || String(w)).join(' · ')}</div> : null}
           </Card>
           <div className={c.bar}>
-            <Input className={c.search} value={q} placeholder={t('joya.sr.search')} onChange={(e) => set({ q: e.target.value })} dir="auto" />
+            <div className={c.search}><Input value={q} placeholder={t('joya.sr.search')} onChange={(e) => set({ q: e.target.value })} dir="auto" style={{ width: '100%' }} /></div>
             {filtered ? <Badge tone="info">{t('joya.sr.filtered')}</Badge> : null}
             {filtered ? <Btn small onClick={() => set({ q: '', kinds: '', from: '', to: '' })}>{t('joya.sr.clear')}</Btn> : null}
           </div>
