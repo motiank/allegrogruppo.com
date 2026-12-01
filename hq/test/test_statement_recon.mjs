@@ -2,7 +2,7 @@
 //   node --test hq/test/test_statement_recon.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sectionRows, filterRows, totalsOf, kindFacets, periodOf, summaryOf, howKey, detailFacets, attachArchive } from '../lib/statementRecon.js';
+import { sectionRows, filterRows, totalsOf, kindFacets, periodOf, summaryOf, howKey, detailFacets, attachArchive, attachBankPaid } from '../lib/statementRecon.js';
 
 const cmp = {
   perspective: 'supplier',
@@ -99,4 +99,27 @@ test('attachArchive: a scanned cheque by number and amount, else by amount and d
   const s3 = sectionRows({ onlyOurs: [{ date: '2026-03-01', reference: '345', description: 'שיק', kind: 'payment', amount: 30295.27 }] });
   assert.equal(attachArchive(s3, [{ cheque: 10345, date: '2025-06-03', amount: -30295.27, payee: 'p', imageId: 'I' }]), 1);
   assert.equal(s3.onlyOurs[0].archiveCheque.byNumber, true);
+});
+
+test('attachBankPaid: a cheque line of the bank page with the number and the amount marks the row paid; an archive cheque counts too', () => {
+  const s = sectionRows({
+    onlyOurs: [
+      { date: '2026-01-10', reference: '1513', description: 'שיק', kind: 'payment', amount: 31392 },
+      { date: '2026-01-12', reference: '1514', description: 'שיק', kind: 'payment', amount: 500 },
+      { date: '2026-01-12', reference: '', description: 'העברה', kind: 'payment', amount: 700, archiveCheque: { cheque: '20001', bankDate: '2026-01-20', imageId: 'I' } },
+      { date: '2026-01-15', reference: '9', description: 'חשבונית', kind: 'charge', amount: 31392 },
+    ],
+  });
+  const bank = [
+    { date: '2026-01-14', reference: '0001513', action: 'שיק', moneyOut: 31392 },
+    { date: '2026-01-14', reference: '1514', action: 'שיק', moneyOut: 499 }, // another amount
+    { date: '2026-02-01', reference: '1513', action: 'שיק', moneyOut: 31392 }, // the same number again, farther away
+  ];
+  assert.equal(attachBankPaid(s, bank), 2);
+  assert.deepEqual(s.onlyOurs[0].paid, { date: '2026-01-14', reference: '0001513', source: 'bank' });
+  assert.equal(s.onlyOurs[1].paid, undefined);
+  assert.deepEqual(s.onlyOurs[2].paid, { date: '2026-01-20', reference: '20001', source: 'archive' });
+  assert.equal(s.onlyOurs[3].paid, undefined);
+  assert.equal(filterRows(s.onlyOurs, { q: 'נפרע' }).length, 2);
+  assert.equal(attachBankPaid(s, null), 0);
 });

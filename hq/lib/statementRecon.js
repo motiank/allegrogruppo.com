@@ -91,6 +91,34 @@ export function attachArchive(sections, archive, { days = 45, tolerance = 0.05 }
   return n;
 }
 
+/**
+ * "נפרע" next to a cheque (owner 2026-12-02: "a cheque that was paid and appears in our bank pages"): the stored bank lines
+ * (the rows of the bank page: date, reference = the cheque number on a cheque line, moneyOut) against the PAYMENT rows of
+ * every section — the same amount (± tolerance) and the row's reference (or its archive cheque's number) fits the bank
+ * line's reference. A row with an archive cheque and no bank line is paid too (the archive holds only cheques the bank
+ * paid). Sets row.paid = { date, reference, source: 'bank' | 'archive' }; returns how many rows got it.
+ */
+export function attachBankPaid(sections, bankRows, { tolerance = 0.05 } = {}) {
+  const lines = (Array.isArray(bankRows) ? bankRows : []).filter((b) => b && Number(b.moneyOut ?? b.debit) > 0 && digits(b.reference));
+  let n = 0;
+  for (const rows of Object.values(sections || {})) for (const r of rows || []) {
+    if (r.kind !== 'payment' || r.paid) continue;
+    const amount = Number(r.amount) || 0;
+    const numbers = [r.reference, r.oursReference, r.archiveCheque?.cheque].filter((x) => digits(x));
+    let hit = null;
+    if (numbers.length) {
+      const cands = lines.filter((b) => Math.abs(Number(b.moneyOut ?? b.debit) - amount) <= tolerance + 1e-9 && numbers.some((x) => numberFits(x, b.reference)));
+      const near = (b) => Math.min(...[r.date, r.oursDate].filter(Boolean).map((d) => gapDays(d, b.date)), Infinity);
+      hit = cands.sort((a, b) => near(a) - near(b))[0] || null;
+    }
+    if (hit) r.paid = { date: hit.date, reference: String(hit.reference), source: 'bank' };
+    else if (r.archiveCheque?.bankDate) r.paid = { date: r.archiveCheque.bankDate, reference: String(r.archiveCheque.cheque ?? ''), source: 'archive' };
+    else continue;
+    n++;
+  }
+  return n;
+}
+
 /** The kinds of the rows with their counts, charges first: [{ kind, count }]. */
 export function kindFacets(rows) {
   const by = new Map();
@@ -130,7 +158,7 @@ export function filterRows(rows, { q = null, kinds = null, details = null, from 
       if (days.length && !days.some((d) => (!f || d >= f) && (!t || d <= t))) return false;
     }
     if (words.length) {
-      const hay = [r.reference, r.oursReference, r.description, r.oursDescription, r.amount, r.theirsAmount, r.oursAmount, r.difference, r.archiveCheque?.cheque, r.archiveCheque?.payee]
+      const hay = [r.reference, r.oursReference, r.description, r.oursDescription, r.amount, r.theirsAmount, r.oursAmount, r.difference, r.archiveCheque?.cheque, r.archiveCheque?.payee, r.paid ? 'נפרע' : '']
         .filter((v) => v != null && v !== '').map((v) => String(v).toLowerCase()).join(' ');
       if (!words.every((w) => hay.includes(w))) return false;
     }

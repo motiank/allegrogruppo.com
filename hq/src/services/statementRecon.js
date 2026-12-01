@@ -4,8 +4,9 @@
 // and the page reads it by the question's id. Chain admin only (the route); any admin may open any such question — the
 // data is the books, which every chain admin sees anyway.
 import { q, one, err, parseJson } from '../db.js';
-import { sectionRows, summaryOf, attachArchive } from '../../lib/statementRecon.js';
-import { finance, financeCompanies } from './source.js';
+import { sectionRows, summaryOf, attachArchive, attachBankPaid } from '../../lib/statementRecon.js';
+import { finance, financeCompanies, bank as sourceBank } from './source.js';
+import { todayLocal } from '../db.js';
 import logger from '../../lib/log.js';
 
 // The scanned cheques of the Drive archive next to the payment rows (owner 2026-12-02: "do the best to display the cheque
@@ -32,6 +33,23 @@ async function withArchive(co, days) {
 const compareOf = (r) => (parseJson(r?.calcs_json) || []).find((x) => x?.calc === 'statement_compare' && x.result && !x.error) || null;
 const companiesOf = (c) => (c?.result?.companies || []).filter((x) => x && x.available !== false && !x.ambiguous && x.counts);
 
+// "נפרע" (owner 2026-12-02): the stored bank lines of the company from the statement's first day to today (a cheque is paid
+// after its line), matched to the payment rows by number and amount (lib attachBankPaid). No bank data = no marks.
+async function withBankPaid(co) {
+  try {
+    const hasPayments = Object.values(co.sections).some((rows) => rows.some((r) => r.kind === 'payment'));
+    if (!hasPayments || !co.companyKey) return 0;
+    const from = co.period?.from || Object.values(co.sections).flat().map((r) => r.date || r.oursDate).filter(Boolean).sort()[0];
+    if (!from) return 0;
+    const res = await sourceBank(co.companyKey, from, todayLocal(), { group: 'none' });
+    if (!res.available) return 0;
+    return attachBankPaid(co.sections, res.rows.map((r) => ({ date: r.date, reference: r.reference, action: r.action, moneyOut: r.debit })));
+  } catch (e) {
+    logger.warn(`[joya] statement recon: the bank lines were not read: ${e.message}`);
+    return 0;
+  }
+}
+
 /** One question's comparison: the request, the calc's params and, per company, the summary and the four sections. */
 export async function statementReconOf(requestId) {
   const id = Number(requestId);
@@ -52,7 +70,10 @@ export async function statementReconOf(requestId) {
     sections: sectionRows(co),
   }));
   const days = Number(c.result?.params?.days ?? c.params?.days) || 45;
-  for (const co of companies) co.archivePictures = await withArchive(co, days);
+  for (const co of companies) {
+    co.archivePictures = await withArchive(co, days);
+    co.paidCheques = await withBankPaid(co);
+  }
   const notes = (c.result?.companies || []).filter((x) => x && (x.available === false || x.ambiguous)).map((x) => ({ company: x.company, note: x.ambiguous ? 'several accounts match the party name' : x.note || 'not available' }));
   return {
     request: { id: r.id, username: r.username, question: r.question, status: r.status, createdAt: r.created_at },

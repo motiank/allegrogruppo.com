@@ -28,6 +28,7 @@ const useStyles = createUseStyles((theme) => ({
   good: { color: '#3fb950' },
   dim: { color: theme.textSecondary, fontSize: '0.78rem' },
   payee: { display: 'block', color: theme.textSecondary, fontSize: '0.76rem' },
+  paid: { display: 'inline-block', marginInlineStart: '0.4rem', padding: '0 0.4rem', borderRadius: 999, fontSize: '0.7rem', fontWeight: 650, color: '#3fb950', background: 'rgba(63,185,80,0.12)', whiteSpace: 'nowrap', verticalAlign: 'middle' },
   secHead: { display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap', fontSize: '0.84rem', fontWeight: 400, color: theme.textSecondary },
   sum: { fontWeight: 650, color: theme.text },
   foot: { fontWeight: 700 },
@@ -219,6 +220,7 @@ function Section({ c, t, dir, name, party, rows, filters, filtered, open, onTogg
           {text}
           {x.type ? <span className={c.dim}> · {x.type}</span> : null}
           {a?.imageId ? <> <ChequeThumb row={a} icon /></> : null}
+          {x.paid ? <span className={c.paid} title={t(x.paid.source === 'archive' ? 'joya.sr.paidArchiveTip' : 'joya.sr.paidTip', { date: fmtDay(x.paid.date) })}>✓ {t('joya.sr.paid', { date: fmtDay(x.paid.date) })}</span> : null}
           {hint ? <span className={c.payee}>{hint}</span> : null}
         </span>
       ),
