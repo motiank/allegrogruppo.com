@@ -13,7 +13,7 @@ import { useT, Term } from '../i18n/index.js';
 import { Page, Card, Btn, Badge, Select, Input, Loading, Empty, ErrorBox, DataTable, useLoad, fmtILS, fmtDay, fmtWhen } from '../ui.js';
 import { ChequeThumb } from '../ChequeCards.js';
 import { HeadFilter, DateHeadFilter } from '../HeadFilter.js';
-import { SECTIONS, filterRows, totalsOf, kindFacets, detailFacets, periodOf } from '../../lib/statementRecon.js';
+import { SECTIONS, filterRows, totalsOf, kindFacets, detailFacets, periodOf, isTransfer } from '../../lib/statementRecon.js';
 
 const useStyles = createUseStyles((theme) => ({
   bar: { display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center', margin: '0 0 0.6rem' },
@@ -231,7 +231,8 @@ function Section({ c, t, dir, name, party, rows, filters, filtered, open, onTogg
           {x.type ? <span className={c.dim}> · {x.type}</span> : null}
           {a?.imageId ? <> <ChequeThumb row={a} icon /></> : null}
           {x.bankMissing ? <span className={c.missing} title={t('joya.sr.bankMissingTip')}>✗ {t('joya.sr.bankMissing')}</span> : null}
-          {x.paid ? <span className={c.paid} title={t(x.paid.source === 'archive' ? 'joya.sr.paidArchiveTip' : 'joya.sr.paidTip', { date: fmtDay(x.paid.date) })}>✓ {t('joya.sr.paid', { date: fmtDay(x.paid.date) })}</span> : null}
+          {x.paid && isTransfer(x) ? <span className={c.paid} title={t('joya.sr.verifiedTip', { date: fmtDay(x.paid.date) })}>✓ {t('joya.sr.verified', { date: fmtDay(x.paid.date) })}</span> : null}
+          {x.paid && !isTransfer(x) ? <span className={c.paid} title={t(x.paid.source === 'archive' ? 'joya.sr.paidArchiveTip' : 'joya.sr.paidTip', { date: fmtDay(x.paid.date) })}>✓ {t('joya.sr.paid', { date: fmtDay(x.paid.date) })}</span> : null}
           {hint ? <span className={c.payee}>{hint}</span> : null}
         </span>
       ),

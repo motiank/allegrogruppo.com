@@ -59,6 +59,8 @@ export default {
   'joya.sr.chequeUnsure': 'לא ודאי',
   'joya.sr.chequeInBooks': 'רשום בחשבשבת',
   'joya.sr.paid': 'נפרע {date}',
+  'joya.sr.verified': 'מאומת {date}',
+  'joya.sr.verifiedTip': 'ההעברה מאומתת – מופיעה בתנועות הבנק ב-{date}',
   'joya.sr.bankMissing': 'לא נמצא בבנק',
   'joya.sr.bankMissingTip': 'העברה שנטען שבוצעה, ואין לה תנועת בנק בסכום הזה בסביבת התאריך (עד 10 ימים)',
   'joya.sr.transfers': 'העברות: {found} מתוך {total} נמצאו בבנק',

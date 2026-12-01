@@ -59,6 +59,8 @@ export default {
   'joya.sr.chequeUnsure': 'unsure',
   'joya.sr.chequeInBooks': 'in Hashavshevet',
   'joya.sr.paid': 'Paid {date}',
+  'joya.sr.verified': 'Verified {date}',
+  'joya.sr.verifiedTip': 'The transfer is verified – it shows in the bank lines on {date}',
   'joya.sr.bankMissing': 'not in the bank',
   'joya.sr.bankMissingTip': 'A transfer claimed as made, with no bank line of this amount near the date (up to 10 days)',
   'joya.sr.transfers': 'Transfers: {found} of {total} found in the bank',

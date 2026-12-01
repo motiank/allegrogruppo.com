@@ -120,7 +120,8 @@ test('attachBankPaid: a cheque line of the bank page with the number and the amo
   assert.equal(s.onlyOurs[1].paid, undefined);
   assert.deepEqual(s.onlyOurs[2].paid, { date: '2026-01-20', reference: '20001', source: 'archive' });
   assert.equal(s.onlyOurs[3].paid, undefined);
-  assert.equal(filterRows(s.onlyOurs, { q: 'נפרע' }).length, 2);
+  assert.equal(filterRows(s.onlyOurs, { q: 'נפרע' }).length, 1); // the cheque; the transfer (העברה) is "מאומת"
+  assert.equal(filterRows(s.onlyOurs, { q: 'מאומת' }).length, 1);
   assert.equal(attachBankPaid(s, null), 0);
 });
 

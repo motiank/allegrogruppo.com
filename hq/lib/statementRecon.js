@@ -195,7 +195,7 @@ export function filterRows(rows, { q = null, kinds = null, details = null, from 
       if (days.length && !days.some((d) => (!f || d >= f) && (!t || d <= t))) return false;
     }
     if (words.length) {
-      const hay = [r.reference, r.oursReference, r.description, r.oursDescription, r.amount, r.theirsAmount, r.oursAmount, r.difference, r.archiveCheque?.cheque, r.archiveCheque?.payee, r.paid ? 'נפרע' : '', r.bankMissing ? 'לא נמצא בבנק' : '']
+      const hay = [r.reference, r.oursReference, r.description, r.oursDescription, r.amount, r.theirsAmount, r.oursAmount, r.difference, r.archiveCheque?.cheque, r.archiveCheque?.payee, r.paid ? (isTransfer(r) ? 'מאומת' : 'נפרע') : '', r.bankMissing ? 'לא נמצא בבנק' : '']
         .filter((v) => v != null && v !== '').map((v) => String(v).toLowerCase()).join(' ');
       if (!words.every((w) => hay.includes(w))) return false;
     }
