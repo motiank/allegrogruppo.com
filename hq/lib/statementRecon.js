@@ -57,8 +57,8 @@ export function detailFacets(rows) {
   return [...by.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || (a.name === '—') - (b.name === '—') || a.name.localeCompare(b.name, 'he'));
 }
 
-/** A row's reference against a cheque number: the same digits, or one ends with the other when both have 4+ digits. */
-const numberFits = (a, b) => { const x = digits(a), y = digits(b); return !!x && !!y && (x === y || (x.length >= 4 && y.length >= 4 && (x.endsWith(y) || y.endsWith(x)))); };
+/** A row's reference against a cheque number: the same digits, or one ends with the other when both have 3+ digits (the amount must fit too, so a short suffix is safe; Hashavshevet keeps the last digits of a number). */
+const numberFits = (a, b) => { const x = digits(a), y = digits(b); return !!x && !!y && (x === y || (x.length >= 3 && y.length >= 3 && (x.endsWith(y) || y.endsWith(x)))); };
 const dayMs = 86400000;
 const gapDays = (a, b) => (a && b ? Math.abs((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / dayMs) : Infinity);
 /**

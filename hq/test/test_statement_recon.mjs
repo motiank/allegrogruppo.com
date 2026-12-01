@@ -95,4 +95,8 @@ test('attachArchive: a scanned cheque by number and amount, else by amount and d
   assert.equal(s2.onlyOurs[0].archiveCheque.unsure, undefined);
   assert.equal(s2.onlyOurs[1].archiveCheque, undefined);
   assert.equal(attachArchive(s2, null), 0);
+  // Hashavshevet keeps the last digits of the number: "345" fits cheque 10345 when the amount fits too
+  const s3 = sectionRows({ onlyOurs: [{ date: '2026-03-01', reference: '345', description: 'שיק', kind: 'payment', amount: 30295.27 }] });
+  assert.equal(attachArchive(s3, [{ cheque: 10345, date: '2025-06-03', amount: -30295.27, payee: 'p', imageId: 'I' }]), 1);
+  assert.equal(s3.onlyOurs[0].archiveCheque.byNumber, true);
 });
