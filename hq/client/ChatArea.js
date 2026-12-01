@@ -8,7 +8,7 @@ import { createUseStyles, useTheme } from 'react-jss';
 import { api, qs, ApiError } from './api.js';
 import { useT, Term } from './i18n/index.js';
 import { ErrorBox, fmtWhen } from './ui.js';
-import { Answer, matchSuggestions } from './AskBox.js';
+import { Answer, AttachedFile, matchSuggestions } from './AskBox.js';
 import { useJoya } from './context.js';
 import { useWindowDrop, DropOverlay, useUploads, UploadCard } from './FileDrop.js';
 
@@ -308,6 +308,7 @@ function Card({ r, classes, busy, onDelete, onChanged, onResend, onEdit, onAskHe
       <div className={classes.cardHead}>
         <div className={classes.cardTitle} dir="auto">
           {r.question}
+          <AttachedFile a={r.meta?.attachment} />
           <div className={classes.when}>
             <Term>{fmtWhen(r.createdAt)}</Term>
           </div>

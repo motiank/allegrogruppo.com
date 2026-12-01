@@ -18,8 +18,6 @@ const useStyles = createUseStyles((theme) => ({
   box: { border: `1px solid ${theme.border}`, borderRadius: 10, padding: '0.7rem 0.85rem', background: theme.surface, marginBottom: '0.7rem' },
   head: { fontSize: '0.88rem', fontWeight: 650, marginBottom: '0.45rem' },
   q: { fontSize: '0.84rem', fontWeight: 600, marginTop: '0.6rem' },
-  // the file that went with the question (owner 2026-12-02: "an indication and the file name that it is uploaded with the request")
-  attached: { display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem', fontSize: '0.76rem', padding: '0.15rem 0.55rem', marginTop: '0.3rem', borderRadius: 999, background: theme.surface, border: `1px solid ${theme.border}`, color: theme.textSecondary, '& b': { color: theme.text, fontWeight: 600, overflowWrap: 'anywhere' } },
   a: { fontSize: '0.86rem', lineHeight: 1.55, whiteSpace: 'pre-wrap', marginTop: '0.25rem' },
   tableWrap: { margin: '0.5rem 0 0.2rem' },
   // a cell the writer marked 🟢 / 🔴 (a real / expected bank balance, owner 2026-11-12); numbers align like the text
@@ -234,8 +232,14 @@ function FileButton({ href, label, classes }) {
   );
 }
 
-/** The file that was attached to the question (meta.attachment: name, kind, bytes, pages / sheets, cut) — shown under the question. */
-function AttachedFile({ a, classes }) {
+// the file that went with the question (owner 2026-12-02: "an indication and the file name that it is uploaded with the request")
+const useAttachedStyles = createUseStyles((theme) => ({
+  attached: { display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem', fontSize: '0.76rem', fontWeight: 400, padding: '0.15rem 0.55rem', marginTop: '0.3rem', borderRadius: 999, background: theme.surface, border: `1px solid ${theme.border}`, color: theme.textSecondary, '& b': { color: theme.text, fontWeight: 600, overflowWrap: 'anywhere' } },
+}));
+/** The file that was attached to the question (meta.attachment: name, kind, bytes, pages / sheets, cut) — shown under the question text, in the chat's question card too. */
+export function AttachedFile({ a }) {
+  const theme = useTheme();
+  const classes = useAttachedStyles(theme);
   const { t } = useT();
   if (!a?.name) return null;
   const size = a.bytes >= 1048576 ? `${(a.bytes / 1048576).toFixed(1)} MB` : a.bytes >= 1024 ? `${Math.round(a.bytes / 1024)} KB` : a.bytes ? `${a.bytes} B` : '';
@@ -465,7 +469,7 @@ export function Answer({ r, onChanged, onAskHere = null, head = true }) {
           <div className={classes.q} dir="auto">
             {r.question}
           </div>
-          <AttachedFile a={r.meta?.attachment} classes={classes} />
+          <AttachedFile a={r.meta?.attachment} />
           <div className={classes.meta}>
             <Term>{fmtWhen(r.createdAt)}</Term>
           </div>
