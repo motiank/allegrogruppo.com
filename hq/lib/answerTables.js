@@ -84,6 +84,9 @@ export function cellNumber(s) {
 
 const TOTAL_ROW = /^(סה["״׳'`]?\s?כ|סך\s?ה?כו?ל|סיכום|total|sum\b)/i;
 const NOT_SUMMED = /תאריך|date|יום|day|שבוע|week|חודש|month|תקופה|period|שעת|כניסה|יציאה|clock|time|%|אחוז|percent|ממוצע|average|avg|תעריף|rate|יתרה|balance|שכר לשעה|per\b|ל-?(סועד|עובד|שעה)/i;
+// an IDENTIFIER column — an employee / cheque / invoice / account number, a reference, a code — is made of digits but is not an
+// amount: never summed, and a missing one stays "—", never 0 (owner 2026-12-03: the people without a Micpal number showed "0")
+const IDENTIFIER = /מס['׳"״]?\s?(עובד|שיק|צ'ק|צ׳ק|חשבונית|חשבון|הזמנה|אסמכתא|כרטיס|תיק|לקוח|ספק|זהות)|מספר\s(עובד|שיק|חשבונית|חשבון|הזמנה|אסמכתא|כרטיס|תיק|לקוח|ספק|זהות)|(employee|cheque|check|invoice|account|order|case|card|customer|supplier)\s?(no\.?|number|#)|אסמכתא|reference|מזהה|\bid\b|קוד|code|ח\.?פ|ת\.?ז|טלפון|phone|מיכפל|שקלולית|micpal/i;
 const EMPTY = /^(|—|–|-|n\/a)$/i;
 // a total cell the writer meant as a number, even a broken one ("1,964,79")
 const LOOSE_NUMBER = /^[\s₪(−–+-]*\d[\d,.\s]*\)?\s*(₪|ש"ח)?\s*$/;
@@ -131,7 +134,7 @@ export function fillTotals(text) {
     const last = header.length - 1;
     const numberCol = (c) => {
       const col = body.map((r) => r[c]);
-      return !NOT_SUMMED.test(header[c]) && col.some((v) => cellNumber(v)) && col.every((v) => cellNumber(v) || EMPTY.test(v)) && !col.some((v) => cellNumber(v)?.percent);
+      return !NOT_SUMMED.test(header[c]) && !IDENTIFIER.test(header[c]) && col.some((v) => cellNumber(v)) && col.every((v) => cellNumber(v) || EMPTY.test(v)) && !col.some((v) => cellNumber(v)?.percent);
     };
     const parts = Array.from({ length: Math.max(0, last - 1) }, (_, k) => k + 1);
     if (last >= 2 && TOTAL_ROW.test(header[last]) && parts.every(numberCol)) {
@@ -147,7 +150,7 @@ export function fillTotals(text) {
       }
     }
     for (let c = 1; c < header.length; c++) {
-      if (NOT_SUMMED.test(header[c])) continue;
+      if (NOT_SUMMED.test(header[c]) || IDENTIFIER.test(header[c])) continue;
       const col = body.map((r) => r[c]);
       const nums = col.map(cellNumber);
       // a number column: some numbers, every other cell empty, no percentages

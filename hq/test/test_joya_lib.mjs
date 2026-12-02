@@ -360,6 +360,15 @@ t('table totals: the total row is recalculated from the rows, missing numbers ar
   const cr = splitAnswer(c.text)[0].rows;
   assert.deepEqual(cr[0], ['אשראי', '448,341', '344,730', '793,071']);
   assert.deepEqual(cr[1], ['מזומן', '6,784', '-17,196', '-10,412']);
+  // an identifier column (employee / cheque number, reference, code): a missing one stays "—", nothing is summed (owner 2026-12-03)
+  const e = fillTotals(['| עובד | מס\' עובד במיכפל | שעות |', '|---|---|---|', '| דנה | 1163 | 10 |', '| יוסי | — | 5 |', '| רון |  | 7 |', '| סה"כ | — | 0 |'].join('\n'));
+  const er = splitAnswer(e.text)[0].rows;
+  assert.deepEqual(er[1], ['יוסי', '—', '5']);
+  assert.deepEqual(er[2], ['רון', '', '7']);
+  assert.deepEqual(er[3], ['סה"כ', '—', '22']);
+  assert.deepEqual(e.totals, [22]);
+  const f = fillTotals('| ספק | מס\' שיק | סכום |\n|---|---|---|\n| א | 16999 | 100 |\n| ב | — | 50 |\n| סה"כ | 0 | 0 |');
+  assert.deepEqual(splitAnswer(f.text)[0].rows[2], ['סה"כ', '0', '150']);
   assert.deepEqual(cr[2], ['סה"כ', '455,125', '327,534', '782,659']);
 });
 t('money is cut down to whole shekels; %, hours and counts keep their decimals', () => {

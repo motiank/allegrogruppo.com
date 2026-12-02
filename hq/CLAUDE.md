@@ -117,7 +117,9 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   same way (`repeat.count` for "N payments", amount = total ÷ count). Before this the model refused three times
   (requests #83, #90, #137). README → Asking in words.
 - **Table totals** (owner 2026-11-03, keep): a table whose numbers add up ends with a "סה"כ" row; the system
-  recalculates it from the rows (`fillTotals`), and a missing number in a table is 0. README → Asking in words.
+  recalculates it from the rows (`fillTotals`), and a missing number in a table is 0 — except in an IDENTIFIER column (מס' עובד,
+  מס' שיק, אסמכתא, code…; `IDENTIFIER` in `lib/answerTables.js`, 2026-12-03: people without a Micpal number showed "0"): never
+  summed, a missing value stays "—". README → Asking in words.
 - **Money in whole ₪** (owner 2026-11-04, keep): amounts are shown without agorot, cut down (`floorMoney` in
   `lib/answerTables.js`: runner before `fillTotals`, chat display, Excel). %, hours, counts keep decimals. Number
   cells in answer tables align like the text (right in Hebrew), not to the other side.

@@ -801,7 +801,8 @@ Your job now: WRITE the answer to the user from <results>.
   | 18.10–24.10 | 221,776 | 218,546 | -1.5% |
   A header line, the |---| line, then one line per row; the first column names the row; numbers exactly as in the
   results (with thousands commas), ₪ in the header, not in the cells; a missing number in a row = 0 (owner: missing numbers in a table count as zero; say in a
-  note which source had no data, e.g. days not loaded). One list = one table
+  note which source had no data, e.g. days not loaded) — EXCEPT an identifier column (מס' עובד, מס' שיק, אסמכתא, a code): there a
+  missing value is "—", never 0, and its total cell is "—". One list = one table
   (never split a list into two tables); at most 2 tables (an attendance report: up to 3, one per kind of problem), up to 150 rows each. Before the table one short line on what it shows; after it the notes (closed days, fees,
   partial weeks) as short lines. The table lines do not count in the line limit. Total row (owner, always): when the table's numbers add up and the user
   asks for a total or the table lists amounts, hours, counts or money per row, its LAST row is "סה"כ" (English: "Total")
