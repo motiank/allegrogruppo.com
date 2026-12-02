@@ -56,7 +56,16 @@ const useStyles = createUseStyles((theme) => ({
   form: { display: 'flex', gap: '0.45rem', alignItems: 'flex-end', marginTop: '0.4rem' },
   examples: { display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginTop: '0.35rem' },
   chip: { fontSize: '0.72rem', border: `1px solid ${theme.border}`, borderRadius: 999, padding: '0.15rem 0.5rem', background: 'none', color: theme.textSecondary, cursor: 'pointer', fontFamily: 'inherit' },
-  thinking: { fontSize: '0.8rem', color: theme.textSecondary, marginTop: '0.3rem' },
+  // while the server works: three dots that blink one after the other, like WhatsApp's typing bubble (owner 2026-12-03)
+  '@keyframes joyaTyping': { '0%, 60%, 100%': { opacity: 0.25, transform: 'translateY(0)' }, '30%': { opacity: 1, transform: 'translateY(-3px)' } },
+  typing: { display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: '0.45rem', padding: '9px 13px', borderRadius: 16, background: theme.surface, border: `1px solid ${theme.border}` },
+  typingDot: {
+    width: 7, height: 7, borderRadius: '50%', background: theme.textSecondary, opacity: 0.25,
+    animation: '$joyaTyping 1.3s infinite ease-in-out',
+    '&:nth-child(2)': { animationDelay: '0.2s' },
+    '&:nth-child(3)': { animationDelay: '0.4s' },
+    '@media (prefers-reduced-motion: reduce)': { animation: 'none', opacity: 0.6 },
+  },
   suggest: { border: `1px solid ${theme.border}`, borderRadius: 8, marginTop: '0.3rem', overflow: 'hidden' },
   suggestItem: {
     display: 'block',
@@ -472,7 +481,13 @@ export function Answer({ r, onChanged, onAskHere = null, head = true }) {
           </div>
         </>
       )}
-      {r.status === 'THINKING' && <div className={classes.thinking}>{t('joya.ask.thinking')}</div>}
+      {r.status === 'THINKING' && (
+        <div className={classes.typing} role="status" aria-label={t('joya.ask.thinking')} title={t('joya.ask.thinking')}>
+          <span className={classes.typingDot} />
+          <span className={classes.typingDot} />
+          <span className={classes.typingDot} />
+        </div>
+      )}
       {r.status === 'FAILED' && <ErrorBox error={{ message: `${t('joya.ask.failed')} ${r.error ? `(${r.error})` : ''}` }} />}
       {r.status === 'ANSWERED' && (
         <>

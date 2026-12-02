@@ -440,6 +440,10 @@ and most under; the shift-by-shift detail only for periods up to 14 days. An opt
 
 ## Asking in words
 
+While the server works on a question the chat shows a small bubble with three dots that blink one after the other, like
+WhatsApp's typing sign (owner 2026-12-03; `AskBox.js` `typing`, the old text stays as the bubble's tooltip and screen-reader label;
+no movement when the system asks for reduced motion).
+
 `POST /api/joya/ai/ask` → the runner plans calculations from `services/ai.js` `CALCS` (sales, labor, demand,
 plans, lists, quality, payroll issues…), **joya-hq** runs them with the user's access, the runner writes the answer
 from the results, and numbers in the answer not found in the results are listed (`meta.unverifiedNumbers`, shown as
