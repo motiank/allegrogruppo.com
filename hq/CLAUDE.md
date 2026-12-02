@@ -337,6 +337,12 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   a direction column: invoice or payment"): the kind column is "כיוון" with "חשבונית" / "תשלום" in every section (the kind is
   already direction-free: a charge is an invoice on both sides, a payment or credit note lowers the debt on both).
   Needs an hq client build on deploy. README → "The התאמת כרטסות page".
+- **Employee numbers in the payroll software** (2026-12-02, owner: "add an API to cross an employee name with its Micpal number,
+  and let the HQ use it"): admin Local Data API `GET /employees/payroll-numbers` (`admin/server/modules/payrollNumbers.js`, pure
+  cross + name search over `payroll_soft_ix` × `employees`; registered BEFORE `/employees/:employeeId`) → `source.js`
+  `payrollNumbers` → calc `employee_number` (`ai.js` `employeeNumber`, payroll access; planner rule "The employee NUMBER",
+  WRITE rule "Employee number"); `employees` rows carry `payrollNumber`. README → "Employee numbers in the payroll software".
+  Tests `scripts/test_payroll_numbers.js` (no DB). No client change; `allegro-admin` + `joya-hq` + `joya-runner` restart on deploy.
 - **The bank lines page** (תנועות בנק, 2026-11-28, owner: "a small 📷 icon in the details column as on the bank reconciliation page; a
   bank page with filters by name (details), type of action and an extended date filter; totals of the in and out columns when filtered"):
   menu item → `/bank/lines` (`client/pages/BankLines.js`, chain admin) ← `GET /joya/bank/lines` (`src/services/bank.js` `bankLines` over

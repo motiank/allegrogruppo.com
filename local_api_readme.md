@@ -117,6 +117,7 @@ ssh -L 3021:localhost:3021 user@server   # then call http://localhost:3021/local
 | `GET /branches` | All branches with company and Beecomm ids | `shared/restaurants.json` + `branches` |
 | `GET /employees[?branch=][&active=][&updatedSince=]` | Employees with wage config | `employees` |
 | `GET /employees/:employeeId` | One employee | `employees` |
+| `GET /employees/payroll-numbers[?q=][&company=][&branch=][&linked=][&limit=]` | The payroll-software employee numbers (Micpal / Shiklulit) crossed with the employees: a name in any spelling → the number, a number → the person | `payroll_soft_ix` + `employees` |
 | `GET /shifts?month=\|updatedSince=[&branch=][&employeeId=]` | Daily shifts after payroll rules: one row per employee/day/role | `payroll` |
 | `GET /shifts/summary?month=\|updatedSince=[&branch=][&employeeId=]` | Monthly hours/tips per employee and role | `payroll` |
 | `GET /shifts/raw?from=&to=\|updatedSince=[&branch=][&employeeId=]` | Raw clock-in/out times from Tabit | `tabit_shifts` ¹ |
@@ -263,6 +264,47 @@ Employees, sorted by branch and name. Without `branch`, all branches.
 The same shape for one employee, or `404` if not found. Works for any branch, active or not.
 
 ---
+
+### `GET /employees/payroll-numbers[?q=<name or number>][&company=096|60|<key>][&branch=id1,id2][&linked=1|0|all][&limit=]`
+
+The employee numbers of the payroll software (מספר עובד במיכפל / בשקלולית — the number on the payslip and in the import
+file) crossed with the admin's employees (owner 2026-12-02: "an API to cross an employee name with its Micpal number, so
+that the HQ can use it"). The software's own employee list is `payroll_soft_ix`, loaded from its file on the Shifts page
+(one row per number and payroll company: `shared/restaurants.json` `mic_company` — `096` = פסטה לינה in Micpal, `60` =
+פרימיום איטליה in Shiklulit). Module `admin/server/modules/payrollNumbers.js` (pure, tested without a DB).
+
+- One row per index entry (the `9999` dummy left out), linked to an admin employee by the **ID number** (`linkedBy: "id"`,
+  the link the payroll export uses), else by the **name** when exactly one employee of that company has the same words
+  (`linkedBy: "name"` — a guess). Then one row per admin employee no index row took (`employeeNumber: null`): the people
+  with no form 101 in the payroll software yet (a contractor never gets one).
+- `q` = a **name** in any spelling: the words as typed (any order; a word of 3+ letters may be the start of a name word),
+  else by the consonant skeleton ("baldman" finds "בלודמן", "Cohen" finds "כהן"); the admin's messy names (Tabit
+  " - role" suffix, emoji) are cleaned. Both the payroll name and the admin name are searched. A better fit hides the
+  skeleton guesses; `meta.fit` says what was found (`exact` / `words` / `skeleton` / `none`), each row carries its `fit`.
+  `q` = **digits** → the row with that number exactly. No `q` → the whole cross table (`limit` 500 by default).
+- `company` = a payroll company code or a restaurants.json company key; `branch` = the employees of those branches plus
+  the company's rows with no admin employee; `linked=1` = a number AND an employee, `linked=0` = one side only.
+- **No ID numbers in the answer** (unlike `/employees`).
+
+```json
+{
+  "data": [
+    { "employeeNumber": "713", "firstName": "ברונו", "lastName": "מרשטיין", "name": "ברונו מרשטיין",
+      "company": { "code": "096", "label": "פסטה לינה", "software": "מיכפל", "payrollSoft": "mic" },
+      "employee": { "employeeId": 1, "name": "ברונו מרשטיין - טבח", "branch": "5ff4…", "active": true, "contractor": false },
+      "linkedBy": "id", "fit": 3 }
+  ],
+  "meta": { "q": "ברונו מרשטיין", "fit": "exact", "total": 1, "shown": 1, "linked": "all", "company": "all", "branches": "all",
+            "companies": [ { "code": "096", "key": "pastalina", "label": "פסטה לינה", "software": "מיכפל", "payrollSoft": "mic" }, … ],
+            "counts": { "index": 1451, "linkedById": 324, "linkedByName": 13, "employeesWithoutNumber": 95, "activeWithoutNumber": 81 },
+            "indexLoadedAt": "2026-11-05T06:04:55.000Z", "asOf": "…" }
+}
+```
+
+`sameNameCount` on a row = that name appears on several index rows (two companies, or two people). On production
+(2026-12-02): 1,451 numbers, 324 linked by ID, 13 by name, 1,114 numbers with no admin employee (people who left over the
+years), 95 admin employees without a number (81 active, not contractors). Joya HQ: calc `employee_number` ("מה המספר
+של X במיכפל", "מי זה עובד 713"). Tests: `node --test scripts/test_payroll_numbers.js` (no DB).
 
 ## Shifts
 

@@ -234,6 +234,13 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   missing on theirs, the opposite, common"): the chat answer opens Joya's page `/accounting/statement-recon?request=<id>` (the
   question's stored comparison, now with the matched pairs — `shared/statementCompare.js` `matched`), four filterable sections with
   totals; see `hq/CLAUDE.md`. No admin change.
+- **Employee numbers in the payroll software** (2026-12-02, owner: "an API to cross an employee name with its Micpal number, so
+  that the HQ can use it"): Local Data API `GET /employees/payroll-numbers?q=<name or number>` (`admin/server/modules/payrollNumbers.js`:
+  `payroll_soft_ix` — the software's own list, loaded on the Shifts page; `096` = פסטה לינה in Micpal, `60` = פרימיום איטליה in
+  Shiklulit — crossed with `employees` by the ID number, else by one same-named employee of the company = a guess; a name in any
+  spelling, words then consonant skeleton; a number exactly; no ID numbers in the answer) + Joya calc `employee_number`. Production
+  2026-12-02: 1,451 numbers, 324 linked by ID, 13 by name, 95 employees without a number (81 active). Tests
+  `node --test scripts/test_payroll_numbers.js` (no DB). `local_api_readme.md` → "payroll-numbers".
 - **Priority cheque file** (2026-11-11, owner: "all the cheques created in Priority… use it when you need more info about
   cheques and you don't have it in our books or the bank details; a constant file, our history, no updates; e.g. בהתאמות
   בנקים"): `shared/priority_cheques.json` (2,678 Pasta Lina cheques written in Priority, April 2025 – March 2026, with the

@@ -355,6 +355,17 @@ manager completes it; approval is refused while a kept line has no quantity.
 
 All numbers above are in `joya_settings.replenishment` (Settings page).
 
+## Employee numbers in the payroll software (מספר עובד במיכפל / בשקלולית)
+
+Owner 2026-12-02: "add an API to cross an employee name with its Micpal number, and let the HQ use it". The admin's Local
+Data API `GET /employees/payroll-numbers` (`local_api_readme.md`) crosses the payroll software's own employee list
+(`payroll_soft_ix`, loaded on the Shifts page) with Allegro's employees — by the ID number, else by the name (a guess).
+Joya: calc `employee_number` (`src/services/ai.js` `employeeNumber`, `source.js` `payrollNumbers`; payroll access only):
+"מה המספר של ברונו במיכפל", "מי זה עובד 713", "Cohen" (any spelling — words, then the sound of the name), "מי בלי מספר
+מיכפל" (`all: true`, `linked: "0"`). The answer is one line for one person (name, number, software and company, "לפי
+השם בלבד" when linked by the name only), a short table for several, "no number yet = no form 101" for an Allegro
+employee without one. The `employees` calc now carries `payrollNumber` on every person too. No ID numbers anywhere.
+
 ## Staffing — rules, demand units, proposal
 
 Demand units (`lib/demand.js`), from Bikum checks. An **order = one POS check**, counted when it is *opened*:

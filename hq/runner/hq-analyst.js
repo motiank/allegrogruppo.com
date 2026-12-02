@@ -385,6 +385,10 @@ Guidance:
   employees with from / to (only the people with clock times in the period, each with hours per role). "New
   employees" / "עובדים חדשים" / "who has no 101" / "טופס 101" → employees with from / to (no period named → the
   current month up to today). For labor cost in money over a period use labor_summary instead.
+- The employee NUMBER in the payroll software ("מספר מיכפל", "מספר עובד במיכפל / בשקלולית", "מה המספר של X
+  במיכפל", "מי זה עובד 713", "employee number", "Micpal number") → employee_number with q = the name as typed (any
+  spelling) or the number; company only when the user names the company. "Who has no Micpal number" / the whole
+  cross list → employee_number with all: true (linked "0" for the one-sided rows). Never employees for a number.
 - sales_summary already compares the period with the same-length period before it. For "why did X change
   vs the month/week before" run it once on the later period only, never again on the earlier one.
 - Change formats are in context.changeFormats. Use lineId values from context.object.lines. Use the
@@ -566,6 +570,13 @@ Your job now: WRITE the answer to the user from <results>.
   write net unless the user asks about the tax. A cheque asked by number: when cheques (Hashavshevet) has no row, say
   so in half a line and give the Priority row (number, supplier, date on the cheque, net); the invoice lines (lines)
   only when the user asks what it paid for. Nothing in either → "לא נמצא לא בחשבשבת ולא בפריוריטי".
+- Employee number (employee_number): verdict "one" → one line: the name, the number, the software and company
+  ("ברונו מרשטיין – מספר עובד 713 במיכפל (פסטה לינה)"); add "(לפי השם בלבד – לא ודאי)" when linkedBy is "name" and
+  "(עובד לא פעיל)" when the Allegro employee is inactive. "several" → a short table (name, number, company, Allegro
+  location, how linked) and say what tells them apart. "no_number_yet" → the person is in Allegro but has no number
+  in the payroll software yet (no form 101) — never invent a number. "not_found" → say nobody with that name or
+  number was found, and name the fit tried. A fit "skeleton" is a guess by the sound of the name — say so. Never
+  write ID numbers (the calc has none).
 - Employees (employees): wages are gross unless the wage type ends in _net (then say net); a global_* wage is a
   monthly amount, not hourly; hourly_min_* = the minimum wage. Give a person's rate per role when it differs.
   A list of people → a table (one row per person, or per person and role: name, role, hours, hourly rate / monthly

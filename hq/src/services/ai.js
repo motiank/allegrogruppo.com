@@ -91,6 +91,45 @@ export async function payrollFile(access, locationId, month, kind) {
 }
 
 // Employees with their wages (Allegro /employees), for users with payroll access. No national ids or phones.
+// The payroll-software employee number (מס' עובד במיכפל / בשקלולית) of a person, or the person of a number (owner
+// 2026-12-02: "an API to cross an employee name with its Micpal number, so that the HQ can use it"): Allegro's
+// /employees/payroll-numbers, within the user's locations. The answer carries no ID numbers.
+async function employeeNumber(access, p) {
+  if (!access.payroll) throw err('FORBIDDEN', 'employee numbers need payroll access');
+  const ids = locs(access, p);
+  const names = new Map((await listLocations(access)).map((l) => [String(l.id), l.name]));
+  const q = p.q == null ? '' : String(p.q).trim();
+  const all = !q && (p.all === true || p.all === 'true');
+  if (!q && !all) throw err('BAD_REQUEST', 'q (a name or a number) is required, or all: true for the whole list');
+  const { data, meta } = await source.payrollNumbers({ q, company: p.company, locationIds: ids, linked: p.linked, limit: p.limit || (all ? 500 : 50) });
+  const rows = data.map((r) => ({
+    employeeNumber: r.employeeNumber,
+    name: r.name || r.employee?.name || null,
+    payrollName: r.name,
+    company: r.company?.label || r.company?.code || null,
+    software: r.company?.software || null,
+    employee: r.employee ? { ...r.employee, location: names.get(String(r.employee.branch)) || r.employee.branch } : null,
+    linkedBy: r.linkedBy,
+    ...(r.fit ? { fit: { 3: 'exact', 2: 'words', 1: 'skeleton' }[r.fit] || r.fit } : {}),
+    ...(r.sameNameCount ? { sameNameCount: r.sameNameCount } : {}),
+  }));
+  const found = rows.filter((r) => r.employeeNumber);
+  return {
+    source: 'allegro_payroll_numbers',
+    q: q || null,
+    fit: meta.fit || null,
+    count: rows.length,
+    total: meta.total ?? rows.length,
+    rows,
+    // the short verdict for one person: the number, or why there is none
+    verdict: !q ? null : !rows.length ? 'not_found' : found.length === 1 && rows.length === 1 ? 'one' : found.length ? 'several' : 'no_number_yet',
+    counts: meta.counts || null,
+    companies: meta.companies || null,
+    indexLoadedAt: meta.indexLoadedAt || null,
+    note: 'employeeNumber = the number in the payroll software (מיכפל for פסטה לינה, שקלולית for פרימיום איטליה) from its own employee list as last loaded on the Shifts page (indexLoadedAt); linkedBy "id" = the same ID number in the admin (sure), "name" = the same name only (a guess), null = no admin employee with that number or no number yet (no form 101)',
+  };
+}
+
 async function employeeList(access, p) {
   if (!access.payroll) throw err('FORBIDDEN', 'wages need payroll access');
   const ids = locs(access, p);
@@ -431,6 +470,12 @@ export const CALCS = {
     about:
       'the employees from Allegro: name, location, roles, wage type and wage (hourly rate, or a monthly amount for a global wage), the hourly rate per role, contractor, active; with a count and the average hourly rate per role. With from/to: only the people who worked in the period (workedOnly), each with hours and days worked and the hours per role from the Tabit clock times, plus clock names not linked to an employee, and newEmployees (worked in the period with no Micpal employee number = no form 101 yet). Users with payroll access only',
     run: (a, p) => employeeList(a, p),
+  },
+  employee_number: {
+    params: '{ q: "a person\'s name in any spelling, or an employee number", locationIds?, company?: "096" (פסטה לינה, מיכפל) | "60" (פרימיום איטליה, שקלולית), linked?: "1" | "0" | "all", all?: true (the whole cross list, no q), limit? }',
+    about:
+      "the employee number in the payroll software (מספר עובד במיכפל / בשקלולית, the number on the payslip and in the import file) of a person by name — any spelling, Hebrew or Latin — or the person behind a number; from the software's own employee list crossed with Allegro's employees (by ID number; else by name = a guess, linkedBy). verdict: one / several (same name in two companies, or a short name) / no_number_yet (an Allegro employee with no form 101 yet) / not_found. all: true lists everyone (linked \"0\" = the people with a number and no Allegro employee, or the reverse). Users with payroll access only",
+    run: (a, p) => employeeNumber(a, p),
   },
   payroll_files: {
     params: '{ locationIds?, month?: "YYYY-MM" (default: the last saved payroll month of each location) }',

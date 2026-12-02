@@ -379,11 +379,30 @@ export async function employees(locationIds) {
         .map((x) => ({ role: cleanRole(x.role), wageType: x.new_wage_type ?? null, wage: wageOf(x.new_wage_type, x.wage), hourlyRate: rateOf(e, x) })),
       contractor: !!e.contractor,
       active: !!e.active,
-      // has an employee number in the payroll software (Micpal / Shiklulit) = form 101 is in; the number itself stays out
+      // has an employee number in the payroll software (Micpal / Shiklulit) = form 101 is in; the number too (owner 2026-12-02)
       hasPayrollNumber: e.employeeNumber != null && String(e.employeeNumber).trim() !== '',
+      payrollNumber: e.employeeNumber != null && String(e.employeeNumber).trim() !== '' ? String(e.employeeNumber).trim() : null,
     });
   }
   return out.sort((a, b) => Number(b.active) - Number(a.active) || String(a.name).localeCompare(String(b.name)));
+}
+
+/**
+ * The payroll-software employee numbers (מס' עובד במיכפל / בשקלולית) crossed with the employees — Allegro
+ * GET /employees/payroll-numbers (owner 2026-12-02): q = a name in any spelling or a number; company = "096" / "60" or a
+ * company key; branch = location ids; linked = "1" (number and employee) / "0" (one side only) / "all". Returns the
+ * API's { data: rows, meta } as is: rows { employeeNumber, firstName, lastName, name, company { code, label, software },
+ * employee { employeeId, name, branch, active, contractor } | null, linkedBy 'id' | 'name' | null, fit?, sameNameCount? }.
+ */
+export async function payrollNumbers({ q, company, locationIds, linked, limit } = {}) {
+  const params = {};
+  if (q) params.q = String(q).trim();
+  if (company) params.company = String(company).trim();
+  if (locationIds?.length) params.branch = locationIds.map(String).join(',');
+  if (linked) params.linked = String(linked);
+  if (limit) params.limit = String(limit);
+  const r = await get('/employees/payroll-numbers', params);
+  return { data: r.data || [], meta: r.meta || {} };
 }
 
 /** employeeId → name, for the given locations. */

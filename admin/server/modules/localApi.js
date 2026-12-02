@@ -12,6 +12,7 @@ import { dataFreshness } from "./dataFreshness.js";
 import * as bankSync from "./bankSync.js";
 import * as beecommSync from "./beecommSync.js";
 import { flushChequeArchive } from "./chequeArchive.js";
+import { crossNumbers, searchNumbers, payrollCompanies } from "./payrollNumbers.js";
 import {
   bcomGetOrders,
   bcomGetExceptions,
@@ -509,6 +510,7 @@ const ENDPOINTS = [
   "GET /status[?branch=a,b]",
   "GET /branches",
   "GET /employees[?branch=a,b][&active=1|0|all][&updatedSince=]",
+  "GET /employees/payroll-numbers[?q=name or number][&company=096|60|key][&branch=a,b][&linked=1|0|all][&limit=]",
   "GET /employees/:employeeId",
   "GET /shifts?month=YYYY-MM|updatedSince=[&branch=a,b][&employeeId=]",
   "GET /shifts/summary?month=YYYY-MM|updatedSince=[&branch=a,b][&employeeId=]",
@@ -1029,6 +1031,53 @@ const Router = () => {
     return {
       data: rows.map((r) => toEmployee(r, numbers)),
       meta: { branches: branchesMeta(branchIds), active, updatedSince, asOf },
+    };
+  });
+
+  // The payroll-software employee numbers (מס' עובד במיכפל / בשקלולית) crossed with the employees (owner 2026-12-02: "an API to
+  // cross an employee name with its Micpal number, so that the HQ can use it"): payroll_soft_ix (the software's own list,
+  // loaded on the Shifts page) × employees, linked by the ID number like the export, else by the name (a guess, linkedBy
+  // "name"). q = a name in any spelling (words, then consonant skeleton) or a number. No ID numbers in the answer.
+  get("/employees/payroll-numbers", async (req) => {
+    const branchIds = await optionalBranches(req);
+    const linked = String(req.query.linked ?? "all");
+    if (!["1", "0", "all"].includes(linked)) throw badRequest("linked must be 1, 0 or all");
+    const limit = req.query.limit == null || req.query.limit === "" ? 500 : Number(req.query.limit);
+    if (!Number.isInteger(limit) || limit <= 0) throw badRequest("limit must be a positive integer");
+    const companies = payrollCompanies();
+    const company = String(req.query.company ?? "").trim();
+    if (company && !companies.has(company) && ![...companies.values()].some((c) => c.key === company))
+      throw new ApiError(404, "not_found", `unknown payroll company ${company} (codes: ${[...companies.keys()].join(", ")})`);
+    const [index] = await executeSql("SELECT keyName, mic_nmbr, name, family, company, ID_nmbr, updated_at FROM payroll_soft_ix", {});
+    const [emps] = await executeSql("SELECT employee_id, rest, name, ID_nmbr, active, contractor, duplicate FROM employees", {});
+    const all = crossNumbers(index || [], emps || [], companies);
+    let { rows, fit } = searchNumbers(all, { q: req.query.q, company, branch: branchIds, companies });
+    if (linked === "1") rows = rows.filter((r) => r.employee && r.employeeNumber);
+    if (linked === "0") rows = rows.filter((r) => !r.employee || !r.employeeNumber);
+    const total = rows.length;
+    const counts = {
+      index: all.filter((r) => r.employeeNumber).length,
+      linkedById: all.filter((r) => r.linkedBy === "id").length,
+      linkedByName: all.filter((r) => r.linkedBy === "name").length,
+      employeesWithoutNumber: all.filter((r) => !r.employeeNumber).length,
+      activeWithoutNumber: all.filter((r) => !r.employeeNumber && r.employee?.active && !r.employee?.contractor).length,
+    };
+    const loaded = (index || []).reduce((m, r) => (r.updated_at && (!m || r.updated_at > m) ? r.updated_at : m), null);
+    return {
+      data: rows.slice(0, limit),
+      meta: {
+        q: String(req.query.q ?? "").trim() || null,
+        fit: fit == null ? null : { 3: "exact", 2: "words", 1: "skeleton", 0: "none" }[fit],
+        total,
+        shown: Math.min(total, limit),
+        linked,
+        company: company || "all",
+        branches: branchesMeta(branchIds),
+        companies: [...companies.values()].map((c) => ({ code: c.code, key: c.key, label: c.label, software: c.software, payrollSoft: c.payrollSoft })),
+        counts,
+        indexLoadedAt: loaded,
+        asOf: new Date().toISOString(),
+      },
     };
   });
 
