@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 export const companies = [
   { name: 'פרימיום איטליה בע"מ', taxIds: ['515000222'], aliases: ['Premium Italia Ltd'] },
   { name: 'פסטה לינה בע"מ', taxIds: ['515000333'] },
@@ -21,6 +22,7 @@ export function fakeStore() {
     async folder(name, parent) { return findIn(name, parent) ?? add({ name, parent, folder: true }); },
     async findFile(name, parent) { return findIn(name, parent); },
     async upload(name, parent, mimeType, bytes) { this.uploads++; return add({ name, parent, bytes }); },
+    async md5(id) { return createHash('md5').update(items.get(id).bytes).digest('hex'); },
     async readJson(name, parent) { const id = findIn(name, parent); return id ? structuredClone(items.get(id).value) : null; },
     async writeJson(name, parent, value) { const id = findIn(name, parent); if (id) items.get(id).value = value; else add({ name, parent, value }); },
   };

@@ -3,7 +3,10 @@
 //   <root>/<company>/income/<customer>/<number>.pdf
 //   <root>/<company>/expense/<supplier>/<number>.pdf
 // An invoice between two of our companies is filed twice: income for one, expense for the other.
+import { createHash } from 'crypto';
+
 export const UNMATCHED = '_unmatched';
+export const md5 = (bytes) => createHash('md5').update(bytes).digest('hex');
 
 const digits = (s) => String(s ?? '').replace(/\D/g, '').replace(/^0+/, '');
 const plainName = (s) => String(s ?? '').toLowerCase().replace(/בע["'״׳]?מ|\bltd\.?|\binc\.?|\bllc\b/g, '').replace(/["'״׳.,\-\s]/g, '');
@@ -42,23 +45,50 @@ export function problem(inv, files) {
   return null;
 }
 
-/** Files one invoice in one place. Safe to repeat after a crash: nothing is filed twice. */
-export async function fileInvoice({ store, rootId, place, inv, file, email }) {
+const sameMoney = (a, b) => Math.abs(Number(a) - Number(b)) < 0.005;
+/** The same document: same number, same total, same date. A row with the same number but another total or date is another document (or a misread), never a duplicate. */
+export const sameDocument = (row, inv) => sameMoney(row.total, inv.total) && row.date === inv.date;
+
+/** `48213.pdf`, `48213 (2).pdf`, `48213 (3).pdf`… — the first name not yet used in the folder or the index. */
+export async function freeName({ store, folderId, index, direction, party, number, ext }) {
+  const used = new Set(index.invoices.filter((i) => i.direction === direction && i.party_folder === party).map((i) => i.file.split('/').pop()));
+  for (let n = 1; ; n++) {
+    const name = `${number}${n > 1 ? ` (${n})` : ''}.${ext}`;
+    if (!used.has(name) && !(await store.findFile(name, folderId))) return name;
+  }
+}
+
+/**
+ * Files one invoice in one place. Safe to repeat after a crash: nothing is filed twice.
+ * `part` = the invoice's own pages, upright (src/pages.js); without it the whole file is saved as it came.
+ * The same document again (number, total and date) is a duplicate. The same number with another total or date is
+ * filed next to it as "<number> (2).pdf" and both rows get `same_number`: a person must look — a file is never
+ * dropped because another file already had its name.
+ */
+export async function fileInvoice({ store, rootId, place, inv, file, part, email }) {
   const companyId = await store.folder(safeName(place.company), rootId);
   const index = (await store.readJson('index.json', companyId)) ?? { company: place.company, invoices: [] };
   const taxId = digits(place.partyTaxId);
   const known = taxId ? index.invoices.find((i) => i.direction === place.direction && digits(i.party_tax_id) === taxId) : null;
   const party = known?.party_folder ?? (safeName(place.party || place.partyTaxId) || 'unknown');
   const number = safeName(inv.number);
+  const p = part ?? { bytes: file.bytes, ext: file.ext, mimeType: file.mimeType, pages: null, page_count: null, rotation: 0, check: 'none' };
+  const ext = p.ext || file.ext || 'pdf';
 
-  if (index.invoices.some((i) => i.direction === place.direction && i.party_folder === party && i.number === number)) return { duplicate: true, company: place.company, number };
+  const sameNumber = index.invoices.filter((i) => i.direction === place.direction && i.party_folder === party && i.number === number);
+  if (sameNumber.some((i) => sameDocument(i, inv))) return { duplicate: true, conflict: false, company: place.company, number };
 
   const directionId = await store.folder(place.direction, companyId);
   const partyId = await store.folder(party, directionId);
-  const name = `${number}.${file.ext || 'pdf'}`;
-  const fileId = (await store.findFile(name, partyId)) ?? (await store.upload(name, partyId, file.mimeType, file.bytes));
+  let name = sameNumber.length ? await freeName({ store, folderId: partyId, index, direction: place.direction, party, number, ext }) : `${number}.${ext}`;
+  let fileId = await store.findFile(name, partyId);
+  if (fileId && index.invoices.some((i) => i.drive_file_id === fileId)) fileId = null; // the name is taken by another row's file
+  // A file with this name and no row: left by a crash after the upload — ours if the bytes are the same, else keep both.
+  if (fileId && store.md5 && (await store.md5(fileId)) !== md5(p.bytes)) fileId = null;
+  if (!fileId && await store.findFile(name, partyId)) name = await freeName({ store, folderId: partyId, index, direction: place.direction, party, number, ext });
+  fileId ??= await store.upload(name, partyId, p.mimeType || file.mimeType, p.bytes);
 
-  index.invoices.push({
+  const row = {
     direction: place.direction,
     party_folder: party,
     party_tax_id: place.partyTaxId,
@@ -74,10 +104,20 @@ export async function fileInvoice({ store, rootId, place, inv, file, email }) {
     allocation_number: inv.allocation_number,
     file: `${place.direction}/${party}/${name}`,
     drive_file_id: fileId,
+    source_file: file.name ?? null,
+    pages: p.pages ?? null,
+    page_count: p.page_count ?? null,
+    rotation: p.rotation ?? 0,
+    page_check: p.check ?? 'none',
     gmail_message_id: email.id,
     ...(email.account ? { gmail_account: email.account } : {}),
     filed_at: new Date().toISOString(),
-  });
+  };
+  if (sameNumber.length) {
+    row.same_number = true;
+    for (const i of sameNumber) i.same_number = true;
+  }
+  index.invoices.push(row);
   index.updated_at = new Date().toISOString();
   // The Allegro admin writes a `books` flag into the rows (matched with Hashavshevet or not; admin
   // /finance/invoices/drive-check). It may have done so while this email was read: take its flags from the
@@ -89,5 +129,5 @@ export async function fileInvoice({ store, rootId, place, inv, file, email }) {
     if (current.books_checked_at && !index.books_checked_at) index.books_checked_at = current.books_checked_at;
   }
   await store.writeJson('index.json', companyId, index);
-  return { duplicate: false, company: place.company, number };
+  return { duplicate: false, conflict: sameNumber.length > 0, company: place.company, number, name };
 }

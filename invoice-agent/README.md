@@ -12,7 +12,8 @@ For each new email that the Gmail search finds:
 1. It reads the attachments: PDF, Excel (xlsx, xls, csv) and images.
 2. Claude decides: invoice, not an invoice, or "the invoice is behind a link".
 3. If it is behind a link, the code downloads the link and Claude reads the result (up to 3 rounds).
-4. The file is saved in Drive with the invoice number as its name, and `index.json` gets one new row.
+4. The invoice's own pages are cut out of the file and turned upright (see "One file, many invoices" below), and
+   saved in Drive with the invoice number as its name; `index.json` gets one new row.
 5. The email is marked as read in `data/state.json`. It is not read again. Nothing changes in Gmail.
 
 Drive structure:
@@ -27,7 +28,61 @@ Invoices/
 ```
 
 Each row in `index.json`: from, to, tax ids, number, type, total including VAT, currency, date,
-מספר הקצאה (empty if there is none), file path, Drive file id, Gmail message id.
+מספר הקצאה (empty if there is none), file path, Drive file id, Gmail message id, and since 2026-12-02 the pages:
+`source_file` (the attachment's name), `pages` (the pages of that file the invoice is on), `page_count`, `rotation`
+(the turn that was applied), `page_check` (how the pages were confirmed — see below) and `same_number` (see "Never one
+invoice over another").
+
+### One file, many invoices (2026-12-02)
+
+A supplier often sends one PDF with a whole month of invoices (a scan bundle of 36 pages, one invoice per page), and
+scanned pages are often upside down. Until 2026-12-02 every invoice of such a bundle was saved as the WHOLE bundle under
+its own number, so `20469.pdf` held 36 invoices and opened on another one. Now (`src/pages.js`):
+
+1. Claude says, for every invoice, its `pages` in the file and its `rotation` (0 / 90 / 180 / 270 degrees clockwise).
+2. The code checks that the invoice number is really printed on those pages: the text layer of the PDF (`pdftotext`),
+   or, for a scanned page, OCR (`pdftoppm` + `tesseract`, tried at the model's rotation first, then at the orientation
+   tesseract itself sees, then the rest). A page that shows another invoice's number and not this one is dropped.
+3. If the number is not on the model's pages, the pages that do hold it are taken instead. If it is on no page, the
+   whole file is kept (nothing is lost) and the row says `page_check: "unverified"`.
+4. Only those pages are saved, turned upright (`pdf-lib`: the pages are copied, not re-rendered — same quality). A
+   one-invoice file that is upright is saved exactly as it came. Images are turned with `sharp`.
+
+`page_check`: `text` / `ocr` = the number was read on the saved pages; `single` = a one-page file, nothing to choose;
+`model` = the number was read on no page (OCR misread it, e.g. SI266001426 → 1266001426 is covered, 50125 → 90125 is not),
+so Claude's pages were taken because none of them shows another invoice's number; `unverified` = could not be confirmed,
+the whole file was kept.
+
+The check needs **poppler-utils and tesseract-ocr** on the machine (`apt install poppler-utils tesseract-ocr`;
+the digits are read with the English model, so no Hebrew data is needed). Without them the pages the model named are
+saved as they are, marked `unverified`.
+
+### Never one invoice over another
+
+A row is a **duplicate** only when the same document comes again: same number, same total, same date (in the same
+folder). The same number with another total or date — a supplier that reuses numbers, a credit note, a misread — is
+saved next to the first as `<number> (2).pdf`, and both rows get `same_number: true` for a person to look at. A file in
+Drive is never replaced and never adopted by name: a file with the wanted name and no row (left by a crash) is reused
+only when its bytes are the same, else the new one gets the next free name.
+
+### Repairing the files already in Drive
+
+```
+npm run repair -- --dry-run                      download, read the pages, print what would change, write nothing
+npm run repair                                    do it (log it: >> data/repair.log)
+npm run repair -- --company "פסטה" --party "אוטו"  only matching folders
+npm run repair -- --no-model                      bundles: page texts only, do not ask Claude for the pages
+npm run repair -- --all                           rows already checked too
+```
+
+Every row's file is downloaded once per distinct content (`data/repair-cache/<md5>`, also a copy of the original bytes).
+A file with ONE row is never cut (a long invoice has several pages): only turned upright when its first page is upside
+down. A file with several rows (a bundle) goes to Claude once, with the list of numbers, for the pages of each; the page
+texts confirm them as above. A file that holds more than its own invoice, or is upside down, is replaced IN PLACE — same Drive id, same name, same link, so the admin's `books` flags and every saved link keep working
+(Drive also keeps the previous version under "Manage versions"). The row gets `pages`, `page_count`, `page_check`,
+`source_pages` / `source_page_count` / `source_rotation` (what it was) and `repaired_at`. Progress is in
+`data/repair-state.json`; a stopped run continues. The index is written under the run lock, from a fresh copy, so the
+15-minute job can keep working. Run on 2026-12-02 over the whole archive (see the log).
 
 **The `books` flag (2026-11-08).** The Allegro admin reads these index files with this same Google login
 (`admin/server/modules/invoiceDrive.js`, Finance API `GET /finance/invoices/drive-check`, daily at 06:45 and whenever
@@ -38,7 +93,8 @@ writes `index.json` it copies the flags from the current copy in Drive, so they 
 
 ## Setup
 
-Needs Node 18.19 or newer and a logged-in `claude` CLI (run `claude` once, as the same user as the cron job).
+Needs Node 18.19 or newer, a logged-in `claude` CLI (run `claude` once, as the same user as the cron job), and for the
+page check `poppler-utils` and `tesseract-ocr` (`apt install poppler-utils tesseract-ocr`).
 
 ```
 npm install
@@ -112,6 +168,7 @@ npm run dry       # real emails and real Claude, but saves nothing. Use this fir
 npm run scan      # one real run
 npm run status    # counts, and the emails that need a person
 npm run latest    # the latest invoices the agent found, newest found first (not by invoice date); -- --n 50, --days 3, --company <name>, --json
+npm run repair    # cut and turn the files already in Drive (see above); -- --dry-run first
 npm test
 ```
 
@@ -172,6 +229,8 @@ fault: it fails like any other email and becomes `needs_review` after 3 runs (un
 - Form 101 emails (טופס 101 in the subject or a file name) are skipped without Claude, unless the subject, text or a file name also says חשבונית or invoice.
 - The Gmail search takes every email with an attachment, and emails with an invoice word. So payslips and employee files reach the model too (owner's decision: no invoice may be missed). An email with no attachment and no invoice word is not found.
 - The limits are checked after each email. An email with several invoices can take a run a little over the invoice limit.
+- A scanned bundle is read page by page with OCR (about 5 seconds a page) the first time the model's pages do not hold
+  the number; the pages of one file are read once for all its invoices.
 - Links are read without a browser. Pages that need JavaScript or a login end as `needs_review`.
 - A plain Israeli קבלה, a quote, a pro forma and חשבון עסקה are ignored on purpose (see `SYSTEM_PROMPT` in `src/agent.js`).
 - An invoice whose only copy is the email text (no file, no link) ends as `needs_review`.
@@ -198,6 +257,8 @@ Emails come from outside, so they are treated as data that may attack:
 | `src/gmail.js`, `src/drive.js`, `src/google.js`, `src/authCli.js`, `src/approve.js` | Google |
 | `src/backfill.js` | Another mailbox, by hand; its login is not kept |
 | `src/targets.js` | Which Drive folder gets which company |
+| `src/pages.js` | The invoice's own pages: cut, turn upright, check the number on them (pdf-lib, sharp, poppler, tesseract) |
+| `src/repair.js` | Fix the files already in Drive: split bundles, turn pages, in place |
 | `src/rematch.js` | Moves invoices out of `_unmatched` after a company is added |
 | `src/files.js` | PDF, Excel and images for the model |
 | `src/download.js` | Safe link download |

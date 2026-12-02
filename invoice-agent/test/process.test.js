@@ -98,3 +98,20 @@ test('dry run saves nothing', async () => {
   const r = await run({ store: null, dryRun: true, gmail: fakeGmail({ attachments: [pdfAttachment] }), ask: async () => answer({ decision: 'invoices', invoices: [invoice()] }) });
   assert.equal(r.filed, 1);
 });
+test('a bundle with two invoices: each is filed with its own pages (the resolver decides)', async () => {
+  const store = fakeStore();
+  const resolve = async (file, inv, cache) => { cache.calls = (cache.calls ?? 0) + 1; return { bytes: Buffer.from(`page-${inv.pages[0]}`), ext: 'pdf', mimeType: 'application/pdf', pages: inv.pages, page_count: 2, rotation: inv.rotation, check: 'ocr' }; };
+  const ask = async () => answer({ decision: 'invoices', invoices: [invoice({ pages: [1], rotation: 180 }), invoice({ number: '48214', pages: [2], rotation: 180 })] });
+  const r = await run({ store, resolve, gmail: fakeGmail({ attachments: [pdfAttachment] }), ask });
+  assert.equal(r.filed, 2);
+  assert.deepEqual(r.invoices.map((i) => i.pages), [[1], [2]]);
+  const files = Object.fromEntries([...store.items.values()].filter((o) => o.bytes).map((o) => [o.name, o.bytes.toString()]));
+  assert.equal(files['48213.pdf'], 'page-1'); assert.equal(files['48214.pdf'], 'page-2');
+});
+test('same number again with another total: filed next to it and said in the reason', async () => {
+  const store = fakeStore();
+  const gmail = fakeGmail({ attachments: [pdfAttachment] });
+  await run({ store, gmail, ask: async () => answer({ decision: 'invoices', invoices: [invoice()] }) });
+  const r = await run({ store, gmail: { ...gmail, get: async () => ({ ...(await gmail.get()), id: 'm2' }) }, ask: async () => answer({ decision: 'invoices', invoices: [invoice({ total: 999 })] }) });
+  assert.equal(r.status, 'filed'); assert.match(r.reason, /same number/); assert.ok(r.invoices[0].same_number);
+});

@@ -387,6 +387,22 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   `invoiceDrive.js` `listAllIndexes` + `INVOICE_DRIVE_EXTRA_FOLDERS`, default the owner's folder) → Joya calc `latest_invoices`
   ("תראה לי את החשבוניות האחרונות": newest found first, by the found time in Israel time, not the invoice date). Tests
   `node --test scripts/test_invoice_latest.js` (no DB), `scripts/test_finance_api.js`; eval `li-*`.
+- **Invoice agent: one file, many invoices; upside-down pages; never one invoice over another** (2026-12-02, owner, about
+  `Invoices/פסטה לינה/expense/אוטו דגים`: "many mismatch between the file name and invoice number … the pdf contains several
+  invoices — split it … 180 degrees rotation — fix it … afraid we overwrite the right invoice with a wrong one"): a month's scan
+  bundle (36 pages, one invoice per page, upside down) had been saved WHOLE under every one of its numbers — 397 of 2,661 files in
+  the archive were such copies. Now the model names each invoice's `pages` and `rotation`, `invoice-agent/src/pages.js` confirms
+  the number on those pages (pdftotext, else OCR: pdftoppm + tesseract, `apt install poppler-utils tesseract-ocr` on the owner's
+  machine), cuts only those pages with pdf-lib and turns them upright; unconfirmed → the whole file stays, `page_check`
+  `unverified`. A duplicate = same number AND total AND date; the same number with another total/date is saved as
+  `<number> (2).pdf` with `same_number` on both rows; a Drive file is never adopted by name unless its md5 matches.
+  `npm run repair` (`src/repair.js`) fixed the archive in place on 2026-12-02 (same Drive ids and names; originals in
+  `invoice-agent/data/repair-cache/<md5>`): a one-row file is never cut (a long invoice has several pages — the first run cut 23
+  such files to page 1, restored the same day from the cache), a bundle's pages come from Claude and are confirmed by the page text;
+  374 rows repaired (373 cut out of bundles, 1 turned), 8 one-row files whose number OCR could not read kept whole. Still twice in
+  the archive, not touched: the same invoice filed under the supplier AND under our own company's name (the model swapped buyer
+  and seller once — 5 KSP invoices of אן-קור, 7 דרך ארץ of פסטה לינה). Index rows carry `pages`, `page_count`,
+  `rotation`, `page_check`, `source_file`, `source_pages`. README → "One file, many invoices". Tests `npm test` in `invoice-agent/`.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

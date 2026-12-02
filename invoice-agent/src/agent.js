@@ -28,6 +28,8 @@ For each invoice:
 - currency: ISO code, for example ILS, USD, EUR.
 - date: the issue date as YYYY-MM-DD. Dates in Israeli documents are day/month/year.
 - allocation_number: מספר הקצאה, digits as printed, "" if there is none.
+- pages: the page numbers of the file that show this invoice, in order (the first page of the file is 1). One file often holds many invoices, one after the other, each on its own page or pages: give every invoice only its own pages, never the pages of another invoice. An image file is one page: [1].
+- rotation: how many degrees the pages must be turned clockwise to read upright: 0 (upright), 90, 180 (upside down) or 270. Scanned pages are often upside down; look at the direction of the text.
 
 Never guess a value. If a value cannot be read, use "" (or 0 for total).`;
 
@@ -44,7 +46,7 @@ export const SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['file_id', 'doc_type', 'from_name', 'from_tax_id', 'to_name', 'to_tax_id', 'number', 'total', 'currency', 'date', 'allocation_number'],
+        required: ['file_id', 'doc_type', 'from_name', 'from_tax_id', 'to_name', 'to_tax_id', 'number', 'total', 'currency', 'date', 'allocation_number', 'pages', 'rotation'],
         properties: {
           file_id: { type: 'string' },
           doc_type: { type: 'string', enum: ['tax_invoice', 'tax_invoice_receipt', 'credit_note', 'foreign_invoice'] },
@@ -57,6 +59,8 @@ export const SCHEMA = {
           currency: { type: 'string' },
           date: { type: 'string' },
           allocation_number: { type: 'string' },
+          pages: { type: 'array', items: { type: 'integer', minimum: 1 } },
+          rotation: { type: 'integer', enum: [0, 90, 180, 270] },
         },
       },
     },
