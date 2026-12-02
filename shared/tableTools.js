@@ -100,12 +100,47 @@ export function tableTools() {
   var TABLE_PROPS = ['border-collapse', 'font-family', 'font-size', 'color', 'background-color', 'direction'];
   var CELL_PROPS = ['border-top', 'border-right', 'border-bottom', 'border-left', 'padding', 'text-align', 'vertical-align', 'background-color', 'color', 'font-weight', 'font-size', 'font-family', 'white-space', 'direction'];
   var INLINE_PROPS = ['color', 'background-color', 'font-weight', 'font-size', 'border', 'border-radius', 'padding', 'text-decoration'];
-  function inline(src, dst, props) {
+  // The background an email client would paint is white, while Joya's screen is dark with light text (owner 2026-12-03: "the
+  // copy has a problematic contrast — add the background; if it is transparent, use the screen's background"). So every cell
+  // and the table itself get the color REALLY seen behind them: their own opaque background, a half-transparent one blended
+  // over what lies below, down to the page's background, and white when even the page has none.
+  function rgba(v) {
+    var m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(v || '');
+    if (!m) return v === 'transparent' || !v ? [0, 0, 0, 0] : null;
+    return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+  }
+  function blend(top, under) { // a translucent color over an opaque one → the opaque result
+    var t = rgba(top), u = rgba(under);
+    if (!t) return under;
+    if (!u) u = [255, 255, 255, 1];
+    var a = t[3], c = function (i) { return Math.round(t[i] * a + u[i] * (1 - a)); };
+    return 'rgb(' + c(0) + ', ' + c(1) + ', ' + c(2) + ')';
+  }
+  /** The color seen behind an element (opaque): its own background, translucent ones blended over the ancestors', the page's, else white. */
+  function bgOf(el) {
+    var layers = [], out = 'rgb(255, 255, 255)', e, i;
+    for (e = el; e; e = e.parentElement) {
+      var v = getComputedStyle(e).backgroundColor, c = rgba(v);
+      if (c && c[3] >= 1) { out = v; break; }
+      if (c && c[3] > 0) layers.push(v);
+      if (!c && v) { out = v; break; } // a color in a shape we do not parse: take it as opaque
+    }
+    for (i = layers.length - 1; i >= 0; i--) out = blend(layers[i], out);
+    return out;
+  }
+  /** Writes the computed values of `props` inline. `bg` 'seen' = the background is always the color seen behind (cells, table); 'own' = only the element's own, blended (badges). */
+  function inline(src, dst, props, bg) {
     var cs = window.getComputedStyle(src);
     var out = '';
     for (var i = 0; i < props.length; i++) {
       var v = cs.getPropertyValue(props[i]);
-      if (!v || v === 'rgba(0, 0, 0, 0)' && props[i] === 'background-color' || v === 'normal' && props[i] === 'font-weight') continue;
+      if (props[i] === 'background-color') {
+        var c = rgba(v);
+        if (bg === 'seen') v = bgOf(src);
+        else if (!c || c[3] <= 0) continue;
+        else if (c[3] < 1) v = blend(v, bgOf(src.parentElement));
+      }
+      if (!v || v === 'normal' && props[i] === 'font-weight') continue;
       out += props[i] + ':' + v + ';';
     }
     dst.setAttribute('style', out);
@@ -117,14 +152,14 @@ export function tableTools() {
     var clone = table.cloneNode(true);
     // walk both trees in step: the clone gets the live element's computed style
     var live = table.querySelectorAll('*'), copy = clone.querySelectorAll('*');
-    inline(table, clone, TABLE_PROPS);
+    inline(table, clone, TABLE_PROPS, 'seen');
     clone.setAttribute('dir', table.getAttribute('dir') || getComputedStyle(table).direction || 'rtl');
     clone.setAttribute('cellspacing', '0');
     clone.setAttribute('cellpadding', '0');
     for (var i = 0; i < live.length && i < copy.length; i++) {
       var tag = live[i].tagName;
-      if (tag === 'TD' || tag === 'TH') inline(live[i], copy[i], CELL_PROPS);
-      else if (tag === 'SPAN' || tag === 'B' || tag === 'STRONG' || tag === 'EM' || tag === 'A') inline(live[i], copy[i], INLINE_PROPS);
+      if (tag === 'TD' || tag === 'TH') inline(live[i], copy[i], CELL_PROPS, 'seen');
+      else if (tag === 'SPAN' || tag === 'B' || tag === 'STRONG' || tag === 'EM' || tag === 'A') inline(live[i], copy[i], INLINE_PROPS, 'own');
       else if (tag === 'TR' || tag === 'THEAD' || tag === 'TBODY' || tag === 'TFOOT' || tag === 'COLGROUP' || tag === 'COL') { copy[i].removeAttribute('class'); copy[i].removeAttribute('style'); }
     }
     // the widgets go; a header keeps only its label; hidden rows go
@@ -137,10 +172,13 @@ export function tableTools() {
     for (var m = 0; m < hidden.length; m++) hidden[m].parentNode.removeChild(hidden[m]);
     var tds = clone.querySelectorAll('td');
     for (var n = 0; n < tds.length; n++) { tds[n].removeAttribute('title'); tds[n].removeAttribute('data-f'); }
-    var font = getComputedStyle(table).fontFamily || 'Arial';
+    var tcs = getComputedStyle(table);
+    var font = tcs.fontFamily || 'Arial';
     var dir = clone.getAttribute('dir');
-    return '<meta charset="utf-8"><div dir="' + esc(dir) + '" style="font-family:' + esc(font) + ';font-size:13px">' +
-      (title ? '<p style="font-weight:bold;margin:0 0 6px">' + esc(title) + '</p>' : '') + clone.outerHTML + '</div>';
+    // the wrapper and the title line take the table's own colors, so the title reads on the same background as the table
+    var wrap = 'font-family:' + esc(font) + ';font-size:13px;color:' + esc(tcs.color || '#000') + ';background-color:' + esc(bgOf(table)) + ';padding:4px';
+    return '<meta charset="utf-8"><div dir="' + esc(dir) + '" style="' + wrap + '">' +
+      (title ? '<p style="font-weight:bold;margin:0 0 6px;color:' + esc(tcs.color || '#000') + '">' + esc(title) + '</p>' : '') + clone.outerHTML + '</div>';
   }
   function tsvOf(data) {
     var lines = [data.columns.join('\t')];

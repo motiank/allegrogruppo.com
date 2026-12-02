@@ -342,6 +342,8 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   it in a new tab"): `shared/tableTools.js` `tableTools()` — ONE self-contained browser function (no imports: it is inlined with
   `toString()` into the bank reconciliation HTML by `shared/bankReconHtml.js`, and used by React) that reads the table AS SHOWN
   (`data-label` on a th, `data-f` on a td win; widgets, images and `[data-nocopy]` dropped; colSpan padded): copy = text/html with
+  the background REALLY SEEN behind every cell and the table written in (`bgOf`: an opaque own background, a translucent one blended
+  over the ancestors', the page's, else white — Joya is dark with light text and an email is white; owner 2026-12-03) and
   the computed styles written inline + text/plain (tabs); Excel = `POST /api/joya/tables/xlsx`; sheet = the tab is opened IN the
   click, then `POST /api/joya/tables/sheet` (Drive upload, sheets.js) sets its address. Server `src/services/tableExport.js` +
   pure `shared/tableExport.js` (shown texts → numbers / dates, tests `test/test_table_export.mjs`). React: `client/TableTools.js`

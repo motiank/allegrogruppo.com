@@ -360,7 +360,8 @@ All numbers above are in `joya_settings.replenishment` (Settings page).
 Owner 2026-12-02: "small icons on top of every table — copy the HTML of the table with the style embedded, so I can paste it in
 an email; xl: download an Excel file; google sheet: create a sheet in Drive on click and open it in a new tab". Every table in
 Joya (the chat's answers, the pages' tables, the bank reconciliation frame) carries three small icons: **copy** puts the table in
-the clipboard as HTML with its colours, borders and fonts written inline, so Gmail / Outlook keep the look, and as plain text
+the clipboard as HTML with its colours, borders and fonts written inline — every cell carries the background seen behind it on the
+screen (Joya's dark page when the cell itself is transparent), so the light text stays readable in a white email — so Gmail / Outlook keep the look, and as plain text
 with tabs for a plain editor; **Excel** downloads the shown table as an .xlsx (numbers and days become real numbers and dates,
 a total row bold); **Google Sheet** opens a new tab and fills it with a new sheet made in the owner's Drive folder. Nothing is
 stored in Joya. Code: `shared/tableTools.js` (browser), `client/TableTools.js`, `src/services/tableExport.js`.
