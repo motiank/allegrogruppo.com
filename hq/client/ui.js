@@ -11,6 +11,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { createUseStyles, useTheme } from 'react-jss';
 import { useNavigate } from 'react-router-dom';
 import { useT, Term, getLocale } from './i18n/index.js';
+import { TableTools } from './TableTools.js';
 
 export { Term };
 
@@ -439,7 +440,7 @@ const useDataTableStyles = createUseStyles((theme) => ({
   foot: { gridColumn: '1 / -1', background: theme.background },
 }));
 
-export function DataTable({ head = [], rows = [], foot = null, dir, className, cardsBelow = null, onModeChange = null }) {
+export function DataTable({ head = [], rows = [], foot = null, dir, className, cardsBelow = null, onModeChange = null, tools = true }) {
   const theme = useTheme();
   const c = useDataTableStyles(theme);
   const wrapRef = React.useRef(null);
@@ -515,10 +516,14 @@ export function DataTable({ head = [], rows = [], foot = null, dir, className, c
       ))}
     </div>
   );
+  const toolOpts = tools && typeof tools === 'object' ? tools : {};
   return (
     <div ref={wrapRef} className={`${c.wrap} ${className || ''}`} style={{ position: 'relative' }}>
+      {tools && rows.length ? <TableTools forRef={tableRef} title={toolOpts.title} xlsxHref={toolOpts.xlsxHref || null} /> : null}
       {cards ? (
         <>
+          {/* the table stays in the page, hidden, so the icons read the same cells the cards show */}
+          <div style={{ display: 'none' }}>{table}</div>
           <div className={c.cards}>
             {rows.map((r, j) => asCard(r, j, false))}
             {foot ? asCard(foot, rows.length, true) : null}

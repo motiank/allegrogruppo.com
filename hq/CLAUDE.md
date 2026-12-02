@@ -337,6 +337,18 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   a direction column: invoice or payment"): the kind column is "כיוון" with "חשבונית" / "תשלום" in every section (the kind is
   already direction-free: a charge is an invoice on both sides, a payment or credit note lowers the debt on both).
   Needs an hq client build on deploy. README → "The התאמת כרטסות page".
+- **The icons on top of every table** (2026-12-02, owner: "small icons on top of every table — copy: the HTML of the table with the
+  style embedded so I can paste it in an email; xl: download an Excel file; google sheet: create a sheet in Drive on click and open
+  it in a new tab"): `shared/tableTools.js` `tableTools()` — ONE self-contained browser function (no imports: it is inlined with
+  `toString()` into the bank reconciliation HTML by `shared/bankReconHtml.js`, and used by React) that reads the table AS SHOWN
+  (`data-label` on a th, `data-f` on a td win; widgets, images and `[data-nocopy]` dropped; colSpan padded): copy = text/html with
+  the computed styles written inline + text/plain (tabs); Excel = `POST /api/joya/tables/xlsx`; sheet = the tab is opened IN the
+  click, then `POST /api/joya/tables/sheet` (Drive upload, sheets.js) sets its address. Server `src/services/tableExport.js` +
+  pure `shared/tableExport.js` (shown texts → numbers / dates, tests `test/test_table_export.mjs`). React: `client/TableTools.js`
+  (`TableTools forRef`, `TableWithTools` wrapping one table); `ui.js` `DataTable` shows the bar by default (`tools={false}` hides,
+  `tools={{ title, xlsxHref }}` tunes — the chat's tables point the Excel icon at the answer's own file, the old text link is gone);
+  the התאמת כרטסות page (summary + the four sections), the שקלפ page and the bank reconciliation frame (Joya adds
+  `data-table-api` to the served HTML; the admin's own page gets the copy icon only). Needs an hq client build on deploy.
 - **Employee numbers in the payroll software** (2026-12-02, owner: "add an API to cross an employee name with its Micpal number,
   and let the HQ use it"): admin Local Data API `GET /employees/payroll-numbers` (`admin/server/modules/payrollNumbers.js`, pure
   cross + name search over `payroll_soft_ix` × `employees`; registered BEFORE `/employees/:employeeId`) → `source.js`

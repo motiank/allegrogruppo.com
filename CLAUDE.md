@@ -234,6 +234,10 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   missing on theirs, the opposite, common"): the chat answer opens Joya's page `/accounting/statement-recon?request=<id>` (the
   question's stored comparison, now with the matched pairs — `shared/statementCompare.js` `matched`), four filterable sections with
   totals; see `hq/CLAUDE.md`. No admin change.
+- **Icons on top of every table in Joya HQ** (2026-12-02, owner): copy as HTML with inline styles (for an email), Excel download,
+  Google Sheet in Drive opened in a new tab — `shared/tableTools.js` (self-contained browser code, also inlined into the bank
+  reconciliation HTML by `shared/bankReconHtml.js`, so the admin's report page gets the copy icon on every table too), Joya routes
+  `POST /api/joya/tables/xlsx|sheet`; see `hq/CLAUDE.md`.
 - **Employee numbers in the payroll software** (2026-12-02, owner: "an API to cross an employee name with its Micpal number, so
   that the HQ can use it"): Local Data API `GET /employees/payroll-numbers?q=<name or number>` (`admin/server/modules/payrollNumbers.js`:
   `payroll_soft_ix` — the software's own list, loaded on the Shifts page; `096` = פסטה לינה in Micpal, `60` = פרימיום איטליה in

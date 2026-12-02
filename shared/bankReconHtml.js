@@ -7,6 +7,7 @@
 // kept rows in the sections, and "N מתוך M" in the section totals; the summary is always for the whole account.
 
 import { NOISE_LABEL, TODO_LABEL } from "./bankReconNoise.js";
+import { tableTools } from "./tableTools.js";
 import { KIND_LABEL } from "./bankReconFilter.js";
 
 // the card (כרטסת) of a line — admin/server/modules/bankLineAccounts.js; the pages color the one employees card
@@ -825,6 +826,7 @@ export function renderBankReconHtml(report, opts = {}) {
 </head>
 <body>${renderBankReconBody(report, opts)}
 <script>(${bankReconBehavior.toString()})(document.querySelector(".bank-recon"));</script>
+<script>(${tableTools.toString()})().mountAll(document.querySelector(".bank-recon"), { api: document.documentElement.getAttribute("data-table-api") || null });</script>
 </body>
 </html>`;
 }

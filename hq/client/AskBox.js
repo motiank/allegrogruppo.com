@@ -49,7 +49,6 @@ const useStyles = createUseStyles((theme) => ({
     cursor: 'pointer',
     '&:disabled': { opacity: 0.5, cursor: 'default' },
   },
-  excel: { fontSize: '0.74rem', color: theme.primary, textDecoration: 'none', display: 'inline-block', marginBottom: '0.35rem', '&:hover': { textDecoration: 'underline' } },
   meta: { fontSize: '0.7rem', color: theme.textSecondary, marginTop: '0.15rem' },
   warn: { fontSize: '0.75rem', color: '#d29922', marginTop: '0.3rem' },
   prop: { border: `1px dashed ${theme.primary}`, borderRadius: 8, padding: '0.5rem 0.6rem', marginTop: '0.45rem', fontSize: '0.8rem' },
@@ -179,6 +178,7 @@ function AnswerBody({ r, classes }) {
         <DataTable
           dir={dir}
           className={classes.tableWrap}
+          tools={{ title: r.question, xlsxHref: `/api/joya/ai/requests/${r.id}/tables/${b.index}.xlsx` }}
           head={b.header}
           rows={b.rows.map((row, j) => ({
             key: j,
@@ -190,9 +190,6 @@ function AnswerBody({ r, classes }) {
             }),
           }))}
         />
-        <a className={classes.excel} href={`/api/joya/ai/requests/${r.id}/tables/${b.index}.xlsx`} download>
-          ⬇ {t('joya.ask.downloadExcel')}
-        </a>
       </div>
     ),
   );

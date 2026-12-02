@@ -14,6 +14,7 @@ import { api, qs } from '../api.js';
 import { useT, Term } from '../i18n/index.js';
 import { Page, Card, Btn, Badge, Select, Modal, Loading, Empty, ErrorBox, useLoad, fmtILS, fmtDay } from '../ui.js';
 import { ChequeThumb } from '../ChequeCards.js';
+import { TableWithTools } from '../TableTools.js';
 
 const useStyles = createUseStyles((theme) => ({
   bar: { display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.6rem' },
@@ -209,6 +210,7 @@ export default function Cheques() {
             {!d.byDay?.length ? <Empty>{t('joya.chq.empty')}</Empty> : null}
             {d.byDay?.length ? (
               <div className={c.wrap}>
+                <TableWithTools>
                 <table className={c.table}>
                   <colgroup>
                     <col style={{ width: '22%' }} />
@@ -279,6 +281,7 @@ export default function Cheques() {
                     </tr>
                   </tfoot>
                 </table>
+                </TableWithTools>
               </div>
             ) : null}
           </Card>

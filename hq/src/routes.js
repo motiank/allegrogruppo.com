@@ -39,6 +39,7 @@ import logger from '../lib/log.js';
 import { clearCache as clearAllegroCache, get as allegroGet, postFiles, apiBase } from '../lib/allegro.js';
 import { financeBankAccounts, financeBankReport, financeBankReportFile, financeBankReportFacets, financeBankReportExport, financeChequeImage, systemFreshness, legal as legalApi, legalFile } from './services/source.js';
 import { uploadWorkbook } from './services/sheets.js';
+import { tableWorkbook, tableSheet } from './services/tableExport.js';
 import { refreshFixedSheet } from './services/fixedSheets.js';
 
 const RESTAURANTS = createRequire(import.meta.url)('../../shared/restaurants.json');
@@ -250,9 +251,21 @@ r.get(
     const file = await financeBankReportFile(reportParams(req), format);
     res.setHeader('Content-Type', file.headers['content-type'] || (format === 'html' ? 'text/html; charset=utf-8' : 'application/octet-stream'));
     if (format === 'xlsx') res.setHeader('Content-Disposition', `attachment; filename="${file.fileName}"`);
+    // the table icons inside the frame (shared/tableTools.js) post to Joya's own table routes — same origin as the frame
+    if (format === 'html') return res.send(Buffer.from(file.buffer).toString('utf8').replace('<html lang="he" dir="rtl">', '<html lang="he" dir="rtl" data-table-api="/api/joya/tables">'));
     res.send(file.buffer);
   }),
 );
+
+// the small icons on top of every table (owner 2026-12-02): the shown cells → an Excel file (download) or a new Google Sheet in
+// the owner's Drive folder (its link; the browser opens it in the tab it already opened). Any logged-in user; nothing stored.
+r.post('/joya/tables/xlsx', h(async (req, res) => {
+  const { buffer, fileName } = await tableWorkbook(req.body, { user: req.joya?.username || null });
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+  res.send(buffer);
+}));
+r.post('/joya/tables/sheet', h(async (req) => tableSheet(req.body, { user: req.joya?.username || null })));
 
 // the "גיליון Google בדרייב" button on the bank-recon page (owner 2026-11-24: open the tool, and give a link to a Google
 // Sheet on the Drive — generated on click): the admin's report Excel (the current filters) is uploaded to the owner's

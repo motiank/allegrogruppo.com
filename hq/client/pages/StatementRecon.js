@@ -16,6 +16,7 @@ import { useT, Term } from '../i18n/index.js';
 import { Page, Card, Btn, Select, Loading, Empty, ErrorBox, useLoad, fmtDay, fmtWhen } from '../ui.js';
 import { ChequeThumb } from '../ChequeCards.js';
 import { HeadFilter, DateHeadFilter } from '../HeadFilter.js';
+import { TableWithTools } from '../TableTools.js';
 import { CSS as BANK_RECON_CSS } from '../../../shared/bankReconHtml.js';
 import { SECTIONS, filterRows, totalsOf, kindFacets, detailFacets, periodOf, isTransfer } from '../../lib/statementRecon.js';
 
@@ -184,6 +185,7 @@ function ReconPage({ t, sp, setSp, request }) {
           <div className="notes" style={{ marginTop: 6 }}><b>{t('joya.sr.question')}:</b> <span dir="auto">{d.request.question}</span></div>
 
           <h2>{t('joya.sr.summary')}</h2>
+          <TableWithTools title={`${t('joya.sr.summary')} – ${party}`}>
           <table className="summary">
             <thead><tr><th>{t('joya.sr.col.section')}</th><th className="num">{t('joya.sr.col.amount')}</th></tr></thead>
             <tbody>
@@ -197,6 +199,8 @@ function ReconPage({ t, sp, setSp, request }) {
               {sumLine(t('joya.sr.sum.unexplained'), bal?.unexplained, { strong: true, cls: 'total' })}
             </tbody>
           </table>
+          </TableWithTools>
+          <TableWithTools title={t('joya.sr.summary')}>
           <table className="summary">
             <tbody>
               {sumLine(t('joya.sr.sum.matched'), tot.matched ? tot.matched.charges + tot.matched.payments : null, { count: k.matched })}
@@ -204,6 +208,7 @@ function ReconPage({ t, sp, setSp, request }) {
               {co.transfers ? <tr><td>{t('joya.sr.sum.transfers')}</td><td className="num">{fmtInt(co.transfers.found)} / {fmtInt(co.transfers.total)}</td></tr> : null}
             </tbody>
           </table>
+          </TableWithTools>
 
           <div className="br-find">
             <label htmlFor="srFind">{t('joya.sr.find')}</label>
@@ -297,10 +302,12 @@ function Section({ t, name, party, rows, filters, filtered, open, onToggle, kind
       </h2>
       {open ? (
         !rows.length ? <div className="empty">{t('joya.sr.section.empty')}</div> : !shown.length ? <div className="empty">{t('joya.sr.section.emptyFiltered')}</div> : (
-          <table data-section={name}>
-            <thead>{head}</thead>
-            <tbody>{body}{foot}</tbody>
-          </table>
+          <TableWithTools title={title}>
+            <table data-section={name}>
+              <thead>{head}</thead>
+              <tbody>{body}{foot}</tbody>
+            </table>
+          </TableWithTools>
         )
       ) : null}
     </>
