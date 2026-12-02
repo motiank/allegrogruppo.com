@@ -251,7 +251,7 @@ function Section({ t, name, party, rows, filters, filtered, open, onToggle, kind
   const kindText = (x) => t(`joya.sr.kind.${x.kind === 'charge' ? 'charge' : 'payment'}`);
   const day = (v) => <td className="num">{v ? fmtDay(v) : ''}</td>;
   const ref = (v) => <td className="num">{v || ''}</td>;
-  // the details cell: the words of the line, the ledger type, the 📷 of a scanned cheque, "נפרע" / "מאומת" from the bank lines,
+  // the details cell: the words of the line (our cheque lines read "שיק <number>", lib chequeNumberOf; on a pair our cheque follows their words), the ledger type, the 📷 of a scanned cheque, "נפרע" / "מאומת" from the bank lines,
   // "לא נמצא בבנק" for a claimed transfer without a bank line; the cheque's number and bank day when the line's own reference is not it
   const detailsCell = (x) => {
     const a = x.archiveCheque;
@@ -262,6 +262,7 @@ function Section({ t, name, party, rows, filters, filtered, open, onToggle, kind
       <td title={tip || undefined} data-f={text}>
         <span dir="auto">{text}</span>
         {x.type ? <span className="type">· {x.type}</span> : null}
+        {x.oursCheque && x.oursDescription && text !== x.oursDescription && !text.includes(x.oursCheque) ? <span className="type">· {x.oursDescription}</span> : null}
         {a?.imageId ? <span className="chq"> <ChequeThumb row={a} icon /></span> : null}
         {x.bankMissing ? <span className="badge bad" title={t('joya.sr.bankMissingTip')}>✗ {t('joya.sr.bankMissing')}</span> : null}
         {x.paid && isTransfer(x) ? <span className="badge ok" title={t('joya.sr.verifiedTip', { date: fmtDay(x.paid.date) })}>✓ {t('joya.sr.verified', { date: fmtDay(x.paid.date) })}</span> : null}

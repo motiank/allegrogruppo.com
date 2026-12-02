@@ -2,7 +2,7 @@
 //   node --test hq/test/test_statement_recon.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sectionRows, filterRows, totalsOf, kindFacets, periodOf, summaryOf, howKey, detailFacets, attachArchive, attachBankPaid, verifyTransfers, isTransfer } from '../lib/statementRecon.js';
+import { chequeNumberOf, detailKey, sectionRows, filterRows, totalsOf, kindFacets, periodOf, summaryOf, howKey, detailFacets, attachArchive, attachBankPaid, verifyTransfers, isTransfer } from '../lib/statementRecon.js';
 
 const cmp = {
   perspective: 'supplier',
@@ -154,4 +154,29 @@ test('verifyTransfers: every transfer claimed on either side needs a bank line w
   assert.equal(s.onlyTheirs[0].paid.reference, '78');
   assert.equal(filterRows(s.onlyOurs, { q: 'לא נמצא בבנק' }).length, 1);
   assert.deepEqual(verifyTransfers({ a: [] }, null), { total: 0, found: 0, missing: 0 });
+});
+
+test('our cheque lines read "שיק <number>" (owner 2026-12-02): empty / "0" / a cheque word + a short reference; a transfer, a charge or reference 0 are left; the type "0" is dropped', () => {
+  const s = sectionRows({
+    onlyOurs: [
+      { date: '2026-04-03', reference: '15957', description: '', type: '0', kind: 'payment', amount: 16143 },
+      { date: '2025-09-08', reference: '1513', description: 'שיק.', type: '0', kind: 'payment', amount: 31391.85 },
+      { date: '2026-04-16', reference: '12036', description: 'שיק 12036', kind: 'payment', amount: 8956.71 },
+      { date: '2025-06-26', reference: '402699832', description: 'העברה לאחר', type: '0', kind: 'payment', amount: 21648.9 },
+      { date: '2025-08-31', reference: '0', description: "הוצ'", kind: 'payment', amount: 2.32 },
+      { date: '2026-05-01', reference: '7001', description: '', type: 'ת', kind: 'charge', amount: 100 },
+    ],
+    matched: [{ theirs: { date: '2026-01-04', reference: '3', description: 'שיקים ממשמרת', kind: 'payment', amount: 20034.45 }, ours: { date: '2026-01-08', reference: '14204', description: 'שיק', kind: 'payment', amount: 20034.45 }, how: 'amount and date (45 days)' }],
+  });
+  assert.deepEqual(s.onlyOurs.map((r) => [r.description, r.oursCheque || null, r.type || null]), [
+    ['שיק 15957', '15957', null], ['שיק 1513', '1513', null], ['שיק 12036', '12036', null], ['העברה לאחר', null, null], ["הוצ'", null, null], ['', null, 'ת'],
+  ]);
+  assert.equal(s.matched[0].oursDescription, 'שיק 14204');
+  assert.equal(s.matched[0].description, 'שיקים ממשמרת');
+  assert.equal(chequeNumberOf('00345', '0', 'payment'), '345');
+  assert.equal(chequeNumberOf('345', 'זיכוי', 'payment'), null);
+  // one entry "שיק" in the details filter for all of them
+  assert.deepEqual([...new Set(s.onlyOurs.slice(0, 3).map(detailKey))], ['שיק']);
+  assert.equal(filterRows(s.onlyOurs, { details: new Set(['שיק']) }).length, 3);
+  assert.equal(filterRows(s.onlyOurs, { q: '1513' }).length, 1);
 });

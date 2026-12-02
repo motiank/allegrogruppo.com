@@ -17,18 +17,45 @@ export const howKey = (how) => (/number/.test(how || '') ? 'number' : /one-off/.
 export const matchedOf = (cmp) => (Array.isArray(cmp?.matched) ? cmp.matched : Array.isArray(cmp?.pageOnly?.matched) ? cmp.pageOnly.matched : []);
 
 /**
+ * OUR cheque lines read "שיק <number>" (owner 2026-12-02: "on our books I see שיק, 0 or the cheque number, and sometimes only 0 —
+ * make sure it is שיק and the number"): a PAYMENT line of the books whose reference is a cheque number (1–7 digits, not 0) and
+ * whose words are empty, "0", or a cheque word (שיק / שיק. / ש'ק / צ'ק / "שיק 1234"); a transfer (8+ digits) is never one. Returns
+ * the number (digits, no leading zeros), else null. The words are theirs on the other side — never touched.
+ */
+export function chequeNumberOf(reference, description, kind) {
+  if (kind && kind !== 'payment') return null;
+  const n = digits(reference);
+  if (!n || n.length > 7 || !/^\d+$/.test(norm(reference))) return null;
+  const d = norm(description);
+  return d === '' || d === '0' || /^(שיק|ש'ק|צ'ק|שק|צק)\.?(\s*\d+)?$/.test(d) ? n : null;
+}
+export const chequeText = (n) => `שיק ${n}`;
+
+/**
  * The four row lists of one company's compare result. Every row is flat: { id, section, date, reference, description, kind,
  * amount } — a pair (amountDiffers, matched) carries both sides: date / reference / description are THEIRS, oursDate /
  * oursReference / oursDescription OURS; amountDiffers has theirsAmount, oursAmount, difference (theirs − ours); matched has how.
  */
 export function sectionRows(cmp) {
-  const one = (section, x, i) => ({ id: `${section}-${i}`, section, date: x.date || null, reference: norm(x.reference) || '', description: norm(x.description) || '', kind: x.kind, amount: r2(x.amount), ...(x.type ? { type: x.type } : {}), ...(x.archiveCheque ? { archiveCheque: x.archiveCheque } : {}) });
-  const pair = (section, p, i) => ({
+  // the ledger's trans_type "0" = no type set: nothing to show
+  const typeOf = (x) => (x.type && String(x.type).trim() !== '0' ? { type: String(x.type).trim() } : {});
+  const one = (section, x, i) => {
+    const r = { id: `${section}-${i}`, section, date: x.date || null, reference: norm(x.reference) || '', description: norm(x.description) || '', kind: x.kind, amount: r2(x.amount), ...typeOf(x), ...(x.archiveCheque ? { archiveCheque: x.archiveCheque } : {}) };
+    if (section === 'onlyOurs') {
+      const n = chequeNumberOf(r.reference, r.description, r.kind);
+      if (n) { r.description = chequeText(n); r.oursCheque = n; }
+    }
+    return r;
+  };
+  const pair = (section, p, i) => {
+    const n = chequeNumberOf(p.ours?.reference, p.ours?.description, p.ours?.kind);
+    return {
     id: `${section}-${i}`, section, date: p.theirs?.date || null, reference: norm(p.theirs?.reference) || '', description: norm(p.theirs?.description) || '', kind: p.theirs?.kind || p.ours?.kind,
-    oursDate: p.ours?.date || null, oursReference: norm(p.ours?.reference) || '', oursDescription: norm(p.ours?.description) || '',
+    oursDate: p.ours?.date || null, oursReference: norm(p.ours?.reference) || '', oursDescription: n ? chequeText(n) : norm(p.ours?.description) || '', ...(n ? { oursCheque: n } : {}),
     amount: r2(p.theirs?.amount), theirsAmount: r2(p.theirs?.amount), oursAmount: r2(p.ours?.amount),
     ...(section === 'amountDiffers' ? { difference: r2(p.difference ?? (p.theirs?.amount || 0) - (p.ours?.amount || 0)) } : { how: howKey(p.how) }),
-  });
+    };
+  };
   return {
     onlyOurs: (cmp?.onlyOurs || []).map((x, i) => one('onlyOurs', x, i)),
     onlyTheirs: (cmp?.onlyTheirs || []).map((x, i) => one('onlyTheirs', x, i)),
@@ -47,8 +74,8 @@ export function totalsOf(rows) {
   return { count: (rows || []).length, charges: r2(charges), payments: r2(payments), net: r2(charges - payments), difference: r2(difference) };
 }
 
-/** The DETAILS of a row (the details column's filter, owner 2026-12-02): their description, else ours, else "—". */
-export const detailKey = (r) => norm(r?.description) || norm(r?.oursDescription) || '—';
+/** The DETAILS of a row (the details column's filter, owner 2026-12-02): their description, else ours, else "—"; every "שיק <number>" line is one entry, "שיק". */
+export const detailKey = (r) => (norm(r?.description) || norm(r?.oursDescription) || '—').replace(/^שיק \d+$/, 'שיק');
 
 /** The details of the rows, most frequent first: [{ name, count }] (the empty one last among equals). */
 export function detailFacets(rows) {

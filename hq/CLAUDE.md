@@ -328,6 +328,11 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   them). The chat opens the page by itself (`AskBox.js` `toolHref`, a fresh answer once) and shows a reopen button
   (`StatementReconPage`); WRITE rule "Statement compare": three short lines, no tables unless asked "כאן בצ׳אט". Pure helpers
   `lib/statementRecon.js` (sections, filters, totals), tests `test/test_statement_recon.mjs`, `scripts/test_statement_compare.js`.
+  **Our cheque lines** (2026-12-02, owner: "on our books I see שיק, 0 or the cheque number, sometimes only 0 — make sure it is שיק
+  and the number"): the books' description of a cheque is "שיק", "שיק.", empty or "שיק 12036", and Hashavshevet's trans_type is
+  often "0" — `lib/statementRecon.js` `chequeNumberOf` (a payment line, a 1–7 digit reference, empty / "0" / a cheque word) turns
+  the words into "שיק <number>" (`oursCheque`; on a pair it follows their words), the details filter groups them under one "שיק",
+  and a type "0" is dropped. Their side's words are never changed.
   Needs an hq client build on deploy. README → "The התאמת כרטסות page".
 - **The bank lines page** (תנועות בנק, 2026-11-28, owner: "a small 📷 icon in the details column as on the bank reconciliation page; a
   bank page with filters by name (details), type of action and an extended date filter; totals of the in and out columns when filtered"):
