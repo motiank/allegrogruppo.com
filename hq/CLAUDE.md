@@ -333,6 +333,9 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   often "0" — `lib/statementRecon.js` `chequeNumberOf` (a payment line, a 1–7 digit reference, empty / "0" / a cheque word) turns
   the words into "שיק <number>" (`oursCheque`; on a pair it follows their words), the details filter groups them under one "שיק",
   and a type "0" is dropped. Their side's words are never changed.
+  **The direction column** (same day, owner: "in the common section a type column cannot be — one side's credit is the other's debit;
+  a direction column: invoice or payment"): the kind column is "כיוון" with "חשבונית" / "תשלום" in every section (the kind is
+  already direction-free: a charge is an invoice on both sides, a payment or credit note lowers the debt on both).
   Needs an hq client build on deploy. README → "The התאמת כרטסות page".
 - **The bank lines page** (תנועות בנק, 2026-11-28, owner: "a small 📷 icon in the details column as on the bank reconciliation page; a
   bank page with filters by name (details), type of action and an extended date filter; totals of the in and out columns when filtered"):
