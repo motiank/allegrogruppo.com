@@ -3055,6 +3055,50 @@
         ],
         "maxCalcs": 1
       }
+    },
+    {
+      "key": "a-staff-changes-he",
+      "kind": "GENERAL",
+      "lang": "he",
+      "question": "מי עזב ומי חדש בחודש האחרון בתל אביב? רק שם ומספר מיכפל",
+      "expect": {
+        "calcs": [
+          "staff_changes"
+        ],
+        "maxCalcs": 1,
+        "location": [
+          "demo-tlv"
+        ]
+      }
+    },
+    {
+      "key": "a-staff-changes-month",
+      "kind": "GENERAL",
+      "lang": "he",
+      "question": "אילו עובדים עבדו באוגוסט ולא עבדו בספטמבר?",
+      "expect": {
+        "calcs": [
+          "staff_changes"
+        ],
+        "params": {
+          "staff_changes": {
+            "month": "2026-09"
+          }
+        },
+        "maxCalcs": 1
+      }
+    },
+    {
+      "key": "a-staff-changes-en",
+      "kind": "GENERAL",
+      "lang": "en",
+      "question": "Show me the manpower changes of last month: who left and who joined",
+      "expect": {
+        "calcs": [
+          "staff_changes"
+        ],
+        "maxCalcs": 1
+      }
     }
   ]
 }

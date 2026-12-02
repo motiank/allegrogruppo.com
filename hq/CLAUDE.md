@@ -357,6 +357,16 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   `payrollNumbers` → calc `employee_number` (`ai.js` `employeeNumber`, payroll access; planner rule "The employee NUMBER",
   WRITE rule "Employee number"); `employees` rows carry `payrollNumber`. README → "Employee numbers in the payroll software".
   Tests `scripts/test_payroll_numbers.js` (no DB). No client change; `allegro-admin` + `joya-hq` + `joya-runner` restart on deploy.
+  **The number on every list + manpower changes** (2026-12-03, owner: "when asking for manpower changes (the ones who left and the
+  new ones in the last month) provide only the name and the Micpal number … on every request for an employee list we must receive
+  the Micpal number if it exists — always"; request 399 had 17 leavers and one number: the rows carried only `hasPayrollNumber`
+  and the cross list was cut at 500): every `employees` row carries `employeeNumber` / `numberBy` / `payrollSoftware`
+  (`ai.js` `payrollNumbersOf` = the cross list's linked rows, `lib/staffChanges.js` `numberOf`: the row's own ID link, else
+  the cross link by ID, else by the name = a guess) and the WRITE rule adds the column "מס' עובד במיכפל / בשקלולית" to EVERY
+  people table. New calc `staff_changes` (`{ locationIds?, month? }`, default the last full month): `peopleWhoWorked` for
+  the month and the month before (Tabit clock times) → `diffWorkers` → `left` / `new` rows with name + number; PLAN rule
+  "MANPOWER CHANGES" (one calc, never two employees calcs or employee_number), WRITE rule "Manpower changes" (two tables of
+  exactly two columns). Tests `test/test_staff_changes.mjs`; eval `a-staff-changes-*` 3/3, `*emp*` 4/4. No client change.
 - **The bank lines page** (תנועות בנק, 2026-11-28, owner: "a small 📷 icon in the details column as on the bank reconciliation page; a
   bank page with filters by name (details), type of action and an extended date filter; totals of the in and out columns when filtered"):
   menu item → `/bank/lines` (`client/pages/BankLines.js`, chain admin) ← `GET /joya/bank/lines` (`src/services/bank.js` `bankLines` over

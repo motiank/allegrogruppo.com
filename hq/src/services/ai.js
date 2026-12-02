@@ -30,6 +30,8 @@ import { recentSameWeekday } from './demand.js';
 import { addDays } from '../lib/recommend.js';
 import { listRoles, listShifts, listLocations } from './master.js';
 import { pageChoice } from '../../lib/pageChoice.js';
+import log from '../../lib/log.js';
+import { changeWindows, lastFullMonth, personKey, diffWorkers, numberOf, crossMap } from '../../lib/staffChanges.js';
 
 const THINKING_TIMEOUT_MS = Number(process.env.JOYA_AI_TIMEOUT_MS ?? 6 * 60_000);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -130,6 +132,97 @@ async function employeeNumber(access, p) {
   };
 }
 
+// The payroll-software numbers of the employees of these locations (owner 2026-12-03: "on every request for an employee
+// list we must receive the Micpal number if it exists — always"): the admin's cross list (/employees/payroll-numbers, linked
+// rows only — by the ID number, else by the name = a guess) → Map employeeId → { employeeNumber, linkedBy }. The employee
+// row's own number (linked by the admin by ID) wins; this adds the name links. An error here never fails the question.
+async function payrollNumbersOf(ids) {
+  try {
+    const { data } = await source.payrollNumbers({ locationIds: ids, linked: '1', limit: 10000 });
+    return crossMap(data);
+  } catch (e) {
+    log.warn({ err: e?.message }, 'payroll numbers cross list unavailable');
+    return new Map();
+  }
+}
+
+// The payroll software of a location: מיכפל (פסטה לינה) or שקלולית (פרימיום איטליה), by the company of the branch.
+async function payrollSoftwareOf(access) {
+  const out = new Map();
+  for (const l of await listLocations(access)) out.set(String(l.id), l.company?.key === 'eatalia' ? 'שקלולית' : 'מיכפל');
+  return out;
+}
+
+// The people who clocked in a window (Tabit via Allegro /shifts/raw): Map personKey → { employeeId, name, hours, days,
+// linked } — linked false = a clock name Allegro could not link to an employee. Rows without a clock-out are counted apart.
+async function peopleWhoWorked(ids, from, to) {
+  const people = new Map();
+  let missingClockOut = 0;
+  for (const loc of ids) {
+    for (const r of await source.rawShifts(loc, from, to)) {
+      if (!r.clockIn || !r.clockOut) {
+        missingClockOut++;
+        continue;
+      }
+      const h = (Date.parse(r.clockOut.replace(' ', 'T')) - Date.parse(r.clockIn.replace(' ', 'T'))) / 3.6e6;
+      if (!(h > 0)) continue;
+      const k = personKey(r.employeeId, r.employeeName);
+      const w = people.get(k) || { employeeId: r.employeeId != null ? String(r.employeeId) : null, name: r.employeeName, locationId: String(loc), hours: 0, days: new Set(), linked: r.employeeId != null };
+      w.hours += h;
+      w.days.add(r.date);
+      people.set(k, w);
+    }
+  }
+  for (const w of people.values()) w.days = w.days.size;
+  return { people, missingClockOut };
+}
+
+// Manpower changes of a month (owner 2026-12-03): who worked in the month before and not in the month (left), who worked
+// in the month and not in the month before (new) — by the Tabit clock times, the same people as the employees calc —
+// each with the NAME and the EMPLOYEE NUMBER in the payroll software, which is what the owner wants to see.
+async function staffChanges(access, p) {
+  if (!access.payroll) throw err('FORBIDDEN', 'manpower changes need payroll access');
+  const ids = locs(access, p);
+  const names = new Map((await listLocations(access)).map((l) => [String(l.id), l.name]));
+  const software = await payrollSoftwareOf(access);
+  const month = p.month ? String(p.month) : lastFullMonth(todayLocal());
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw err('BAD_REQUEST', 'month must be YYYY-MM');
+  const w = changeWindows(month);
+  const [prev, cur] = await Promise.all([peopleWhoWorked(ids, w.prevFrom, w.prevTo), peopleWhoWorked(ids, w.from, w.to)]);
+  const { left, joined, stayed } = diffWorkers(prev.people, cur.people);
+  const employees = new Map((await source.employees(ids)).map((e) => [String(e.id), e]));
+  const cross = await payrollNumbersOf(ids);
+  const row = (x) => {
+    const e = x.employeeId ? employees.get(x.employeeId) : null;
+    const n = e ? numberOf(e, cross) : { employeeNumber: null, numberBy: null };
+    return {
+      name: e?.name || x.name,
+      employeeNumber: n.employeeNumber,
+      numberBy: n.numberBy,
+      payrollSoftware: software.get(x.locationId) || 'מיכפל',
+      location: names.get(x.locationId) ?? x.locationId,
+      inEmployees: !!e,
+      active: e ? e.active : null,
+      contractor: e ? e.contractor : null,
+      ...(x.hoursBefore != null ? { hoursBefore: x.hoursBefore, daysBefore: x.daysBefore } : { hoursIn: x.hoursIn, daysIn: x.daysIn }),
+    };
+  };
+  const leftRows = left.map(row), newRows = joined.map(row);
+  const noNumber = (rows) => rows.filter((r) => !r.employeeNumber).length;
+  return {
+    source: 'Tabit clock times via Allegro (/shifts/raw) for both months; names and numbers from Allegro /employees + /employees/payroll-numbers (the payroll software\'s own list)',
+    period: { from: w.from, to: w.to },
+    month: w.month,
+    monthBefore: w.prevMonth,
+    rule: `left = clocked in ${w.prevMonth} and not in ${w.month}; new = clocked in ${w.month} and not in ${w.prevMonth}`,
+    counts: { workedBefore: prev.people.size, worked: cur.people.size, stayed, left: leftRows.length, new: newRows.length, leftWithoutNumber: noNumber(leftRows), newWithoutNumber: noNumber(newRows) },
+    left: leftRows,
+    new: newRows,
+    missingClockOut: { monthBefore: prev.missingClockOut, month: cur.missingClockOut },
+    note: 'employeeNumber = the number in the payroll software (payrollSoftware: מיכפל / שקלולית); numberBy "id" = linked by the ID number (sure), "name" = by the name only (a guess, say so); null = no number (no form 101 yet, or inEmployees false = a clock name with no employee record). A person is "left" by the clock times only — not by the admin\'s active flag. Contractors (קבלן) are listed like everyone',
+  };
+}
+
 async function employeeList(access, p) {
   if (!access.payroll) throw err('FORBIDDEN', 'wages need payroll access');
   const ids = locs(access, p);
@@ -179,9 +272,15 @@ async function employeeList(access, p) {
   // owner's rule (2026-10-29): a new employee = worked in the period and has no employee number in the payroll software
   // (Micpal) = has not handed in form 101 yet. A location where no one has a number is not linked (e.g. no ID numbers in
   // the admin): there nobody is called new. A contractor (קבלן, not in the payroll) is never new (owner 2026-10-29).
+  // the payroll-software number of every row (owner 2026-12-03: on every employee list, always): the admin's ID link on
+  // the row, else the cross list's link (by ID, or by the name = a guess)
+  const cross = await payrollNumbersOf(ids);
+  const software = await payrollSoftwareOf(access);
+  const numberRow = (e) => numberOf(e, cross);
+  const hasNumber = (e) => !!numberRow(e).employeeNumber;
   const all = period ? await source.employees(ids) : [];
-  const linkedLocs = new Set(all.filter((e) => e.hasPayrollNumber).map((e) => e.locationId));
-  const isNew = (e) => (e.contractor ? false : linkedLocs.has(e.locationId) ? worked.has(String(e.id)) && !e.hasPayrollNumber : null);
+  const linkedLocs = new Set(all.filter((e) => hasNumber(e)).map((e) => e.locationId));
+  const isNew = (e) => (e.contractor ? false : linkedLocs.has(e.locationId) ? worked.has(String(e.id)) && !hasNumber(e) : null);
   const byRole = new Map();
   for (const e of rows)
     for (const r of e.roles) {
@@ -197,7 +296,8 @@ async function employeeList(access, p) {
     }
   return {
     source: 'Allegro employees (/employees); wages as set in the admin Employees page',
-    note: 'wage = the hourly rate for hourly_* types, a monthly amount for global_* (then hourlyRate is null); hourly_min_* = the minimum wage; *_net = the wage is net. Gross wages, not the employer cost',
+    note: 'wage = the hourly rate for hourly_* types, a monthly amount for global_* (then hourlyRate is null); hourly_min_* = the minimum wage; *_net = the wage is net. Gross wages, not the employer cost. employeeNumber = the number in the payroll software (payrollSoftware: מיכפל / שקלולית) — show it in every list; numberBy "name" = linked by the name only (a guess); null = no number yet (no form 101)',
+    withNumber: rows.filter((e) => hasNumber(e)).length,
     filter: { active: want == null ? 'all' : want, q: p.q || null, role },
     count: rows.length,
     shown: Math.min(rows.length, max),
@@ -214,7 +314,10 @@ async function employeeList(access, p) {
       wage: e.wage,
       hourlyRate: e.hourlyRate,
       roles: e.roles,
-      hasPayrollNumber: e.hasPayrollNumber,
+      employeeNumber: numberRow(e).employeeNumber,
+      numberBy: numberRow(e).numberBy,
+      payrollSoftware: software.get(e.locationId) || 'מיכפל',
+      hasPayrollNumber: hasNumber(e),
       ...(period ? { ...workedOut(worked.get(String(e.id)), e), newEmployee: isNew(e) } : {}),
     })),
     ...(period
@@ -468,8 +571,14 @@ export const CALCS = {
   employees: {
     params: '{ locationIds?, q?: "part of a name", role?: "role name, e.g. מלצר", active?: true | false | "all" (default true), from?, to?, workedOnly?: true (default with a period) | false, limit? }',
     about:
-      'the employees from Allegro: name, location, roles, wage type and wage (hourly rate, or a monthly amount for a global wage), the hourly rate per role, contractor, active; with a count and the average hourly rate per role. With from/to: only the people who worked in the period (workedOnly), each with hours and days worked and the hours per role from the Tabit clock times, plus clock names not linked to an employee, and newEmployees (worked in the period with no Micpal employee number = no form 101 yet). Users with payroll access only',
+      'the employees from Allegro: name, employee number in the payroll software (employeeNumber, מיכפל / שקלולית — always shown), location, roles, wage type and wage (hourly rate, or a monthly amount for a global wage), the hourly rate per role, contractor, active; with a count and the average hourly rate per role. With from/to: only the people who worked in the period (workedOnly), each with hours and days worked and the hours per role from the Tabit clock times, plus clock names not linked to an employee, and newEmployees (worked in the period with no Micpal employee number = no form 101 yet). Users with payroll access only',
     run: (a, p) => employeeList(a, p),
+  },
+  staff_changes: {
+    params: '{ locationIds?, month?: "YYYY-MM" (default: the last full month) }',
+    about:
+      'manpower changes of a month (מי עזב ומי חדש, שינויים בכוח אדם): the people who clocked in the month before and not in the month (left) and the people who clocked in the month and not in the month before (new), by the Tabit clock times — each with the name and the employee number in the payroll software (מיכפל / שקלולית), the location, hours; counts. Users with payroll access only',
+    run: (a, p) => staffChanges(a, p),
   },
   employee_number: {
     params: '{ q: "a person\'s name in any spelling, or an employee number", locationIds?, company?: "096" (פסטה לינה, מיכפל) | "60" (פרימיום איטליה, שקלולית), linked?: "1" | "0" | "all", all?: true (the whole cross list, no q), limit? }',

@@ -375,7 +375,21 @@ Joya: calc `employee_number` (`src/services/ai.js` `employeeNumber`, `source.js`
 "מה המספר של ברונו במיכפל", "מי זה עובד 713", "Cohen" (any spelling — words, then the sound of the name), "מי בלי מספר
 מיכפל" (`all: true`, `linked: "0"`). The answer is one line for one person (name, number, software and company, "לפי
 השם בלבד" when linked by the name only), a short table for several, "no number yet = no form 101" for an Allegro
-employee without one. The `employees` calc now carries `payrollNumber` on every person too. No ID numbers anywhere.
+employee without one. No ID numbers anywhere.
+
+**The number on every employee list, always** (owner 2026-12-03: request 399 listed 17 people who left Raanana with the number of
+only one — the rows carried a yes/no flag, and the whole cross list was cut to 500 rows). Every row of the `employees` calc
+carries `employeeNumber` (the admin's own link by the ID number, else the cross list's link — by the ID number, or by the
+name only, `numberBy` "name" = a guess) and `payrollSoftware` (מיכפל / שקלולית by the branch's company); the writer always
+adds a column "מס' עובד במיכפל" (or בשקלולית), "—" when there is none, "?" after a name-only match.
+
+**Manpower changes** (owner, same day: "when asking for manpower changes — the ones who left and the new ones in the last month
+— provide only the name and the Micpal number"): calc `staff_changes` (`lib/staffChanges.js` pure + `ai.js` `staffChanges`;
+"מי עזב ומי חדש בחודש האחרון", "who left", "worked in October and not in November") compares the month with the month before
+it by the Tabit clock times: `left` = clocked in the month before and not in the month, `new` = the reverse, each row with
+the name and the number (a clock name with no employee record: `inEmployees` false). The answer is two tables of exactly
+two columns — עובד, מס' עובד — and the counts; "left" is by the clock times, not a resignation on record. Default month = the
+last full month. Tests `test/test_staff_changes.mjs`; eval `a-staff-changes-*`.
 
 ## Staffing — rules, demand units, proposal
 

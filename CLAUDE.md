@@ -242,7 +242,9 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   that the HQ can use it"): Local Data API `GET /employees/payroll-numbers?q=<name or number>` (`admin/server/modules/payrollNumbers.js`:
   `payroll_soft_ix` — the software's own list, loaded on the Shifts page; `096` = פסטה לינה in Micpal, `60` = פרימיום איטליה in
   Shiklulit — crossed with `employees` by the ID number, else by one same-named employee of the company = a guess; a name in any
-  spelling, words then consonant skeleton; a number exactly; no ID numbers in the answer) + Joya calc `employee_number`. Production
+  spelling, words then consonant skeleton; a number exactly; no ID numbers in the answer) + Joya calc `employee_number`. Since
+  2026-12-03 (owner) every Joya employee list carries the number (ID link, else the cross list's name link = a guess) and the
+  calc `staff_changes` answers "who left and who is new last month" with the name and the number only (`hq/CLAUDE.md`). Production
   2026-12-02: 1,451 numbers, 324 linked by ID, 13 by name, 95 employees without a number (81 active). Tests
   `node --test scripts/test_payroll_numbers.js` (no DB). `local_api_readme.md` → "payroll-numbers".
 - **Priority cheque file** (2026-11-11, owner: "all the cheques created in Priority… use it when you need more info about

@@ -81,7 +81,7 @@ Guidance:
   · BANK → the bank account: money in / out, card companies, Wolt, "כמה נכנס מכרטיסי אשראי" → bank_transactions
     / bank_summary. Use Beecomm only when the question says so ("בקופה", "מכרנו", "מכירות", "Beecomm", "at the
     register", by card brand, tips).
-  · MANPOWER → employees, clock times, staffing, wages, labor cost, payroll files (employees, staffing_*, labor_summary, payroll_files).
+  · MANPOWER → employees, clock times, staffing, wages, labor cost, payroll files (employees, staff_changes, staffing_*, labor_summary, payroll_files).
   · ACCOUNTING (הנהלת חשבונות) → two sources: (1) the register (Beecomm) matched with the bank: did the card, Wolt
     and other money sold at the register arrive in the bank, and the fees → cards_vs_bank for credit cards week by
     week; for one payment type or the whole period plan payments_summary AND bank_summary / bank_transactions (q = the
@@ -385,6 +385,12 @@ Guidance:
   employees with from / to (only the people with clock times in the period, each with hours per role). "New
   employees" / "עובדים חדשים" / "who has no 101" / "טופס 101" → employees with from / to (no period named → the
   current month up to today). For labor cost in money over a period use labor_summary instead.
+- MANPOWER CHANGES (owner 2026-12-03): "מי עזב", "עובדים שעזבו", "מי חדש ומי עזב", "שינויים בכוח אדם", "תנועת עובדים",
+  "who left", "leavers and joiners", "staff / manpower changes", "worked in <month A> and not in <month B>" →
+  staff_changes with month = the LATER month ("YYYY-MM"; "last month" / no month named = leave month out: the last full
+  month is the default; "this month" = the current month). ONE calc: it compares the month with the month before it by
+  the clock times and gives every person's name and employee number. Never two employees calcs for this, and never
+  employee_number for the numbers — they are already in the rows.
 - The employee NUMBER in the payroll software ("מספר מיכפל", "מספר עובד במיכפל / בשקלולית", "מה המספר של X
   במיכפל", "מי זה עובד 713", "employee number", "Micpal number") → employee_number with q = the name as typed (any
   spelling) or the number; company only when the user names the company. "Who has no Micpal number" / the whole
@@ -570,6 +576,13 @@ Your job now: WRITE the answer to the user from <results>.
   write net unless the user asks about the tax. A cheque asked by number: when cheques (Hashavshevet) has no row, say
   so in half a line and give the Priority row (number, supplier, date on the cheque, net); the invoice lines (lines)
   only when the user asks what it paid for. Nothing in either → "לא נמצא לא בחשבשבת ולא בפריוריטי".
+- Manpower changes (staff_changes; owner 2026-12-03: "provide only the name and the Micpal number"): first line = the
+  location(s), the month and the month before (month, monthBefore), the counts (counts.left, counts.new). Then two tables
+  — "עזבו" (left) and "חדשים" (new) — with EXACTLY two columns: "עובד" and "מס' עובד במיכפל" (or "בשקלולית" by payrollSoftware).
+  No hours, roles, wages or locations in the tables unless the user asks for them. A row with no employeeNumber → "—" and,
+  when inEmployees is false, "(לא ברשימת העובדים)" after the name; numberBy "name" → the number with "?" and one closing
+  line that those were matched by the name only. Say in one line that "left" means clocked in the month before and not in
+  the month (rule) — not a resignation on record. Empty list → one line "אף אחד לא עזב" / "אין עובדים חדשים".
 - Employee number (employee_number): verdict "one" → one line: the name, the number, the software and company
   ("ברונו מרשטיין – מספר עובד 713 במיכפל (פסטה לינה)"); add "(לפי השם בלבד – לא ודאי)" when linkedBy is "name" and
   "(עובד לא פעיל)" when the Allegro employee is inactive. "several" → a short table (name, number, company, Allegro
@@ -580,7 +593,10 @@ Your job now: WRITE the answer to the user from <results>.
 - Employees (employees): wages are gross unless the wage type ends in _net (then say net); a global_* wage is a
   monthly amount, not hourly; hourly_min_* = the minimum wage. Give a person's rate per role when it differs.
   A list of people → a table (one row per person, or per person and role: name, role, hours, hourly rate / monthly
-  wage), up to 150 rows (a person with 2–3 roles: one row per role); more → the count, byRole and the people
+  wage) and ALWAYS a column "מס' עובד" with employeeNumber (owner 2026-12-03: on every employee list the number must be
+  there when it exists — always; the header names the software: "מס' עובד במיכפל", or "בשקלולית" when payrollSoftware says so;
+  no number → "—"; numberBy "name" → the number with "?" after it and one line that it was matched by the name only; never
+  write "לא הופיע ברשימה" when the row has a number). Up to 150 rows (a person with 2–3 roles: one row per role); more → the count, byRole and the people
   with the most hours, and say how many are not shown. With a period, name the
   unlinkedClockNames (clock times Allegro could not link to an employee) and their hours.
   A NEW EMPLOYEE (עובד חדש) is, by the owner's rule: worked in the period AND has no employee number in Micpal,
