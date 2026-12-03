@@ -243,7 +243,9 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   views), `statement_compare` pairs their document number with our אסמכתא 2 too (`numberFits`), Joya's התאמת כרטסות page shows אסמכתא 2
   when אסמכתא 1 is 0 (`hq/lib/statementRecon.js` `refOf`), and the writer prompt adds the column "אסמכתא 2" to a table that has it. On a
   supplier invoice אסמכתא 1 is often 0 and the supplier's invoice number sits in אסמכתא 2. Tests `scripts/test_statement_compare.js`,
-  `test_bank_recon_filter.js`, `hq/test/test_statement_recon.mjs`. Deploy: pull, root build (the report HTML), `allegro-admin`, `joya-hq` + `joya-runner`.
+  `test_bank_recon_filter.js`, `hq/test/test_statement_recon.mjs`. Deployed 2026-12-03 (`b45264a`: pull, root build, `allegro-admin`, hq build,
+  `joya-hq` + `joya-runner` restarted; the droplet's `/finance/ledger` returned `reference2` 70822 on a סוסון הים invoice and the report HTML has
+  the column). The production views are still the old ones (owner's permission needed).
 - **Icons on top of every table in Joya HQ** (2026-12-02, owner): copy as HTML with inline styles (for an email), Excel download,
   Google Sheet in Drive opened in a new tab — `shared/tableTools.js` (self-contained browser code, also inlined into the bank
   reconciliation HTML by `shared/bankReconHtml.js`, so the admin's report page gets the copy icon on every table too), Joya routes
