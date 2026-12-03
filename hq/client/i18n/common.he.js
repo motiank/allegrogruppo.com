@@ -91,7 +91,7 @@ export default {
   'joya.table.copied': 'הועתק',
   'joya.table.making': 'יוצר…',
   'joya.table.failed': 'לא הצליח',
-  'joya.ask.suggestions': 'הצעות לשאלה',
+  'joya.ask.historyHint': 'Tab משלים את ההצעה האפורה · חצים ↑ ↓ – השאלות הקודמות שלך בחלק הזה',
   'joya.area.askTitle': 'מה תרצו לדעת?',
   'joya.area.placeholder': 'כתבו שאלה…',
   'joya.area.stock.title': 'מלאי ורכש',

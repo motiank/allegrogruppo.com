@@ -90,7 +90,7 @@ export default {
   'joya.table.copied': 'Copied',
   'joya.table.making': 'Making…',
   'joya.table.failed': 'Failed',
-  'joya.ask.suggestions': 'Suggested questions',
+  'joya.ask.historyHint': 'Tab completes the grey suggestion · ↑ ↓ arrows – your earlier questions in this section',
   'joya.area.askTitle': 'What would you like to know?',
   'joya.area.placeholder': 'Ask a question…',
   'joya.area.stock.title': 'Stock and purchasing',

@@ -988,6 +988,18 @@ export async function listRequests(access, { contextKind, contextId, limit = 20,
   return rows.map(shape);
 }
 
+/**
+ * The user's own past questions of ONE chat (the section: context kind + id), newest first, no repeats — the chat field's
+ * arrow-key history and grey completion (owner 2026-12-03, lib/promptHistory.js). Up to 300 questions.
+ */
+export async function questionHistory(access, { contextKind, contextId, limit = 300 }) {
+  const rows = await q(
+    `SELECT question, MAX(id) AS last FROM joya_ai_requests WHERE username=:u ${contextKind ? 'AND context_kind=:k' : ''} ${contextId ? 'AND context_id=:c' : 'AND context_id IS NULL'} GROUP BY question ORDER BY last DESC LIMIT ${Math.min(Math.max(parseInt(limit, 10) || 300, 1), 500)}`,
+    { u: access.username, k: contextKind, c: contextId },
+  );
+  return rows.map((r) => String(r.question || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
+
 /** The user accepts the proposed change: it is applied with their access, logged as via CHAT. */
 export async function applyProposal(access, id) {
   const r = await getRequest(access, id);

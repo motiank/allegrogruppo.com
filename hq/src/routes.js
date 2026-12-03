@@ -495,6 +495,7 @@ r.post(
     return { request: await ai.ask(req.joya, { question: b.question, contextKind: b.contextKind, contextId: b.contextId == null || b.contextId === '' ? null : Number(b.contextId), companyKey: b.companyKey || null, locationId: b.locationId || null, lang: b.lang, attachment }) };
   }),
 );
+r.get('/joya/ai/history', h(async (req) => ({ questions: await ai.questionHistory(req.joya, { contextKind: req.query.contextKind, contextId: req.query.contextId, limit: req.query.limit }) })));
 r.get('/joya/ai/requests', h(async (req) => ({ requests: await ai.listRequests(req.joya, { contextKind: req.query.contextKind, contextId: req.query.contextId, limit: req.query.limit, beforeId: req.query.beforeId }) })));
 r.get('/joya/ai/requests/:id', h(async (req) => ({ request: await ai.getRequest(req.joya, id(req)) })));
 r.post('/joya/ai/requests/:id/apply', h(async (req) => ai.applyProposal(req.joya, id(req))));

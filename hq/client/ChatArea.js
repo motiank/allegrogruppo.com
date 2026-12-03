@@ -1,14 +1,15 @@
 // The chat of a main-menu area (pages/Area.js). Before the first question the ask field is in the
 // middle of the page; after it, every question is a box (the question, a line, the answer; ↻ answers it again in the same box, ✎ puts it in the field to edit, × deletes)
-// and the ask field stays fixed at the bottom of the screen. The field opens a list of suggestions: the
-// area's fixed questions when it is empty, the ones that fit the typed words while typing. Files dropped on the page
+// and the ask field stays fixed at the bottom of the screen. The field (HistoryField.js) scrolls this section's past
+// questions with ↑ / ↓ and completes the typed text in grey from them (Tab takes it). Files dropped on the page
 // (or picked with the paperclip) are read with the Allegro admin's upload code and imported on "Import" (FileDrop.js).
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createUseStyles, useTheme } from 'react-jss';
 import { api, qs, ApiError } from './api.js';
 import { useT, Term } from './i18n/index.js';
 import { ErrorBox, fmtWhen } from './ui.js';
-import { Answer, AttachedFile, matchSuggestions } from './AskBox.js';
+import { Answer, AttachedFile } from './AskBox.js';
+import HistoryField, { useQuestionHistory } from './HistoryField.js';
 import { useJoya } from './context.js';
 import { useWindowDrop, DropOverlay, useUploads, UploadCard } from './FileDrop.js';
 
@@ -70,7 +71,8 @@ const useStyles = createUseStyles((theme) => ({
   composer: { position: 'relative' },
   row: { display: 'flex', alignItems: 'flex-end', gap: '0.45rem' },
   field: {
-    flex: 1,
+    display: 'block',
+    width: '100%',
     minWidth: 0,
     resize: 'none',
     border: `1px solid ${theme.border}`,
@@ -101,34 +103,6 @@ const useStyles = createUseStyles((theme) => ({
     '&:hover': { background: theme.primaryHover },
     '&:disabled': { opacity: 0.45, cursor: 'default' },
   },
-  menu: {
-    position: 'absolute',
-    insetInline: 0,
-    zIndex: 25,
-    maxHeight: 'min(320px, 45vh)',
-    overflowY: 'auto',
-    border: `1px solid ${theme.border}`,
-    borderRadius: 12,
-    background: theme.surface,
-    boxShadow: '0 6px 24px rgba(0,0,0,0.35)',
-  },
-  below: { top: 'calc(100% + 6px)' },
-  above: { bottom: 'calc(100% + 6px)' },
-  item: {
-    display: 'block',
-    width: '100%',
-    textAlign: 'start',
-    padding: '0.55rem 0.9rem',
-    fontSize: '0.86rem',
-    background: 'none',
-    border: 0,
-    borderTop: `1px solid ${theme.border}`,
-    color: theme.text,
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-    '&:first-child': { borderTop: 0 },
-  },
-  active: { background: 'rgba(127,127,127,0.16)' },
   chip: { display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', padding: '0.2rem 0.55rem', margin: '0 0 0.35rem', borderRadius: 999, background: theme.surface2 || theme.surface, border: `1px solid ${theme.border}`, maxWidth: '100%', '& b': { fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, '& button': { border: 0, background: 'none', cursor: 'pointer', color: theme.textSecondary, padding: 0, lineHeight: 1 } },
   attach: {
     flex: 'none',
@@ -164,31 +138,19 @@ const EditIcon = () => (
   </svg>
 );
 
-// draft: { text, n } — "edit" on a question box puts its text in the field (n changes on every click)
-function Composer({ classes, docked, suggestions, pool, busy, onSend, onFiles, draft, attached = null, onRemoveAttached = null }) {
+// draft: { text, n } — "edit" on a question box puts its text in the field (n changes on every click).
+// The field is HistoryField: ↑ / ↓ scroll this section's past questions, a grey completion while typing, Tab takes it
+// (owner 2026-12-03 — the dropdown of suggestions is gone; the section's fixed questions only feed the completion).
+function Composer({ classes, history, suggestions, busy, onSend, onFiles, draft, attached = null, onRemoveAttached = null }) {
   const { t, isRtl } = useT();
   const [text, setText] = useState('');
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
   const field = useRef(null);
   const picker = useRef(null);
   const typed = text.trim();
-  const list = useMemo(() => (typed ? matchSuggestions(text, pool) : suggestions), [typed, text, pool, suggestions]);
-  const show = open && list.length > 0;
 
-  // the field grows with the text, up to its max height
-  useLayoutEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight + 2}px`;
-    el.style.overflowY = el.scrollHeight > 140 ? 'auto' : 'hidden';
-  }, [text]);
-  useEffect(() => setActive(-1), [text, open]);
   useEffect(() => {
     if (!draft) return;
     setText(draft.text);
-    setOpen(false);
     const el = field.current;
     if (!el) return;
     el.focus();
@@ -200,27 +162,6 @@ function Composer({ classes, docked, suggestions, pool, busy, onSend, onFiles, d
   const send = async () => {
     if (!canSend) return;
     if (await onSend(typed)) setText('');
-    setOpen(false);
-  };
-  const pick = (s) => {
-    setText(s);
-    setOpen(false);
-    field.current?.focus();
-  };
-  const onKeyDown = (e) => {
-    if (show && e.key === 'ArrowDown') {
-      e.preventDefault();
-      setActive((i) => (i + 1) % list.length);
-    } else if (show && e.key === 'ArrowUp') {
-      e.preventDefault();
-      setActive((i) => (i <= 0 ? list.length - 1 : i - 1));
-    } else if (e.key === 'Escape') {
-      setOpen(false);
-    } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      if (show && active >= 0) pick(list[active]);
-      else send();
-    }
   };
 
   return (
@@ -252,51 +193,23 @@ function Composer({ classes, docked, suggestions, pool, busy, onSend, onFiles, d
             />
           </>
         ) : null}
-        <textarea
-          ref={field}
-          className={classes.field}
-          rows={1}
-          dir="auto"
+        <HistoryField
+          fieldRef={field}
+          fieldClassName={classes.field}
           value={text}
+          onChange={setText}
+          history={history}
+          extra={suggestions}
+          onSubmit={send}
+          submitOn="enter"
+          autoGrow
           placeholder={attached ? t('joya.ask.attachPlaceholder') : t('joya.area.placeholder')}
-          aria-label={t('joya.area.askTitle')}
-          aria-expanded={show}
-          aria-autocomplete="list"
-          onChange={(e) => {
-            setText(e.target.value);
-            setOpen(true);
-          }}
-          onFocus={() => setOpen(true)}
-          onClick={() => setOpen(true)}
-          onBlur={() => setOpen(false)}
-          onKeyDown={onKeyDown}
+          ariaLabel={t('joya.area.askTitle')}
         />
         <button type="button" className={classes.send} disabled={!canSend} onClick={send} aria-label={t('joya.ask.send')} title={t('joya.ask.send')}>
           <SendIcon rtl={isRtl} />
         </button>
       </div>
-      {show ? (
-        <div className={`${classes.menu} ${docked ? classes.above : classes.below}`} role="listbox" aria-label={t('joya.ask.suggestions')}>
-          {list.map((s, i) => (
-            <button
-              key={s}
-              type="button"
-              role="option"
-              aria-selected={i === active}
-              className={`${classes.item} ${i === active ? classes.active : ''}`}
-              dir="auto"
-              // mousedown, not click: a click would first blur the field and close the list
-              onMouseDown={(e) => {
-                e.preventDefault();
-                pick(s);
-              }}
-              onMouseEnter={() => setActive(i)}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -459,7 +372,8 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasMore, items, loadingOlder, ready]);
 
-  const pool = useMemo(() => [...new Set([...suggestions, ...(items || []).map((r) => r.question)])], [suggestions, items]);
+  // this section's past questions (newest first) for the field's ↑ / ↓ and grey completion
+  const history = useQuestionHistory({ contextKind, contextId, items });
 
   // inChat: the user chose "show it here" under a two-links answer (AskBox PageChoice) — the server answers the normal way
   const send = async (question, { inChat = false } = {}) => {
@@ -516,7 +430,7 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
   };
 
   if (items == null) return <ErrorBox error={err} />;
-  const composer = <Composer classes={classes} docked={items.length + uploads.length > 0} suggestions={suggestions} pool={pool} busy={busy} onSend={send} onFiles={takeFiles} draft={draft} attached={attached} onRemoveAttached={() => setAttached(null)} />;
+  const composer = <Composer classes={classes} history={history} suggestions={suggestions} busy={busy} onSend={send} onFiles={takeFiles} draft={draft} attached={attached} onRemoveAttached={() => setAttached(null)} />;
   const overlay = dragging ? <DropOverlay /> : null;
 
   if (!items.length && !uploads.length)

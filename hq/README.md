@@ -440,6 +440,15 @@ and most under; the shift-by-shift detail only for periods up to 14 days. An opt
 
 ## Asking in words
 
+**The text field** (owner 2026-12-03: "remove the suggestions and the history-based list under the text field; a grey
+suggestion instead"): no dropdown any more. The ↑ / ↓ arrows scroll your own past questions of this section (accounting,
+manpower… = the chat's context), newest first, like a terminal; ↓ past the newest brings the draft back. While typing, a past
+question that starts with the text is drawn in grey after it, and Tab turns it into the real prompt; a past question that
+only holds the typed words is offered as a "Tab:" line above the field; Esc hides the suggestion. The section's fixed
+questions are searched after the history. `client/HistoryField.js` (also in the other chat boxes, `AskBox.js`), rules in
+`lib/promptHistory.js` (tests `test/test_prompt_history.mjs`), history from `GET /api/joya/ai/history?contextKind=&contextId=`
+(the user's distinct questions of that chat, up to 300).
+
 While the server works on a question the chat shows a small bubble with three dots that blink one after the other, like
 WhatsApp's typing sign (owner 2026-12-03; `AskBox.js` `typing`, the old text stays as the bubble's tooltip and screen-reader label;
 no movement when the system asks for reduced motion).

@@ -9,7 +9,8 @@ import { useNavigate } from 'react-router-dom';
 import { createUseStyles, useTheme } from 'react-jss';
 import { api, qs, ApiError } from './api.js';
 import { useT, Term } from './i18n/index.js';
-import { DataTable, Btn, Badge, Details, Pre, ErrorBox, fmtWhen, TextArea, SourceLine } from './ui.js';
+import { DataTable, Btn, Badge, Details, Pre, ErrorBox, fmtWhen, SourceLine, useJoyaStyles } from './ui.js';
+import HistoryField, { useQuestionHistory } from './HistoryField.js';
 import { useJoya } from './context.js';
 import { splitAnswer, cellNumber, cellTone, floorMoney } from '../lib/answerTables.js';
 import ChequeCards from './ChequeCards.js';
@@ -66,43 +67,7 @@ const useStyles = createUseStyles((theme) => ({
     '&:nth-child(3)': { animationDelay: '0.4s' },
     '@media (prefers-reduced-motion: reduce)': { animation: 'none', opacity: 0.6 },
   },
-  suggest: { border: `1px solid ${theme.border}`, borderRadius: 8, marginTop: '0.3rem', overflow: 'hidden' },
-  suggestItem: {
-    display: 'block',
-    width: '100%',
-    textAlign: 'start',
-    padding: '0.4rem 0.6rem',
-    fontSize: '0.8rem',
-    background: 'none',
-    border: 0,
-    borderTop: `1px solid ${theme.border}`,
-    color: theme.text,
-    cursor: 'pointer',
-    fontFamily: 'inherit',
-    '&:first-child': { borderTop: 0 },
-    '&:hover': { background: 'rgba(127,127,127,0.12)' },
-  },
 }));
-
-// words of 2+ letters, lower case (Hebrew has no case; the prefixes ה/ו/ב/ל still match as part of a word)
-const words = (s) => String(s).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 2);
-
-/** Up to 5 suggestions that share the most words with what is typed (a typed word may be a word's start). */
-export function matchSuggestions(text, pool) {
-  const typed = words(text);
-  if (!typed.length) return [];
-  const t = text.trim().toLowerCase();
-  return pool
-    .map((s) => {
-      const ws = words(s);
-      const score = typed.filter((w) => ws.some((x) => x.includes(w))).length;
-      return { s, score };
-    })
-    .filter((x) => x.score > 0 && x.s.toLowerCase() !== t)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 5)
-    .map((x) => x.s);
-}
 
 function ProposalPreview({ p, classes }) {
   const { t } = useT();
@@ -553,7 +518,7 @@ export function Answer({ r, onChanged, onAskHere = null, head = true }) {
  * @param {number} [p.contextId]
  * @param {number} [p.locationId]
  * @param {string[]} [p.examples]   example questions (translated), shown as buttons
- * @param {string[]} [p.suggestions]  questions suggested while typing (with the user's own past questions)
+ * @param {string[]} [p.suggestions]  the context's fixed questions — they feed the field's grey completion after the user's own history
  * @param {(what, out) => void} [p.onApplied]  called after Apply (reload the page data)
  */
 export default function AskBox({ contextKind = 'GENERAL', contextId = null, locationId = null, examples = [], suggestions = [], title, onApplied, limit = 5 }) {
@@ -568,12 +533,10 @@ export default function AskBox({ contextKind = 'GENERAL', contextId = null, loca
   const [busy, setBusy] = useState(false);
   const timer = useRef(null);
   const input = useRef(null);
-  const pool = useMemo(() => [...new Set([...suggestions, ...examples, ...items.map((r) => r.question)])], [suggestions, examples, items]);
-  const matches = useMemo(() => (suggestions.length ? matchSuggestions(text, pool) : []), [text, pool, suggestions.length]);
-  const pick = (s) => {
-    setText(s);
-    input.current?.focus();
-  };
+  const ui = useJoyaStyles();
+  // this chat's past questions for the field's ↑ / ↓ and grey completion (owner 2026-12-03); the examples feed the completion too
+  const history = useQuestionHistory({ contextKind, contextId, items });
+  const extra = useMemo(() => [...suggestions, ...examples], [suggestions, examples]);
 
   const load = () =>
     api(`/ai/requests${qs({ contextKind, contextId, limit })}`)
@@ -613,21 +576,12 @@ export default function AskBox({ contextKind = 'GENERAL', contextId = null, loca
       <div className={classes.head}>{title || t('joya.ask.title')}</div>
       <div className={classes.form}>
         <div style={{ flex: 1 }}>
-          <TextArea ref={input} rows={2} value={text} placeholder={t('joya.ask.placeholder')} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && send()} />
+          <HistoryField fieldRef={input} fieldClassName={ui.input} rows={2} value={text} onChange={setText} history={history} extra={extra} onSubmit={() => send()} submitOn="ctrl-enter" placeholder={t('joya.ask.placeholder')} ariaLabel={title || t('joya.ask.title')} />
         </div>
         <Btn kind="primary" disabled={busy || !text.trim()} onClick={() => send()}>
           {t('joya.ask.send')}
         </Btn>
       </div>
-      {matches.length ? (
-        <div className={classes.suggest} role="listbox" aria-label={t('joya.ask.suggestions')}>
-          {matches.map((s) => (
-            <button key={s} type="button" role="option" aria-selected={false} className={classes.suggestItem} onClick={() => pick(s)} dir="auto">
-              {s}
-            </button>
-          ))}
-        </div>
-      ) : null}
       {examples.length && !text.trim() ? (
         <div className={classes.examples}>
           {examples.map((x) => (

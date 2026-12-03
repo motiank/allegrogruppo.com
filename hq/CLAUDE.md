@@ -89,6 +89,15 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   (invoiced to the customer; owner 2026-11-09), minus 20% of חבר only (both "PRIVATE LABEL BRAND" brands; not מולטיפס,
   owner), VAT 18/118. Rules and rates in `src/lib/vatRules.js` (`VAT_RATE_PCT`, `VAT_DEDUCT_PCT`). README → Data map.
   Deployed 2026-11-09 (`91f0192`, with the `missing_invoices` per-channel answer of `23d11a7`).
+- **The chat field's history and grey completion** (2026-12-03, owner: "remove the suggestions and the history-based list under
+  the text field — a grey suggestion; ↑ / ↓ scroll the history prompts; typing searches the history and shows grey text, Tab
+  turns it into the real prompt; separated by section: accounting, manpower…"): `client/HistoryField.js` (the textarea + a
+  mirror over it with the typed text transparent and the completion grey; ↑ on the first line / ↓ on the last line step the
+  history, Tab accepts, Esc hides; a non-prefix word match = a "Tab:" line above the field) used by `ChatArea.js` Composer
+  (the dropdown menu is gone; the area's fixed `suggestions` only feed the completion) and `AskBox.js`; pure rules
+  `lib/promptHistory.js`; history = `GET /joya/ai/history` (`ai.js` `questionHistory`: the user's distinct questions of that
+  context kind + id, newest first, ≤ 300) merged with the page's items (`useQuestionHistory`). Tests
+  `test/test_prompt_history.mjs`. Needs an hq client build on deploy.
 - **Chat paging** (owner 2026-11-04): 10 questions per page, older on scroll up; a chat keeps its newest 100
   (`CHAT_KEEP`, older rows are DELETED on the next question). README → Asking in words.
 - **Chat history** (2026-11-04, the owner felt "context is lost"): `buildContext` adds `history` (the last 3 answered
