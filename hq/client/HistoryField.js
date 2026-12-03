@@ -32,13 +32,14 @@ export function useQuestionHistory({ contextKind, contextId, items }) {
 }
 
 const useStyles = createUseStyles((theme) => ({
-  wrap: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' },
+  wrap: { flex: 1, minWidth: 0, position: 'relative' },
   box: { position: 'relative', minWidth: 0 },
   // the mirror lies OVER the field with the same box and font: the typed text transparent (the field's own shows through),
   // the completion grey — so the grey text sits exactly where typing would continue
   mirror: { position: 'absolute', inset: 0, zIndex: 1, pointerEvents: 'none', color: 'transparent', background: 'transparent', borderColor: 'transparent', overflow: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', height: 'auto', minHeight: '100%', boxShadow: 'none' },
   ghost: { color: theme.textSecondary, opacity: 0.75 },
-  hint: { fontSize: '0.78rem', color: theme.textSecondary, margin: '0.25rem 0.6rem 0', cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', '& kbd': { font: 'inherit', fontSize: '0.7rem', border: `1px solid ${theme.border}`, borderRadius: 4, padding: '0 4px', marginInlineEnd: 4 } },
+  // the "Tab:" line floats ABOVE the field (it never moves the field or the buttons), in the page's own direction
+  hint: { position: 'absolute', bottom: 'calc(100% + 4px)', insetInline: 0, zIndex: 2, fontSize: '0.78rem', color: theme.textSecondary, background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 10, padding: '0.25rem 0.7rem', cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'start', '& kbd': { font: 'inherit', fontSize: '0.7rem', border: `1px solid ${theme.border}`, borderRadius: 4, padding: '0 4px', marginInlineEnd: 4 } },
 }));
 
 /**
@@ -153,7 +154,6 @@ export default function HistoryField({ value, onChange, history = [], extra = []
       {completion?.kind === 'match' ? (
         <div
           className={c.hint}
-          dir="auto"
           role="button"
           tabIndex={-1}
           title={completion.full}
