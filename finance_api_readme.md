@@ -505,12 +505,15 @@ matched Hashavshevet's stored balance for 411 of 411 accounts.
 Use case 12. The account card (כרטסת).
 
 ```json
-{ "date": "2026-09-20", "dueDate": "2026-09-20", "year": 2026, "transId": 16268, "lineId": 38232, "batch": 225, "type": "ח18", "reference": 0,
+{ "date": "2026-09-20", "dueDate": "2026-09-20", "year": 2026, "transId": 16268, "lineId": 38232, "batch": 225, "type": "ח18", "reference": 0, "reference2": 70821,
   "description": "וואלט אנטרפריזס ישראל בע\"מ", "details": null, "costCode": null, "counterAccount": "900021", "counterName": "עמלות - רמת החייל",
   "debit": 0, "credit": 16802.37, "runningBalance": -1306296.66, "posted": true, "matched": false, "matchKind": null, "chequeId": null, "documentId": null }
 ```
 
-(Real line.) `meta.openingBalance`, `closingBalance`, `debit`, `credit` and `total` are always there. `runningBalance`
+(Real line.) `reference2` = Hashavshevet's אסמכתא 2 (`null` when 0): on a supplier invoice it holds the supplier's invoice number while
+`reference` is often 0 — never drop it (owner 2026-12-03). The same field is on the book rows of `/statement`, `/bank/open?side=book`,
+`/bank/suggestions` (the candidates) and the report's sections 2 / 2ב (`/bank/report`: the HTML and Excel column "אסמכתא 2", the `q`
+filter searches it), and `statement_compare` pairs their document number with it too. `meta.openingBalance`, `closingBalance`, `debit`, `credit` and `total` are always there. `runningBalance`
 is worked out from the start of the account, not from `offset`. `matched` is a ledger match or, on a bank account, a
 bank match (`matchKind`).
 

@@ -4,7 +4,7 @@
 -- Use cases 12, 13: every journal line with its entry and account. `posted` = 1 for posted entries.
 CREATE OR REPLACE VIEW v_journal AS
 SELECT l.company_id, l.fiscal_year, l.line_id, l.trans_id, e.batch_no, (e.status = 1) AS posted, e.trans_type,
-       e.value_date, e.due_date, e.reference, e.description, e.cost_code,
+       e.value_date, e.due_date, e.reference, e.reference2, e.reference3, e.description, e.cost_code,
        l.account_key, a.name AS account_name, a.group_code, g.name AS group_name,
        l.side, l.amount, l.signed_amount
 FROM journal_lines l
@@ -41,7 +41,7 @@ WHERE is_matched = 0 AND deleted_at IS NULL;
 
 -- Use case 14: book lines of a bank account not matched yet.
 CREATE OR REPLACE VIEW v_bank_open_book AS
-SELECT j.company_id, j.fiscal_year, j.account_key, j.line_id, j.trans_id, j.value_date, j.reference, j.description,
+SELECT j.company_id, j.fiscal_year, j.account_key, j.line_id, j.trans_id, j.value_date, j.reference, j.reference2, j.description,
        j.side, j.amount, j.signed_amount, DATEDIFF(CURRENT_DATE, j.value_date) AS age_days
 FROM v_journal j
 WHERE j.account_key IN (SELECT DISTINCT b.account_key FROM bank_lines b WHERE b.company_id = j.company_id)

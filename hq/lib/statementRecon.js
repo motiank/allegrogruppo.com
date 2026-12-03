@@ -30,6 +30,8 @@ export function chequeNumberOf(reference, description, kind) {
   return d === '' || d === '0' || /^(שיק|ש'ק|צ'ק|שק|צק)\.?(\s*\d+)?$/.test(d) ? n : null;
 }
 export const chequeText = (n) => `שיק ${n}`;
+/** The reference shown for a line: אסמכתא 1, else אסמכתא 2 (our supplier invoices carry the invoice number there; owner 2026-12-03). */
+const refOf = (x) => { const a = norm(x.reference); return a && a !== '0' ? a : norm(x.reference2) || a; };
 
 /**
  * The four row lists of one company's compare result. Every row is flat: { id, section, date, reference, description, kind,
@@ -40,9 +42,9 @@ export function sectionRows(cmp) {
   // the ledger's trans_type "0" = no type set: nothing to show
   const typeOf = (x) => (x.type && String(x.type).trim() !== '0' ? { type: String(x.type).trim() } : {});
   const one = (section, x, i) => {
-    const r = { id: `${section}-${i}`, section, date: x.date || null, reference: norm(x.reference) || '', description: norm(x.description) || '', kind: x.kind, amount: r2(x.amount), ...typeOf(x), ...(x.archiveCheque ? { archiveCheque: x.archiveCheque } : {}) };
+    const r = { id: `${section}-${i}`, section, date: x.date || null, reference: refOf(x), description: norm(x.description) || '', kind: x.kind, amount: r2(x.amount), ...typeOf(x), ...(x.archiveCheque ? { archiveCheque: x.archiveCheque } : {}) };
     if (section === 'onlyOurs') {
-      const n = chequeNumberOf(r.reference, r.description, r.kind);
+      const n = chequeNumberOf(x.reference, r.description, r.kind);
       if (n) { r.description = chequeText(n); r.oursCheque = n; }
     }
     return r;
@@ -51,7 +53,7 @@ export function sectionRows(cmp) {
     const n = chequeNumberOf(p.ours?.reference, p.ours?.description, p.ours?.kind);
     return {
     id: `${section}-${i}`, section, date: p.theirs?.date || null, reference: norm(p.theirs?.reference) || '', description: norm(p.theirs?.description) || '', kind: p.theirs?.kind || p.ours?.kind,
-    oursDate: p.ours?.date || null, oursReference: norm(p.ours?.reference) || '', oursDescription: n ? chequeText(n) : norm(p.ours?.description) || '', ...(n ? { oursCheque: n } : {}),
+    oursDate: p.ours?.date || null, oursReference: p.ours ? refOf(p.ours) : '', oursDescription: n ? chequeText(n) : norm(p.ours?.description) || '', ...(n ? { oursCheque: n } : {}),
     amount: r2(p.theirs?.amount), theirsAmount: r2(p.theirs?.amount), oursAmount: r2(p.ours?.amount),
     ...(section === 'amountDiffers' ? { difference: r2(p.difference ?? (p.theirs?.amount || 0) - (p.ours?.amount || 0)) } : { how: howKey(p.how) }),
     };

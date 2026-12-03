@@ -234,6 +234,16 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   missing on theirs, the opposite, common"): the chat answer opens Joya's page `/accounting/statement-recon?request=<id>` (the
   question's stored comparison, now with the matched pairs — `shared/statementCompare.js` `matched`), four filterable sections with
   totals; see `hq/CLAUDE.md`. No admin change.
+- **אסמכתא 2 on the read side** (2026-12-03, owner: "when we upload Hashavshevet to our server it seems that we skip אסמכתא 2"): the sync
+  never skipped it (`hash-sync/src/mapping.js` `Ref2` → `journal_entries.reference2`; the counts agree with the source — 7,723 of 16,976 entries
+  on the local copy, 8,095 on production), but the readers showed only `reference`. Now `reference2` (null when 0) is on the rows of
+  `/finance/ledger`, `/statement`, `/cash` and `/aging` lines, `/bank/open?side=book`, `/bank/suggestions`, the bank reconciliation report's
+  sections 2 / 2ב (HTML + Excel column "אסמכתא 2", `q` searches it), the views `v_journal` / `v_bank_open_book` (applied on the local copy;
+  production needs `HASH_ENV_FILE=env.production node src/schema.js --production` in `hash-sync/`, owner's permission — no reader uses the
+  views), `statement_compare` pairs their document number with our אסמכתא 2 too (`numberFits`), Joya's התאמת כרטסות page shows אסמכתא 2
+  when אסמכתא 1 is 0 (`hq/lib/statementRecon.js` `refOf`), and the writer prompt adds the column "אסמכתא 2" to a table that has it. On a
+  supplier invoice אסמכתא 1 is often 0 and the supplier's invoice number sits in אסמכתא 2. Tests `scripts/test_statement_compare.js`,
+  `test_bank_recon_filter.js`, `hq/test/test_statement_recon.mjs`. Deploy: pull, root build (the report HTML), `allegro-admin`, `joya-hq` + `joya-runner`.
 - **Icons on top of every table in Joya HQ** (2026-12-02, owner): copy as HTML with inline styles (for an email), Excel download,
   Google Sheet in Drive opened in a new tab — `shared/tableTools.js` (self-contained browser code, also inlined into the bank
   reconciliation HTML by `shared/bankReconHtml.js`, so the admin's report page gets the copy icon on every table too), Joya routes

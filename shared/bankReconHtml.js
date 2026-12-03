@@ -336,12 +336,12 @@ function bookOpenTable(r) {
   return `
 <h2>${SECTION_TITLES.bookOpen}</h2>
 <table data-section="bookOpen">
-  <thead><tr>${SEL_TH}<th>תאריך</th><th>אסמכתא</th>${fth("סוג")}${fth("פרטים")}${fth("חשבון נגדי")}<th class="num">סכום</th><th class="num">ימים</th><th>מנה</th><th>סטטוס</th></tr></thead>
+  <thead><tr>${SEL_TH}<th>תאריך</th><th>אסמכתא</th><th>אסמכתא 2</th>${fth("סוג")}${fth("פרטים")}${fth("חשבון נגדי")}<th class="num">סכום</th><th class="num">ימים</th><th>מנה</th><th>סטטוס</th></tr></thead>
   <tbody>
     ${rows
       .map(
         (x) =>
-          `<tr class="${olderClass(x, r.from)}${noiseClass(x)}" data-id="${esc(x.lineId)}">${selTd(x.lineId)}${cell(fmtDate(x.date))}${cell(x.reference)}${kindCell(x)}${cell(x.description)}${counterCell(x)}${money(x.amount)}${cell(x.ageDays, "num")}${cell(x.batch)}${cell(x.posted ? "" : "לא נקלט")}</tr>`,
+          `<tr class="${olderClass(x, r.from)}${noiseClass(x)}" data-id="${esc(x.lineId)}">${selTd(x.lineId)}${cell(fmtDate(x.date))}${cell(x.reference)}${cell(x.reference2 || "")}${kindCell(x)}${cell(x.description)}${counterCell(x)}${money(x.amount)}${cell(x.ageDays, "num")}${cell(x.batch)}${cell(x.posted ? "" : "לא נקלט")}</tr>`,
       )
       .join("")}
     <tr class="total"><td colspan="6">${totalText(r, "bookOpen", "תנועות")}</td>${money(totalOf(r, "bookOpen"))}<td></td><td></td><td></td></tr>
@@ -355,12 +355,12 @@ function bookFutureTable(r) {
   return `
 <h2>${SECTION_TITLES.bookFuture}</h2>
 <table data-section="bookFutureMatched">
-  <thead><tr>${SEL_TH}<th>תאריך</th><th>אסמכתא</th>${fth("סוג")}${fth("פרטים")}${fth("חשבון נגדי")}<th class="num">סכום</th><th>מנה</th></tr></thead>
+  <thead><tr>${SEL_TH}<th>תאריך</th><th>אסמכתא</th><th>אסמכתא 2</th>${fth("סוג")}${fth("פרטים")}${fth("חשבון נגדי")}<th class="num">סכום</th><th>מנה</th></tr></thead>
   <tbody>
     ${rows
       .map(
         (x) =>
-          `<tr data-id="${esc(x.lineId)}">${selTd(x.lineId)}${cell(fmtDate(x.date))}${cell(x.reference)}${kindCell(x)}${cell(x.description)}${counterCell(x)}${money(x.amount)}${cell(x.batch)}</tr>`,
+          `<tr data-id="${esc(x.lineId)}">${selTd(x.lineId)}${cell(fmtDate(x.date))}${cell(x.reference)}${cell(x.reference2 || "")}${kindCell(x)}${cell(x.description)}${counterCell(x)}${money(x.amount)}${cell(x.batch)}</tr>`,
       )
       .join("")}
     <tr class="total"><td colspan="6">${totalText(r, "bookFutureMatched", "תנועות")}</td>${money(totalOf(r, "bookFutureMatched"))}<td></td></tr>

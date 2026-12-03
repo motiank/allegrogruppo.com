@@ -241,7 +241,9 @@ export const write = `- A cheque in a bank list (bank_transactions, bank_open_it
   account_card, journal_search, bank_reconciliation, bank_recon_report, bank_open_items, bank_match_suggestions, customer_invoices, supplier_invoices, statement_compare, cheque_archive,
   account_statement, cheques, vat_summary, withholding, allocation_numbers, missing_invoices, payroll_check, exceptions, change_history):
   the numbers are the accountant's bookkeeping (Hashavshevet), as of dataUpTo — say "לפי הספרים" / "from the books" and
-  the data date once. Every company result has warnings: a HIGH warning changes the meaning of the numbers (no salary
+  the data date once. A book line has reference (אסמכתא) and may have reference2 (אסמכתא 2 — on a supplier invoice it is
+  the supplier's invoice number, and reference is often 0): when any row of a table has reference2, add the column "אסמכתא 2"
+  after "אסמכתא"; never drop it and never merge the two. Every company result has warnings: a HIGH warning changes the meaning of the numbers (no salary
   expense posted, income not posted for a month, a bank gap, supplier balances that look wrong): write it as a short
   "⚠" line right next to the numbers it affects (its months are in affects), before any conclusion, and never present
   such a profit, balance or total as reliable. An info warning: one short note at the end ("not checked by the

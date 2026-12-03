@@ -23,6 +23,8 @@ export function referenceFits(a, b) {
   if (x.length < 4 || y.length < 4) return false;
   return x === y || x.endsWith(y) || y.endsWith(x);
 }
+/** Their document number against our line: אסמכתא 1 or אסמכתא 2. */
+export const numberFits = (t, o) => referenceFits(t.reference, o.reference) || referenceFits(t.reference, o.reference2) || referenceFits(t.reference2, o.reference);
 const dayMs = 86400000;
 const gap = (a, b) => (a && b ? Math.abs((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / dayMs) : Infinity);
 const num = (v) => {
@@ -34,7 +36,8 @@ const r2 = (n) => Math.round(n * 100) / 100;
 
 /**
  * Their rows and our lines as events. perspective: 'supplier' (their statement of us as their customer) or 'customer'.
- * theirs rows: { date, reference, description, debit, credit }; ours lines: { date, reference, description, type, debit, credit } (ledger).
+ * theirs rows: { date, reference, description, debit, credit }; ours lines: { date, reference, reference2, description, type, debit, credit } (ledger).
+ * Our reference2 (אסמכתא 2, where Hashavshevet keeps the supplier's invoice number) counts as a document number too (owner 2026-12-03).
  */
 export function toEvents(rows, side, perspective) {
   const out = [];
@@ -43,7 +46,7 @@ export function toEvents(rows, side, perspective) {
     if (!debit && !credit) continue;
     // which column is the charge
     const chargeIsDebit = side === 'theirs' ? perspective === 'supplier' : perspective === 'customer';
-    const push = (kind, amount) => amount > 0 && out.push({ i, side, kind, amount: r2(amount), date: r.date || null, reference: r.reference ?? r.docNumber ?? null, text: r.description ?? r.details ?? null, type: r.type ?? null, row: r });
+    const push = (kind, amount) => amount > 0 && out.push({ i, side, kind, amount: r2(amount), date: r.date || null, reference: r.reference ?? r.docNumber ?? null, ...(r.reference2 ? { reference2: r.reference2 } : {}), text: r.description ?? r.details ?? null, type: r.type ?? null, row: r });
     push(chargeIsDebit ? 'charge' : 'payment', debit);
     push(chargeIsDebit ? 'payment' : 'charge', credit);
   }
@@ -74,7 +77,7 @@ export function compareStatements(theirs, ours, { tolerance = 0.05, days = 45 } 
       matched.push({ theirs: t, ours: o, how });
     }
   };
-  pass('amount and number', (t, o) => referenceFits(t.reference, o.reference), (t, a) => gap(t.date, a.date));
+  pass('amount and number', (t, o) => numberFits(t, o), (t, a) => gap(t.date, a.date));
   pass(`amount and date (${days} days)`, (t, o) => gap(t.date, o.date) <= days, (t, a) => gap(t.date, a.date));
   const countT = new Map(), countO = new Map();
   for (const e of T) countT.set(`${e.kind}|${e.amount.toFixed(2)}`, (countT.get(`${e.kind}|${e.amount.toFixed(2)}`) || 0) + 1);
@@ -84,7 +87,7 @@ export function compareStatements(theirs, ours, { tolerance = 0.05, days = 45 } 
   const amountDiffers = [];
   for (const [ti, t] of T.entries()) {
     if (usedT.has(ti)) continue;
-    const cands = O.map((o, oi) => [o, oi]).filter(([o, oi]) => !usedO.has(oi) && o.kind === t.kind && referenceFits(t.reference, o.reference) && gap(t.date, o.date) <= days * 2);
+    const cands = O.map((o, oi) => [o, oi]).filter(([o, oi]) => !usedO.has(oi) && o.kind === t.kind && numberFits(t, o) && gap(t.date, o.date) <= days * 2);
     if (!cands.length) continue;
     cands.sort(([a], [b]) => gap(t.date, a.date) - gap(t.date, b.date));
     const [o, oi] = cands[0];
@@ -92,7 +95,7 @@ export function compareStatements(theirs, ours, { tolerance = 0.05, days = 45 } 
     usedO.add(oi);
     amountDiffers.push({ theirs: t, ours: o, difference: r2(t.amount - o.amount) });
   }
-  const strip = (e) => ({ date: e.date, reference: e.reference, description: e.text, kind: e.kind, amount: e.amount, ...(e.type ? { type: e.type } : {}) });
+  const strip = (e) => ({ date: e.date, reference: e.reference, ...(e.reference2 ? { reference2: e.reference2 } : {}), description: e.text, kind: e.kind, amount: e.amount, ...(e.type ? { type: e.type } : {}) });
   const onlyTheirs = T.filter((_, i) => !usedT.has(i)).map(strip);
   const onlyOurs = O.filter((_, i) => !usedO.has(i)).map(strip);
   const sum = (xs, kind) => r2(xs.filter((x) => x.kind === kind).reduce((a, x) => a + x.amount, 0));

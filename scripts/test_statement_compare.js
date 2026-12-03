@@ -2,13 +2,29 @@
 //   $ node --test scripts/test_statement_compare.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compareStatements, toEvents, referenceFits } from "../shared/statementCompare.js";
+import { compareStatements, toEvents, referenceFits, numberFits } from "../shared/statementCompare.js";
 
 test("numbers fit by their last digits (4+)", () => {
   assert.ok(referenceFits("94879045", 9045));
   assert.ok(referenceFits(9045, "94879045"));
   assert.ok(!referenceFits("123", 123));
   assert.ok(!referenceFits(null, 9045));
+});
+
+test("their invoice number matches our אסמכתא 2 (reference 0, the number in reference2) — by number, not only by date", () => {
+  assert.ok(numberFits({ reference: "70821" }, { reference: 0, reference2: 70821 }));
+  assert.ok(!numberFits({ reference: "70821" }, { reference: 0, reference2: 70822 }));
+  const theirs = { perspective: "supplier", rows: [{ date: "2026-09-30", reference: "70821", description: "חשבונית", debit: 2500, credit: 0 }] };
+  const ours = { lines: [
+    { date: "2026-07-01", reference: 0, reference2: 70821, description: "סוסון הים", type: "ח18", debit: 0, credit: 2500 }, // 91 days away: only the number pairs them
+    { date: "2026-09-28", reference: 0, reference2: 70900, description: "סוסון הים", type: "ח18", debit: 0, credit: 2500 },
+  ] };
+  const r = compareStatements(theirs, ours);
+  assert.equal(r.matched.length, 1);
+  assert.equal(r.matched[0].how, "amount and number");
+  assert.equal(r.matched[0].ours.reference2, 70821);
+  assert.equal(r.onlyOurs.length, 1);
+  assert.equal(r.onlyOurs[0].reference2, 70900); // the line keeps its אסמכתא 2 for the page
 });
 
 test("events: a supplier's statement — their debit is our charge; in our books the credit is the charge", () => {

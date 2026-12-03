@@ -18,6 +18,19 @@ const cmp = {
   ] },
 };
 
+test('sectionRows: a line whose reference is 0 shows its אסמכתא 2; a cheque is read from reference 1 only', () => {
+  const s = sectionRows({ perspective: 'supplier', onlyOurs: [
+    { date: '2026-09-30', reference: 0, reference2: 70821, description: 'סוסון הים', kind: 'charge', amount: 2500 },
+    { date: '2026-10-02', reference: 0, reference2: 12345, description: '', kind: 'payment', amount: 900 }, // a payment with no cheque number in reference 1
+    { date: '2026-10-03', reference: 16272, description: 'שיק', kind: 'payment', amount: 800 },
+  ], onlyTheirs: [], amountDiffers: [], pageOnly: { matched: [{ theirs: { date: '2026-09-30', reference: '70821', description: 'inv', kind: 'charge', amount: 2500 }, ours: { date: '2026-09-30', reference: 0, reference2: 70821, description: 'x', kind: 'charge', amount: 2500 }, how: 'amount and number' }] } });
+  assert.equal(s.onlyOurs[0].reference, '70821');
+  assert.equal(s.onlyOurs[1].reference, '12345');
+  assert.equal(s.onlyOurs[1].oursCheque, undefined);
+  assert.equal(s.onlyOurs[2].oursCheque, '16272');
+  assert.equal(s.matched[0].oursReference, '70821');
+});
+
 test('sectionRows: four flat lists, pairs carry both sides, the matched pairs come from pageOnly', () => {
   const s = sectionRows(cmp);
   assert.deepEqual(Object.keys(s), ['onlyOurs', 'onlyTheirs', 'amountDiffers', 'matched']);

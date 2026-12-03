@@ -607,7 +607,7 @@ async function accountLines(ctx, keys, { asOf, from = null, includeUnposted = fa
   const params = { companyId: ctx.companyId, asOf };
   const rows = await financeSql(
     `SELECT l.account_key, l.line_id, l.fiscal_year, l.trans_id, DATE_FORMAT(e.value_date, '%Y-%m-%d') AS d,
-            DATE_FORMAT(e.due_date, '%Y-%m-%d') AS due, l.signed_amount AS s, e.trans_type, e.reference, e.description,
+            DATE_FORMAT(e.due_date, '%Y-%m-%d') AS due, l.signed_amount AS s, e.trans_type, e.reference, e.reference2, e.description,
             e.status, e.debit_account, e.credit_account,
             EXISTS(SELECT 1 FROM ledger_matches m WHERE m.company_id = l.company_id AND m.journal_line_id = l.line_id
                       AND m.deleted_at IS NULL AND (m.matched_on IS NULL OR m.matched_on < DATE_ADD(:asOf, INTERVAL 1 DAY))
@@ -624,7 +624,7 @@ async function accountLines(ctx, keys, { asOf, from = null, includeUnposted = fa
   );
   return rows.map((r) => ({
     accountKey: r.account_key, lineId: r.line_id, year: r.fiscal_year, transId: r.trans_id, date: r.d, dueDate: r.due,
-    signed: num(r.s), type: r.trans_type, reference: r.reference, description: r.description, posted: r.status === 1,
+    signed: num(r.s), type: r.trans_type, reference: r.reference, reference2: r.reference2 || null, description: r.description, posted: r.status === 1,
     matched: Boolean(num(r.matched)), counterAccount: null,
     debitAccount: r.debit_account, creditAccount: r.credit_account,
   }));
@@ -1220,7 +1220,7 @@ route("/ledger", async (req, ctx) => {
     params,
   );
   const rows = await financeSql(
-    `SELECT l.line_id, l.fiscal_year, l.trans_id, e.batch_no, e.status, e.trans_type, e.reference, e.description, e.details, e.cost_code,
+    `SELECT l.line_id, l.fiscal_year, l.trans_id, e.batch_no, e.status, e.trans_type, e.reference, e.reference2, e.description, e.details, e.cost_code,
             DATE_FORMAT(e.value_date, '%Y-%m-%d') AS d, DATE_FORMAT(e.due_date, '%Y-%m-%d') AS due, l.side, l.amount, l.signed_amount,
             e.debit_account, e.credit_account, e.cheque_id, e.document_id,
             EXISTS(SELECT 1 FROM ledger_matches m WHERE m.company_id = l.company_id AND m.journal_line_id = l.line_id AND m.deleted_at IS NULL) AS lmatched,
@@ -1236,7 +1236,7 @@ route("/ledger", async (req, ctx) => {
     const counter = r.debit_account === account.accountKey ? r.credit_account : r.credit_account === account.accountKey ? r.debit_account : null;
     return {
       date: r.d, dueDate: r.due, year: r.fiscal_year, transId: r.trans_id, lineId: r.line_id, batch: r.batch_no, type: r.trans_type, reference: r.reference,
-      description: r.description, details: r.details || null, costCode: r.cost_code ? String(r.cost_code).trim() || null : null,
+      reference2: r.reference2 || null, description: r.description, details: r.details || null, costCode: r.cost_code ? String(r.cost_code).trim() || null : null,
       counterAccount: counter, counterName: counter ? ctx.account(counter).name : null,
       debit: r.side === "debit" ? round2(r.amount) : 0, credit: r.side === "credit" ? round2(r.amount) : 0, runningBalance: running,
       posted: r.status === 1, matched: Boolean(num(r.lmatched)) || Boolean(num(r.bmatched)), matchKind: num(r.lmatched) ? "ledger" : num(r.bmatched) ? "bank" : null,
@@ -1398,7 +1398,7 @@ route("/bank/open", async (req, ctx) => {
                    AND NOT EXISTS (SELECT 1 FROM bank_matches m WHERE m.company_id = l.company_id AND m.side = 'book' AND m.linked_id = l.line_id AND m.deleted_at IS NULL)
                    ${minAge > 0 ? "AND DATEDIFF(CURRENT_DATE, e.value_date) >= :minAge" : ""} ${hasRange ? rangeSql("e.value_date", from, to, params) : ""}`;
     countSql = `SELECT COUNT(*) AS n, SUM(l.signed_amount) AS amt ${JOURNAL} WHERE ${where}`;
-    sql = `SELECT l.line_id, l.fiscal_year, l.trans_id, l.account_key, DATE_FORMAT(e.value_date, '%Y-%m-%d') AS d, e.reference, e.description, e.trans_type, e.status,
+    sql = `SELECT l.line_id, l.fiscal_year, l.trans_id, l.account_key, DATE_FORMAT(e.value_date, '%Y-%m-%d') AS d, e.reference, e.reference2, e.description, e.trans_type, e.status,
                   e.debit_account, e.credit_account, e.cheque_id, l.side, l.amount, l.signed_amount, DATEDIFF(CURRENT_DATE, e.value_date) AS age
              ${JOURNAL} WHERE ${where} ORDER BY e.value_date, l.line_id LIMIT ${limit} OFFSET ${offset}`;
   }
@@ -1407,7 +1407,7 @@ route("/bank/open", async (req, ctx) => {
   const data = rows.map((r) =>
     side === "bank"
       ? { bankLineId: r.bank_line_id, year: r.fiscal_year, account: r.account_key, date: r.d, reference: r.reference, details: r.details, direction: r.direction, amount: round2(r.amount), signedAmount: round2(r.signed_amount), ageDays: num(r.age) }
-      : { lineId: r.line_id, year: r.fiscal_year, transId: r.trans_id, account: r.account_key, date: r.d, reference: r.reference, description: r.description, type: r.trans_type, posted: r.status === 1,
+      : { lineId: r.line_id, year: r.fiscal_year, transId: r.trans_id, account: r.account_key, date: r.d, reference: r.reference, reference2: r.reference2 || null, description: r.description, type: r.trans_type, posted: r.status === 1,
           counterAccount: r.debit_account === r.account_key ? r.credit_account : r.debit_account, side: r.side, amount: round2(r.amount), signedAmount: round2(r.signed_amount), chequeId: r.cheque_id || null, ageDays: num(r.age) },
   );
   // cheque lines of the bank get the beneficiary from Hashavshevet, the Priority file or the cheque archive in Drive (payee /
@@ -1541,7 +1541,7 @@ route("/bank/suggestions", async (req, ctx) => {
     params,
   );
   const book = await financeSql(
-    `SELECT l.line_id, l.fiscal_year, l.trans_id, l.account_key, DATE_FORMAT(e.value_date, '%Y-%m-%d') AS d, e.reference, e.description, l.side, l.amount
+    `SELECT l.line_id, l.fiscal_year, l.trans_id, l.account_key, DATE_FORMAT(e.value_date, '%Y-%m-%d') AS d, e.reference, e.reference2, e.description, l.side, l.amount
        ${JOURNAL} WHERE ${LIVE} AND e.status = 1 AND l.amount >= :minAmount AND ${inList("l.account_key", keys, params, "k")}
         AND NOT EXISTS (SELECT 1 FROM bank_matches m WHERE m.company_id = l.company_id AND m.side = 'book' AND m.linked_id = l.line_id AND m.deleted_at IS NULL)`,
     params,
@@ -1556,7 +1556,7 @@ route("/bank/suggestions", async (req, ctx) => {
   const all = [];
   for (const b of bank) {
     const cands = (byKey.get(`${b.account_key}|${b.direction}|${round2(b.amount)}`) || [])
-      .map((c) => ({ lineId: c.line_id, year: c.fiscal_year, transId: c.trans_id, date: c.d, reference: c.reference, description: c.description, amount: round2(c.amount), daysApart: Math.abs(daysBetween(c.d, b.d)) }))
+      .map((c) => ({ lineId: c.line_id, year: c.fiscal_year, transId: c.trans_id, date: c.d, reference: c.reference, reference2: c.reference2 || null, description: c.description, amount: round2(c.amount), daysApart: Math.abs(daysBetween(c.d, b.d)) }))
       .filter((c) => c.daysApart <= days)
       .sort((x, y) => x.daysApart - y.daysApart);
     if (!cands.length) continue;
@@ -1642,7 +1642,7 @@ route("/statement", async (req, ctx) => {
   const sign = side === "suppliers" ? -1 : 1;
   const invoiceSide = side === "suppliers" ? -1 : 1; // the sign of an invoice line for this side
   const classify = (l) => (invoiceTypes.includes(l.type) ? "invoice" : creditTypes.includes(l.type) ? "credit" : side && l.signed * invoiceSide > 0 ? "other" : "payment");
-  const row = (l) => ({ date: l.date, dueDate: l.dueDate, year: l.year, transId: l.transId, lineId: l.lineId, type: l.type, reference: l.reference, description: l.description, debit: l.signed > 0 ? round2(l.signed) : 0, credit: l.signed < 0 ? round2(-l.signed) : 0, amount: round2(sign * l.signed), matched: l.matched, kind: classify(l) });
+  const row = (l) => ({ date: l.date, dueDate: l.dueDate, year: l.year, transId: l.transId, lineId: l.lineId, type: l.type, reference: l.reference, reference2: l.reference2 || null, description: l.description, debit: l.signed > 0 ? round2(l.signed) : 0, credit: l.signed < 0 ? round2(-l.signed) : 0, amount: round2(sign * l.signed), matched: l.matched, kind: classify(l) });
   const movements = inRange.map(row);
   const { method, items } = side ? openItems(all, side) : { method: "none", items: [] };
   const balance = round2(sign * all.reduce((a, l) => a + l.signed, 0));

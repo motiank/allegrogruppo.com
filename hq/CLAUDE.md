@@ -360,6 +360,10 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   **The direction column** (same day, owner: "in the common section a type column cannot be — one side's credit is the other's debit;
   a direction column: invoice or payment"): the kind column is "כיוון" with "חשבונית" / "תשלום" in every section (the kind is
   already direction-free: a charge is an invoice on both sides, a payment or credit note lowers the debt on both).
+  **אסמכתא 2** (2026-12-03, owner): our ledger lines now carry `reference2` (Hashavshevet's אסמכתא 2 — on a supplier invoice the supplier's
+  invoice number, while `reference` is often 0): `shared/statementCompare.js` `numberFits` pairs their document number with either one, and
+  the page shows אסמכתא 2 when אסמכתא 1 is 0 / empty (`lib/statementRecon.js` `refOf`; a cheque number is still read from אסמכתא 1 only).
+  The writer rule (`runner/team/parts/finance.js`, "The books") adds the column "אסמכתא 2" to any books table that has it.
   Needs an hq client build on deploy. README → "The התאמת כרטסות page".
 - **The icons on top of every table** (2026-12-02, owner: "small icons on top of every table — copy: the HTML of the table with the
   style embedded so I can paste it in an email; xl: download an Excel file; google sheet: create a sheet in Drive on click and open

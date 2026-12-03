@@ -139,7 +139,7 @@ export async function buildBankReconReport(query = {}) {
 
   // Book lines open as of `to` (no bank match made up to `to`), with the counter account and the cheque, if any.
   const bookOpenRows = await financeSql(
-    `SELECT l.line_id, l.fiscal_year, l.trans_id, DATE_FORMAT(e.value_date, '%Y-%m-%d') AS d, e.reference, e.trans_type, e.description, e.details,
+    `SELECT l.line_id, l.fiscal_year, l.trans_id, DATE_FORMAT(e.value_date, '%Y-%m-%d') AS d, e.reference, e.reference2, e.trans_type, e.description, e.details,
             e.batch_no, e.status, e.cheque_id, l.side, l.signed_amount,
             IF(l.side = 'credit', e.debit_account, e.credit_account) AS counter_account,
             IF(l.side = 'credit', e.debit_name, e.credit_name) AS counter_name
@@ -154,7 +154,7 @@ export async function buildBankReconReport(query = {}) {
   // Book lines dated after `to` that Hashavshevet already matched to the bank up to `to` (the bank has the money
   // movement, the books as of `to` do not yet — usually a cheque entered with a later value date).
   const futureMatchedRows = await financeSql(
-    `SELECT l.line_id, l.fiscal_year, l.trans_id, DATE_FORMAT(e.value_date, '%Y-%m-%d') AS d, e.reference, e.trans_type, e.description, e.details, e.batch_no, e.status,
+    `SELECT l.line_id, l.fiscal_year, l.trans_id, DATE_FORMAT(e.value_date, '%Y-%m-%d') AS d, e.reference, e.reference2, e.trans_type, e.description, e.details, e.batch_no, e.status,
             e.cheque_id, l.signed_amount, IF(l.side = 'credit', e.debit_account, e.credit_account) AS counter_account, IF(l.side = 'credit', e.debit_name, e.credit_name) AS counter_name
        FROM journal_lines l JOIN journal_entries e ON e.company_id = l.company_id AND e.fiscal_year = l.fiscal_year AND e.trans_id = l.trans_id
       WHERE l.company_id = :companyId AND l.account_key = :acc AND l.deleted_at IS NULL AND e.deleted_at IS NULL AND e.value_date > :to
@@ -288,7 +288,7 @@ export async function buildBankReconReport(query = {}) {
   const bookOpen = bookOpenRows
     .filter((r) => !chequeLineIds.has(r.line_id))
     .map((r) => ({
-      lineId: r.line_id, year: r.fiscal_year, transId: r.trans_id, date: r.d, reference: r.reference, type: r.trans_type, description: r.description || r.details,
+      lineId: r.line_id, year: r.fiscal_year, transId: r.trans_id, date: r.d, reference: r.reference, reference2: r.reference2 || null, type: r.trans_type, description: r.description || r.details,
       counterAccount: r.counter_account, counterName: r.counter_name, amount: round2(r.signed_amount), ageDays: daysBetween(r.d, to), batch: r.batch_no,
       posted: num(r.status) === 1, chequeId: r.cheque_id || null, ...(isEmployeesCard(r.counter_account) ? { counterEmployee: true } : {}),
     }));
@@ -312,7 +312,7 @@ export async function buildBankReconReport(query = {}) {
   const accountStats = await addBankLineAccounts(bankOpen, { companyId: company.companyId, code: company.code, bankAccounts: [accountKey] });
 
   const bookFutureMatched = futureMatchedRows.map((r) => ({
-    lineId: r.line_id, year: r.fiscal_year, transId: r.trans_id, date: r.d, reference: r.reference, type: r.trans_type, description: r.description || r.details,
+    lineId: r.line_id, year: r.fiscal_year, transId: r.trans_id, date: r.d, reference: r.reference, reference2: r.reference2 || null, type: r.trans_type, description: r.description || r.details,
     counterAccount: r.counter_account, counterName: r.counter_name, amount: round2(r.signed_amount), ageDays: daysBetween(r.d, to), batch: r.batch_no,
     posted: num(r.status) === 1, chequeId: r.cheque_id || null, ...(isEmployeesCard(r.counter_account) ? { counterEmployee: true } : {}),
   }));
@@ -521,6 +521,8 @@ export async function renderBankReconXlsx(r) {
   // with a filter the sheets hold the kept rows and the total row is theirs (the summary sheet shows "N מתוך M")
   const tot = (key) => (r.filtered?.sections?.[key] ? r.filtered.sections[key].total : s[key].total);
   const kindCol = { header: "סוג", key: "kind", width: 14, get: (x) => KIND_LABEL[x.kind] || x.kind || null };
+  // אסמכתא 2 of the journal entry (a supplier invoice keeps the supplier's invoice number there; owner 2026-12-03)
+  const ref2Col = { header: "אסמכתא 2", key: "reference2", width: 12, get: (x) => x.reference2 || null };
   const noiseCol = { header: "רעש / לטיפול", key: "noise", width: 40, get: (x) => (x.noise ? `רעש: ${NOISE_LABEL[x.noise.rule] || x.noise.rule}` : x.todo ? `לטיפול: ${TODO_LABEL[x.todo.rule] || x.todo.rule}` : null) };
   const olderCol = { header: "לפני התקופה", key: "older", width: 12, get: (x) => (x.older ? "כן" : null) }; // dated before `from`, still open (older=hide leaves them out)
   // the card (כרטסת) columns: the key, its name, why — the employees card in blue, a guess in a lighter blue
@@ -539,14 +541,14 @@ export async function renderBankReconXlsx(r) {
     { header: "מזהה שורה", key: "bankLineId", width: 10 }, { header: "תמונת הצ'ק", key: "image", width: 14, link: "פתח תמונה", get: (x) => x.image || null },
   olderCol, noiseCol], r.bankOpen, 'סה"כ', tot("bankOpen"));
   sheet(wb, "2 ספרים ללא בנק", [
-    { header: "תאריך", key: "date", date: true, width: 12 }, { header: "אסמכתא", key: "reference", width: 14 }, kindCol,
+    { header: "תאריך", key: "date", date: true, width: 12 }, { header: "אסמכתא", key: "reference", width: 14 }, ref2Col, kindCol,
     { header: "פרטים", key: "description", width: 30 }, { header: "חשבון נגדי", key: "counterAccount", width: 12, fill: cardFill }, { header: "שם חשבון נגדי", key: "counterName", width: 26, fill: cardFill },
     { header: "סכום", key: "amount", money: true, width: 16 }, { header: "ימים", key: "ageDays", width: 8 }, { header: "מנה", key: "batch", width: 8 },
     { header: "נקלט", key: "posted", width: 8, get: (x) => (x.posted ? "כן" : "לא") }, { header: "מס' תנועה", key: "transId", width: 10 },
   olderCol, noiseCol], r.bookOpen, 'סה"כ', tot("bookOpen"));
   if (r.bookFutureMatched.length)
     sheet(wb, "2ב ספרים בתאריך מאוחר", [
-      { header: "תאריך", key: "date", date: true, width: 12 }, { header: "אסמכתא", key: "reference", width: 14 }, kindCol,
+      { header: "תאריך", key: "date", date: true, width: 12 }, { header: "אסמכתא", key: "reference", width: 14 }, ref2Col, kindCol,
       { header: "פרטים", key: "description", width: 30 }, { header: "חשבון נגדי", key: "counterAccount", width: 12 }, { header: "שם חשבון נגדי", key: "counterName", width: 26 },
       { header: "סכום", key: "amount", money: true, width: 16 }, { header: "מנה", key: "batch", width: 8 }, { header: "מס' תנועה", key: "transId", width: 10 },
     ], r.bookFutureMatched, 'סה"כ', tot("bookFutureMatched"));
@@ -595,6 +597,8 @@ export async function renderSectionXlsx(r, section, ids = []) {
 const SECTION_SHEET = { bankOpen: "1 בנק ללא ספרים", bookOpen: "2 ספרים ללא בנק", bookFutureMatched: "2ב ספרים בתאריך מאוחר", chequesCleared: "3א צ'קים שנפרעו", chequesOpen: "3ב צ'קים פתוחים", chequesStale: "3ג צ'קים ישנים" };
 function sectionColumns(section) {
   const kindCol = { header: "סוג", key: "kind", width: 14, get: (x) => KIND_LABEL[x.kind] || x.kind || null };
+  // אסמכתא 2 of the journal entry (a supplier invoice keeps the supplier's invoice number there; owner 2026-12-03)
+  const ref2Col = { header: "אסמכתא 2", key: "reference2", width: 12, get: (x) => x.reference2 || null };
   const noiseCol = { header: "רעש / לטיפול", key: "noise", width: 40, get: (x) => (x.noise ? `רעש: ${NOISE_LABEL[x.noise.rule] || x.noise.rule}` : x.todo ? `לטיפול: ${TODO_LABEL[x.todo.rule] || x.todo.rule}` : null) };
   const olderCol = { header: "לפני התקופה", key: "older", width: 12, get: (x) => (x.older ? "כן" : null) };
   const cardFill = (x) => (x.counterEmployee ? (x.counterSource === "employee_guess" ? "FFEAF3FF" : "FFD6E9FF") : null);
@@ -606,7 +610,7 @@ function sectionColumns(section) {
   switch (section) {
     case "bankOpen": return [date("תאריך", "date"), { header: "אסמכתא", key: "reference", width: 14 }, { header: "פרטים", key: "details", width: 28 }, kindCol, { header: "מוטב", key: "payee", width: 30, get: (x) => payeeText(x) || null }, ...cardCols(true), { header: "סכום", key: "amount", money: true, width: 16 }, { header: "ימים", key: "ageDays", width: 8 }, { header: "מזהה שורה", key: "bankLineId", width: 10 }, olderCol, noiseCol];
     case "bookOpen":
-    case "bookFutureMatched": return [date("תאריך", "date"), { header: "אסמכתא", key: "reference", width: 14 }, kindCol, { header: "פרטים", key: "description", width: 30 }, { header: "חשבון נגדי", key: "counterAccount", width: 12, fill: cardFill }, { header: "שם חשבון נגדי", key: "counterName", width: 26, fill: cardFill }, { header: "סכום", key: "amount", money: true, width: 16 }, { header: "מנה", key: "batch", width: 8 }, { header: "מס' תנועה", key: "transId", width: 10 }, olderCol, noiseCol];
+    case "bookFutureMatched": return [date("תאריך", "date"), { header: "אסמכתא", key: "reference", width: 14 }, ref2Col, kindCol, { header: "פרטים", key: "description", width: 30 }, { header: "חשבון נגדי", key: "counterAccount", width: 12, fill: cardFill }, { header: "שם חשבון נגדי", key: "counterName", width: 26, fill: cardFill }, { header: "סכום", key: "amount", money: true, width: 16 }, { header: "מנה", key: "batch", width: 8 }, { header: "מס' תנועה", key: "transId", width: 10 }, olderCol, noiseCol];
     case "chequesCleared": return [{ header: "מס' צ'ק", key: "chequeNo", width: 10 }, { header: "מוטב", key: "payee", width: 28 }, ...cardCols(false), date("תאריך רישום", "issueDate"), date("תאריך הצ'ק", "dueDate"), { header: "סכום הצ'ק", key: "amount", money: true, width: 16 }, date("נפרע בבנק", "clearedDate"), { header: "סכום בבנק", key: "bankAmount", money: true, width: 16 }, { header: "אסמכתא בבנק", key: "bankReference", width: 12 }, { header: "סטטוס", key: "status", width: 30, get: (x) => CHEQUE_STATUS_LABEL[x.status] || x.status }];
     case "chequesOpen": return [{ header: "מס' צ'ק", key: "chequeNo", width: 10 }, { header: "מוטב", key: "payee", width: 28 }, ...cardCols(false), date("תאריך רישום", "issueDate"), date("תאריך הצ'ק", "dueDate"), { header: "סכום", key: "amount", money: true, width: 16 }, { header: "ימים מתאריך הצ'ק", key: "daysAfterDue", width: 10, get: (x) => (x.daysAfterDue > 0 ? x.daysAfterDue : null) }, date("נמצא בבנק בתאריך", "clearedDate", 14), { header: "סטטוס", key: "status", width: 30, get: (x) => CHEQUE_STATUS_LABEL[x.status] || x.status }, olderCol, noiseCol];
     case "chequesStale": return staleColumns(cardCols, olderCol);

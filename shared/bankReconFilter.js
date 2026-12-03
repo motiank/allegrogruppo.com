@@ -168,7 +168,7 @@ export function filterLabel(f) {
 
 const rowTexts = (x, section) => {
   const p = PARTY_OF[section](x);
-  return [x.details, x.description, p.name, p.key, p.keyName, x.reference, x.bankReference, x.chequeNo, x.transId, x.batch].filter((v) => v != null && v !== "");
+  return [x.details, x.description, p.name, p.key, p.keyName, x.reference, x.reference2, x.bankReference, x.chequeNo, x.transId, x.batch].filter((v) => v != null && v !== "");
 };
 
 /** True when the row of `section` passes the filter `f` (kind, party, q, amount). */

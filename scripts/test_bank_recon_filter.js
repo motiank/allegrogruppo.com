@@ -137,6 +137,7 @@ test("matchRow and applyFilter: kind, party (key / name), text, amount, sections
   r = applyFilter(sample(), parseFilter({ q: "דורגז" }));
   assert.deepEqual(r.bookOpen.map((x) => x.lineId), [13]);
   assert.deepEqual(r.chequesCleared.map((x) => x.chequeNo), [15940]);
+  assert.ok(matchRow({ kind: "transfer", description: "מיט 2 איט", reference: 0, reference2: 21932, counterAccount: "500001", amount: -100 }, "bookOpen", parseFilter({ q: "21932" })), "q finds אסמכתא 2");
   r = applyFilter(sample(), parseFilter({ q: "15940" }));
   assert.equal(r.chequesCleared.length, 1, "a cheque number is text too");
   assert.equal(r.bankOpen.length + r.bookOpen.length + r.chequesOpen.length, 0);
