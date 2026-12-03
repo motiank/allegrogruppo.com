@@ -30,6 +30,7 @@ import { recentSameWeekday } from './demand.js';
 import { addDays } from '../lib/recommend.js';
 import { listRoles, listShifts, listLocations } from './master.js';
 import { pageChoice } from '../../lib/pageChoice.js';
+import { groupOf } from '../../lib/calcGroups.js';
 import log from '../../lib/log.js';
 import { changeWindows, lastFullMonth, personKey, diffWorkers, numberOf, crossMap } from '../../lib/staffChanges.js';
 
@@ -805,7 +806,7 @@ export const CALCS = {
 };
 
 export function catalogue() {
-  return Object.entries(CALCS).map(([name, c]) => ({ name, params: c.params, about: c.about }));
+  return Object.entries(CALCS).map(([name, c]) => ({ name, group: groupOf(name), params: c.params, about: c.about }));
 }
 
 // ---------------------------------------------------------------- requests (user side)
@@ -833,7 +834,8 @@ const shape = (r) => ({
 });
 
 // the main-menu areas; a question asked in one is context AREA + the area's number
-export const AREAS = { 1: 'STOCK', 2: 'MANPOWER', 3: 'PERFORMANCE', 4: 'BANK', 5: 'ACCOUNTING', 6: 'PAYMENTS', 7: 'LEGAL' };
+// 8 = the GM chat (owner 2026-12-03): cross-area questions, chain admin only; the question goes to the GM member with every calc
+export const AREAS = { 1: 'STOCK', 2: 'MANPOWER', 3: 'PERFORMANCE', 4: 'BANK', 5: 'ACCOUNTING', 6: 'PAYMENTS', 7: 'LEGAL', 8: 'GM' };
 // the calculations of the accounting area — the only ones the accountant may run (supplier invoices: later, from an
 // uploaded Excel file — owner 2026-10-31)
 const ACCOUNTANT_CALCS = new Set(['team_rules', 'vat_report', 'cards_vs_bank', 'bank_summary', 'bank_transactions', 'payments_summary', 'card_income_week', 'sales_summary', 'sales_daily']);
@@ -912,6 +914,7 @@ async function contextAllowed(access, kind, id) {
     if (AREAS[id] === 'BANK' && !access.isAdmin) throw err('FORBIDDEN', 'the bank area is for the chain admin only');
     if (AREAS[id] === 'PAYMENTS' && !access.isAdmin) throw err('FORBIDDEN', 'the payments area is for the chain admin only');
     if (AREAS[id] === 'LEGAL' && !access.isAdmin) throw err('FORBIDDEN', 'the legal area is for the chain admin only');
+    if (AREAS[id] === 'GM' && !access.isAdmin) throw err('FORBIDDEN', 'the GM chat is for the chain admin only');
     if (AREAS[id] === 'ACCOUNTING' && !access.accounting) throw err('FORBIDDEN', 'the accounting area is for the chain admin and the accountant only');
     if (access.role === 'ACCOUNTANT' && AREAS[id] !== 'ACCOUNTING') throw err('FORBIDDEN', 'the accountant sees the accounting area only');
     return null;
@@ -1107,7 +1110,7 @@ export async function contextFor(id) {
 async function chatHistory(access, r) {
   if (!r.id || !access.username) return [];
   const rows = await q(
-    `SELECT question, calcs_json, answer_text, created_at FROM joya_ai_requests
+    `SELECT question, calcs_json, answer_text, created_at, JSON_EXTRACT(meta_json, '$.team.role') AS team_role FROM joya_ai_requests
       WHERE username=:u AND context_kind=:k AND id < :id AND status='ANSWERED'
         AND (meta_json IS NULL OR JSON_EXTRACT(meta_json, '$.choice') IS NULL)
         AND created_at >= NOW() - INTERVAL ${HISTORY_HOURS} HOUR
@@ -1123,8 +1126,47 @@ async function chatHistory(access, r) {
       askedAt: h.created_at,
       calcs: (parseJson(h.calcs_json) || []).map((c) => ({ calc: c.calc, params: c.params ?? {} })),
       answer: text.length > HISTORY_ANSWER_CHARS ? `${text.slice(0, HISTORY_ANSWER_CHARS)} …` : text,
+      // the team member that answered it (runner/team): a short follow-up goes to the same member
+      ...(h.team_role ? { role: String(h.team_role).replace(/"/g, '') } : {}),
     };
   });
+}
+
+/**
+ * The team's usage (the System page card, chain admin): the last `days` days of answered questions per team member and
+ * per model step — questions, model cost, seconds, the opinion steps — read from meta_json (no table of its own).
+ */
+export async function teamUsage(access, { days = 30 } = {}) {
+  if (!access.isAdmin) throw err('FORBIDDEN', 'the team usage is for the chain admin only');
+  const d = Math.min(365, Math.max(1, Number(days) || 30));
+  const rows = await q(`SELECT meta_json, status, context_kind, context_id FROM joya_ai_requests WHERE created_at >= NOW() - INTERVAL ${d} DAY AND status IN ('ANSWERED','FAILED') AND (meta_json IS NULL OR JSON_EXTRACT(meta_json, '$.choice') IS NULL)`);
+  const byRole = {};
+  const byModel = {};
+  let total = { questions: 0, costUsd: 0, ms: 0, advice: 0, unverified: 0, failed: 0 };
+  for (const r of rows) {
+    const m = parseJson(r.meta_json) || {};
+    const role = m.team?.role || 'gm';
+    const b = (byRole[role] ??= { role, questions: 0, costUsd: 0, ms: 0, advice: 0, unverified: 0, failed: 0, modes: {} });
+    for (const x of [b, total]) {
+      x.questions++;
+      x.costUsd += Number(m.costUsd) || 0;
+      x.ms += Number(m.durationMs) || 0;
+      if (m.team?.mode && m.team.mode !== 'data') x.advice++;
+      if (m.unverifiedNumbers?.length) x.unverified++;
+      if (r.status === 'FAILED') x.failed++;
+    }
+    if (m.team?.mode) b.modes[m.team.mode] = (b.modes[m.team.mode] || 0) + 1;
+    for (const s of Array.isArray(m.models) ? m.models : m.model ? [{ step: 'all', model: m.model, costUsd: m.costUsd }] : []) {
+      const k = `${s.step}|${s.model}`;
+      const mb = (byModel[k] ??= { step: s.step, model: s.model, calls: 0, costUsd: 0, inputTokens: 0, outputTokens: 0 });
+      mb.calls++;
+      mb.costUsd += Number(s.costUsd) || 0;
+      mb.inputTokens += Number(s.inputTokens) || 0;
+      mb.outputTokens += Number(s.outputTokens) || 0;
+    }
+  }
+  const round = (x) => ({ ...x, costUsd: Math.round(x.costUsd * 1000) / 1000, avgCostUsd: x.questions ? Math.round((x.costUsd / x.questions) * 1000) / 1000 : 0, avgSeconds: x.questions ? Math.round(x.ms / x.questions / 100) / 10 : 0 });
+  return { days: d, total: round(total), roles: Object.values(byRole).map(round).sort((a, b) => b.questions - a.questions), models: Object.values(byModel).map((x) => ({ ...x, costUsd: Math.round(x.costUsd * 1000) / 1000 })).sort((a, b) => b.costUsd - a.costUsd) };
 }
 
 /**

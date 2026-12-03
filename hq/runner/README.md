@@ -50,3 +50,41 @@ Measured 2026-10-21 (sonnet): `joya-hq-1+2fd33e7b` 31/32 (it ran `sales_summary`
 although `sales_summary` already compares with it); after one prompt line on that, `joya-hq-1+8cbeb756` 32/32, median 5.2 s per plan. 2026-10-23: `joya-hq-1+9638d0b5` 37/37 (5 manpower questions added).
 On the server it runs as a service next to Joya HQ (`node runner/index.js`, working directory `hq/`), started
 after it, as a user with a logged-in `claude` CLI.
+
+## The AI team (2026-12-03)
+
+The one analyst became a team (owner: "a GM, an accounting team — CPA, accountant, payroll accountant — and a legal team").
+The team is invisible: the question's WORDS choose the member, not the menu area (people ask bank questions from the stock chat).
+
+| Member (`role`) | Badge | Prompt parts (`team/parts`) | Calc groups (`lib/calcGroups.js`) | Who may ask | Opinion step |
+|---|---|---|---|---|---|
+| `gm` | מנכ"ל | all | all the user may run (= the analyst of before) | everyone (the GM chat: chain admin) | no |
+| `bookkeeper` | מנהל/ת חשבונות | bank, finance, payments | finance, bank, cards, payments | admin, accountant | no |
+| `cpa` | רו"ח | bank, finance + `knowledge/cpa.md` | finance, bank, cards | chain admin | yes |
+| `payroll` | חשב/ת שכר | manpower, performance + `knowledge/payroll.md` | manpower, performance | payroll access | yes |
+| `lawyer` (criminal / business / tax) | עו"ד | legal + `knowledge/lawyer-<speciality>.md` | legal | chain admin | yes |
+
+Flow of one question (`runner.js` `decideRoute` → `answerOne`):
+1. **Route** — `lib/teamRouter.js` (pure rules: an address "רו"ח, …" / "עו"ד …" / "@gm" wins; then the domain words — legal, then
+   the books / bank / cheques / payments, then manpower, then performance / stock; a professional question ("האם מגיע", "מה הסיכון",
+   "מה זה …") sets `mode` `advice` (an explanation, no data) or `both` (data first, then the opinion) and `depth` `explain` / `assess`;
+   no domain word → the member of the chat's last answer, else the area's default; nothing → `team/router.js` on Haiku; on failure
+   the GM). A member the user may not ask → the GM (`meta.team.wanted`). Replay of the stored questions: `node
+   runner/scripts/route-replay.mjs` (read only) — 2026-12-03: 304 questions, 100% by the rules, 99% agree with the calcs that ran.
+2. **Plan → compute → write** on `JOYA_MODEL` (Sonnet) with the MEMBER's prompts (`team/roster.js` `promptsFor`: `team/shared.js` +
+   its parts) and only its calcs (`calcsFor`). Live sessions are per chat AND member (the key carries the role). `mode` `advice` skips
+   this step (compute still records the empty plan).
+3. **Opinion** (`team/advisor.js`, modes `advice` / `both`): one call on `JOYA_ADVICE_MODEL` (Opus, thinking on) for `assess`, on
+   `JOYA_EXPLAIN_MODEL` (Sonnet) for `explain`; system prompt = the advice rules + the member's knowledge file (a DRAFT, "טרם נבדק" —
+   the owner's CPA and lawyer check it; a fact outside it is marked "לפי ידיעה כללית — לבדוק"); the text goes under the member's title
+   and the runner adds the member's fixed closing line (not a substitute for the human professional). `verify.js` checks every number
+   of the whole answer. `JOYA_ADVICE_PER_USER_PER_DAY` (40): past it the opinion runs on the explain model (`meta.team.capped`).
+4. **Meta**: `team` { role, mode, depth, speciality, by, badge, wanted?, capped? } and `models` [{ step route|plan|write|advice, model,
+   costUsd, inputTokens, outputTokens, ms }]; `instructionsVersion` = the member's own prompt hash. The chat shows the badge
+   (`client/AskBox.js` `TeamBadge`), the System page the team card (`GET /api/joya/ai/team/usage`).
+
+`hq-analyst.js` still exports `PLAN_PROMPT` / `WRITE_PROMPT` / `INSTRUCTIONS_VERSION` = the GM's build (every part, the old analyst):
+the eval, the runner test and the smoke test keep working. Edit the prompt text in `team/shared.js` and `team/parts/*.js`, never in
+`hq-analyst.js`. The eval routes every fixture first and plans with the member's prompt (`--role=gm` forces the full one; a fixture may
+expect `route: { role, mode, speciality }`). Tests: `npm run test:runner` (the team cases with a fake team), `node --test
+test/test_team_router.mjs` (the rules, the roster, the advisor).

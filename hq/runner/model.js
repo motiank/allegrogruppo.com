@@ -10,7 +10,8 @@ import path from 'path';
 export class TriageModel {
   // thinkingTokens: the CLI lets the model think before answering by default. For a
   // one-object classification that took 30–40 s and ~3,000 output tokens per event
-  // (measured 2026-10-04); with 0 the same event took 6.6 s and 400 tokens.
+  // (measured 2026-10-04); with 0 the same event took 6.6 s and 400 tokens. null = the CLI's own default (the expert's
+  // opinion step on Opus keeps its thinking, 2026-12-03).
   constructor({ cli = 'claude', model = 'sonnet', workDir, systemPrompt, timeoutMs = 60_000, thinkingTokens = 0 }) {
     Object.assign(this, { cli, model, workDir, timeoutMs, thinkingTokens });
     mkdirSync(workDir, { recursive: true });
@@ -23,7 +24,7 @@ export class TriageModel {
     const args = ['-p', '-', '--output-format', 'json', '--model', this.model, '--tools', '', '--safe-mode', '--no-session-persistence', '--system-prompt-file', this.promptFile];
     const started = Date.now();
     return new Promise((resolve, reject) => {
-      const child = spawn(this.cli, args, { cwd: this.workDir, env: { ...process.env, MAX_THINKING_TOKENS: String(this.thinkingTokens) }, stdio: ['pipe', 'pipe', 'pipe'] });
+      const child = spawn(this.cli, args, { cwd: this.workDir, env: { ...process.env, ...(this.thinkingTokens == null ? {} : { MAX_THINKING_TOKENS: String(this.thinkingTokens) }) }, stdio: ['pipe', 'pipe', 'pipe'] });
       let out = '';
       let err = '';
       const timer = setTimeout(() => {

@@ -52,6 +52,9 @@ const useStyles = createUseStyles((theme) => ({
   },
   meta: { fontSize: '0.7rem', color: theme.textSecondary, marginTop: '0.15rem' },
   warn: { fontSize: '0.75rem', color: '#d29922', marginTop: '0.3rem' },
+  // the team badge under an answer (owner 2026-12-03): who answered and in which mode
+  team: { fontSize: '0.7rem', color: theme.textSecondary, marginTop: '0.4rem', display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' },
+  teamWho: { border: `1px solid ${theme.border}`, borderRadius: '999px', padding: '0.05rem 0.5rem', fontWeight: 600 },
   prop: { border: `1px dashed ${theme.primary}`, borderRadius: 8, padding: '0.5rem 0.6rem', marginTop: '0.45rem', fontSize: '0.8rem' },
   propLine: { padding: '0.12rem 0' },
   form: { display: 'flex', gap: '0.45rem', alignItems: 'flex-end', marginTop: '0.4rem' },
@@ -227,6 +230,25 @@ export function AttachedFile({ a }) {
 }
 
 /** A file answer: the Google Sheet the system made in the owner's Drive folder (meta.file), or why it could not. */
+// who answered (owner 2026-12-03, the AI team): the member's badge and the mode; a tooltip names the model steps and the cost.
+// The team is invisible otherwise — the question's words chose the member (lib/teamRouter.js).
+function TeamBadge({ r, classes }) {
+  const { t } = useT();
+  const team = r.meta?.team;
+  if (!team?.role) return null;
+  const models = Array.isArray(r.meta?.models) ? r.meta.models : [];
+  const list = models.map((m) => `${t(`joya.team.step.${m.step}`)}: ${m.model || '?'}${m.costUsd != null ? ` ($${Number(m.costUsd).toFixed(3)})` : ''}`).join(' · ');
+  const who = team.badge || t(`joya.team.role.${team.role}`);
+  return (
+    <div className={classes.team} title={list ? t('joya.ask.team.models', { list }) : undefined}>
+      <span className={classes.teamWho}>{t('joya.ask.team.by', { who })}</span>
+      <span>{t(`joya.ask.team.mode.${team.mode || 'data'}`)}</span>
+      {team.wanted ? <span>{t('joya.ask.team.wanted', { who: t(`joya.team.role.${team.wanted}`) })}</span> : null}
+      {team.capped ? <span>{t('joya.ask.team.capped')}</span> : null}
+    </div>
+  );
+}
+
 function SheetFile({ r, classes }) {
   const { t } = useT();
   const f = r.meta?.file;
@@ -488,6 +510,7 @@ export function Answer({ r, onChanged, onAskHere = null, head = true }) {
       <LegalFiles r={r} classes={classes} />
       <InvoiceFiles r={r} classes={classes} />
       <ChequeCards r={r} />
+          <TeamBadge r={r} classes={classes} />
           {unverified.length ? (
             <div className={classes.warn}>
               ⚠ {t('joya.ask.unverified')} <Term>{unverified.join(', ')}</Term>

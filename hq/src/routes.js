@@ -228,6 +228,8 @@ r.get('/joya/finance/bank-recon/accounts', requireAdmin, h(async () => financeBa
 r.get('/joya/finance/statement-recon', requireAdmin, h(async (req) => (req.query.request ? statementReconOf(req.query.request) : listStatementRecons({ limit: req.query.limit }))));
 // the "System" page (owner 2026-11-18): how fresh every data source is — the admin computes it (dataFreshness.js), chain admin only
 r.get('/joya/system/freshness', requireAdmin, h(async () => systemFreshness()));
+// the AI team's usage (the System page card, owner 2026-12-03): questions, cost and seconds per member and per model step
+r.get('/joya/ai/team/usage', requireAdmin, h(async (req) => ai.teamUsage(req.joya, { days: req.query.days })));
 r.get(
   '/joya/finance/bank-recon/facets',
   requireAdmin,

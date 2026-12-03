@@ -425,6 +425,33 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   bank_open_items ×2 → the report rule now says "both sides at once → bank_recon_report alone", 3/3 after). The planner
   writes `dueWeek` as numbers { year, month, week }: a quoted "YYYY-MM" inside the object lost its closing quote every time.
   Deployed 2026-11-08 (`63218b2`; hq build + joya-hq and joya-runner restarted); owner's click-through still open.
+- **The AI team** (2026-12-03, owner: "extend the team: a GM, an accounting team — CPA, accountant, payroll accountant — experts in
+  the Israeli rules, and a legal team — criminal, business and tax law; best results, the most efficient token usage, use the
+  models with care"). Usage review first (production `joya_ai_requests`, 306 questions / 5 users / $40.75 in 6 weeks, $0.134 and
+  19 s a question; accounting 44% of the questions at $0.166; legal $0.254; 25% of the answers with unverified numbers; 6 of the
+  last 8 "stock" questions were bank questions). Decisions: router on Haiku (only when the rules give nothing), data on Sonnet as
+  before, **Opus only for an expert's assessment**; the lawyer MAY give a general legal assessment, labelled, with a fixed closing
+  line (the old "never add a legal opinion" stays for the archive's data answer); the team is invisible — the words choose the
+  member, a badge under the answer, one new menu item מנכ"ל (AREA 8 `GM`, chain admin) for cross-area questions.
+  Members (`runner/team/roster.js`): `gm` (every part and calc = the analyst of before), `bookkeeper` (bank, finance, payments),
+  `cpa` (+ `knowledge/cpa.md`), `payroll` (manpower, performance + `knowledge/payroll.md`; payroll access), `lawyer` with a
+  speciality criminal / business / tax (+ `knowledge/lawyer-<speciality>.md`); cpa and lawyer chain admin only. The prompt text
+  moved to `runner/team/shared.js` + `parts/{bank,finance,manpower,performance,legal,payments}.js` (a pure move, bullet by bullet —
+  `hq-analyst.js` re-exports the GM's build); every calc has a `group` (`lib/calcGroups.js` → `catalogue()`), a member's planner
+  sees only its groups + general (bookkeeper 42 of 74 calcs, payroll 19, lawyer 8). Routing `lib/teamRouter.js` (pure; address →
+  domain words, legal first, then books / bank / cheques over employee words, then manpower, then performance / stock; advice words →
+  `mode` advice / both and `depth` explain / assess; no word → the chat's last member, else the area's default) → `runner/team/router.js`
+  (Haiku) → GM. The opinion step `runner/team/advisor.js` (mode advice = alone, both = after the data answer; assess on
+  `JOYA_ADVICE_MODEL` opus with thinking, explain on `JOYA_EXPLAIN_MODEL`; `JOYA_ADVICE_PER_USER_PER_DAY` 40 then the explain model);
+  the knowledge files are DRAFTS marked "טרם נבדק" — the owner's CPA and lawyer must check them. Meta: `team` + `models` (one row per
+  model step with its cost); badge `client/AskBox.js` `TeamBadge`; System page card `TeamUsage` ← `GET /joya/ai/team/usage`
+  (`ai.js` `teamUsage`); live sessions per chat AND member. `chatHistory` items carry `role`. Replay of the stored questions
+  `node runner/scripts/route-replay.mjs` (read only): 304 questions, 100% by the rules, 99% agree with the calcs that ran. Tests
+  `test/test_team_router.mjs`, `runner/test/runner.test.js` (team cases), `npm run eval` routes each fixture and plans with the
+  member's prompt (`--role=gm` = the old single prompt, `--calcs=all` = the member's prompt with every calc). Eval 2026-12-03 with
+  the members' prompts: 182/186, then the 4 misses re-run — 3 were the bookkeeper losing filter params with the bank part BEFORE the
+  books part (fixed: a member's parts come in its own order, the books first), 1 flaky; `f-*` 45/45, `di-*` 4/4, `x-*` 6/6 after.
+  Needs an hq client build on deploy; the runner's `claude` login must have Opus and Haiku. `runner/README.md` → "The AI team".
 - Planner eval: see the books (2026-11-07) for the latest run. Unit 34, runner 12, smoke 63 + 1 known failure ("the raised quantity
   moves the next recommendation" — a weighted median of 8 lists cannot move on one raised list; test/design
   mismatch, not a bug).

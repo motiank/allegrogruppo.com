@@ -56,6 +56,49 @@ function AppVersion({ c }) {
   );
 }
 
+// the AI team's usage (owner 2026-12-03): questions, cost and seconds per member, and the model steps — from the answers' meta
+function TeamUsage({ c }) {
+  const { t, dir } = useT();
+  const r = useLoad(() => api('/ai/team/usage?days=30'), []);
+  if (r.loading && !r.data) return <Card title={t('joya.team.cardTitle', { days: 30 })}><Loading /></Card>;
+  if (r.error) return <Card title={t('joya.team.cardTitle', { days: 30 })}><ErrorBox error={r.error} /></Card>;
+  const d = r.data;
+  if (!d) return null;
+  const money = (x) => (x == null ? '—' : `$${Number(x).toFixed(x >= 10 ? 2 : 3)}`);
+  const row = (x, key, name) => ({
+    key,
+    cells: [
+      { node: name },
+      { num: true, node: Number(x.questions).toLocaleString('en-US') },
+      { num: true, node: Number(x.advice).toLocaleString('en-US') },
+      { num: true, node: money(x.costUsd) },
+      { num: true, node: money(x.avgCostUsd) },
+      { num: true, node: x.avgSeconds },
+      { num: true, node: Number(x.unverified).toLocaleString('en-US') },
+    ],
+  });
+  return (
+    <Card title={t('joya.team.cardTitle', { days: d.days })}>
+      <DataTable
+        dir={dir}
+        head={[t('joya.team.col.member'), t('joya.team.col.questions'), t('joya.team.col.advice'), t('joya.team.col.cost'), t('joya.team.col.avgCost'), t('joya.team.col.seconds'), t('joya.team.col.unverified')]}
+        rows={[...d.roles.map((x) => row(x, x.role, t(`joya.team.role.${x.role}`))), row(d.total, 'total', t('joya.team.total'))]}
+      />
+      {d.models?.length ? (
+        <DataTable
+          dir={dir}
+          head={[t('joya.team.col.step'), t('joya.team.col.model'), t('joya.team.col.calls'), t('joya.team.col.cost'), t('joya.team.col.tokens')]}
+          rows={d.models.map((m) => ({
+            key: `${m.step}|${m.model}`,
+            cells: [{ node: t(`joya.team.step.${m.step}`) }, { node: <bdi dir="ltr">{m.model}</bdi> }, { num: true, node: Number(m.calls).toLocaleString('en-US') }, { num: true, node: money(m.costUsd) }, { num: true, node: `${Number(m.inputTokens).toLocaleString('en-US')} / ${Number(m.outputTokens).toLocaleString('en-US')}` }],
+          }))}
+        />
+      ) : null}
+      <p className={c.note}>{t('joya.team.note')}</p>
+    </Card>
+  );
+}
+
 export default function System() {
   const theme = useTheme();
   const c = useStyles(theme);
@@ -72,6 +115,7 @@ export default function System() {
       {r.loading && !r.data ? <Loading /> : null}
       {r.error ? <ErrorBox error={r.error} /> : null}
       <AppVersion c={c} />
+      <TeamUsage c={c} />
       <BankUpdate />
       <BeecommUpdate onDone={r.reload} />
       <LegalUpdate />

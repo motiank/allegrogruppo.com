@@ -12,7 +12,10 @@
  * Env (names only):
  *   JOYA_HQ_URL        joya-hq API base (default http://<JOYA_HQ_HOST>:<JOYA_HQ_PORT>/api = http://127.0.0.1:4300/api)
  *   JOYA_API_KEY       machine key (X-Joya-Key); with none, joya-hq accepts loopback only
- *   JOYA_MODEL         sonnet
+ *   JOYA_MODEL         sonnet — the data work (plan + write) of every team member
+ *   JOYA_ROUTER_MODEL  haiku — the member router, only when the pure rules (lib/teamRouter.js) give nothing
+ *   JOYA_ADVICE_MODEL  opus — the expert's opinion step for an assessment; JOYA_EXPLAIN_MODEL (sonnet) for an explanation
+ *   JOYA_ADVICE_PER_USER_PER_DAY  40 — more opinions than this in a day run on the explain model
  *   JOYA_POLL_MS       3000
  *   JOYA_CONCURRENCY   2
  *   JOYA_STATE_DIR     working dir for the model calls (hq/runner/state)
@@ -24,9 +27,12 @@ import '../lib/env.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { TriageModel } from './model.js';
-import { PLAN_PROMPT, WRITE_PROMPT, INSTRUCTIONS_VERSION } from './hq-analyst.js';
+import { INSTRUCTIONS_VERSION } from './hq-analyst.js';
 import { handle } from './runner.js';
 import { LiveModel, ChatSessions, SESSION_DEFAULTS } from './session.js';
+import { ROLES, promptsFor } from './team/roster.js';
+import { ROUTER_PROMPT } from './team/router.js';
+import { advisorSystemPrompt } from './team/advisor.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -35,6 +41,10 @@ const cfg = {
   hubUrl: (env.JOYA_HQ_URL ?? `http://${env.JOYA_HQ_HOST || '127.0.0.1'}:${env.JOYA_HQ_PORT || env.PORT || 4300}/api`).replace(/\/$/, ''),
   apiKey: env.JOYA_API_KEY || null,
   model: env.JOYA_MODEL ?? 'sonnet',
+  routerModel: env.JOYA_ROUTER_MODEL ?? 'haiku',
+  adviceModel: env.JOYA_ADVICE_MODEL ?? 'opus',
+  explainModel: env.JOYA_EXPLAIN_MODEL ?? env.JOYA_MODEL ?? 'sonnet',
+  advicePerUserPerDay: Number(env.JOYA_ADVICE_PER_USER_PER_DAY ?? 40),
   pollMs: Number(env.JOYA_POLL_MS ?? 3000),
   concurrency: Number(env.JOYA_CONCURRENCY ?? 2),
   stateDir: env.JOYA_STATE_DIR ?? path.join(here, 'state'),
@@ -58,16 +68,55 @@ async function req(method, p, body) {
 const hub = { get: (p) => req('GET', p), post: (p, b) => req('POST', p, b) };
 
 // Separate empty working dirs: the repo's files must never become part of the context.
-const planner = new TriageModel({ model: cfg.model, workDir: path.join(cfg.stateDir, 'plan'), systemPrompt: PLAN_PROMPT, timeoutMs: 120_000 });
-const writer = new TriageModel({ model: cfg.model, workDir: path.join(cfg.stateDir, 'write'), systemPrompt: WRITE_PROMPT, timeoutMs: 120_000 });
-// the live chat sessions: a claude process per chat that stays alive between its questions
+// The AI team (runner/team, owner 2026-12-03): every member has its own planner and writer (its own prompts, the data
+// model), the router decides the member when the rules cannot, the advisors write the experts' opinions.
+const members = new Map();
+const models = (role) => {
+  const id = ROLES[role] ? role : 'gm';
+  if (!members.has(id)) {
+    const p = promptsFor(id);
+    members.set(id, {
+      planner: new TriageModel({ model: cfg.model, workDir: path.join(cfg.stateDir, `plan-${id}`), systemPrompt: p.plan, timeoutMs: 120_000 }),
+      writer: new TriageModel({ model: cfg.model, workDir: path.join(cfg.stateDir, `write-${id}`), systemPrompt: p.write, timeoutMs: 120_000 }),
+      version: p.version,
+    });
+  }
+  return members.get(id);
+};
+const router = new TriageModel({ model: cfg.routerModel, workDir: path.join(cfg.stateDir, 'route'), systemPrompt: ROUTER_PROMPT, timeoutMs: 30_000 });
+const advisors = new Map();
+const advisor = (depth, role, speciality) => {
+  const key = `${depth}:${role}:${speciality || '-'}`;
+  if (!advisors.has(key)) {
+    // an assessment thinks on the advice model (the CLI's default thinking); an explanation runs on the cheaper model
+    advisors.set(key, new TriageModel({ model: depth === 'assess' ? cfg.adviceModel : cfg.explainModel, workDir: path.join(cfg.stateDir, `advice-${role}${speciality ? `-${speciality}` : ''}`), systemPrompt: advisorSystemPrompt(role, speciality), timeoutMs: 180_000, thinkingTokens: depth === 'assess' ? null : 0 }));
+  }
+  return advisors.get(key);
+};
+// the daily cap of opinions per user (the user is the first part of the chat key); past it the explain model answers
+const adviceCount = new Map();
+const adviceAllowed = (ctx) => {
+  const user = String(ctx.chat?.key || '').split(':')[0] || '-';
+  const day = new Date().toISOString().slice(0, 10);
+  const k = `${user}:${day}`;
+  const n = (adviceCount.get(k) || 0) + 1;
+  adviceCount.set(k, n);
+  if (adviceCount.size > 500) for (const key of adviceCount.keys()) if (!key.endsWith(day)) adviceCount.delete(key);
+  return n <= cfg.advicePerUserPerDay;
+};
+const team = { models, router, advisor, adviceAllowed, log };
+const { planner, writer } = models('gm');
+// the live chat sessions: a claude process per chat AND team member that stays alive between its questions
 const sessions = cfg.liveSessions > 0
   ? new ChatSessions({
       maxSessions: cfg.liveSessions,
       idleMs: cfg.idleMs,
       maxTokens: cfg.maxTokens,
       log,
-      makeModel: (role) => new LiveModel({ model: cfg.model, workDir: path.join(cfg.stateDir, `live-${role}`), systemPrompt: role === 'plan' ? PLAN_PROMPT : WRITE_PROMPT, timeoutMs: 120_000 }),
+      makeModel: (kind, role) => {
+        const p = promptsFor(ROLES[role] ? role : 'gm');
+        return new LiveModel({ model: cfg.model, workDir: path.join(cfg.stateDir, `live-${kind}-${p.role}`), systemPrompt: kind === 'plan' ? p.plan : p.write, timeoutMs: 120_000 });
+      },
     })
   : null;
 
@@ -78,14 +127,14 @@ async function tick() {
     for (const id of ids) {
       if (running.has(id) || running.size >= cfg.concurrency) continue;
       running.add(id);
-      handle({ id, hub, planner, writer, sessions, log, instructionsVersion: INSTRUCTIONS_VERSION }).finally(() => running.delete(id));
+      handle({ id, hub, planner, writer, sessions, log, instructionsVersion: INSTRUCTIONS_VERSION, team }).finally(() => running.delete(id));
     }
   } catch (e) {
     log.error(`poll: ${e.message}`);
   }
 }
 
-log.info(`Joya HQ runner: service ${cfg.hubUrl}, model ${cfg.model}, ${INSTRUCTIONS_VERSION}, poll ${cfg.pollMs} ms, live sessions ${cfg.liveSessions}${cfg.apiKey ? '' : ' (no JOYA_API_KEY: loopback only)'}`);
+log.info(`Joya HQ runner: service ${cfg.hubUrl}, model ${cfg.model} (router ${cfg.routerModel}, opinions ${cfg.adviceModel} / ${cfg.explainModel}), team ${Object.keys(ROLES).join(', ')}, GM ${INSTRUCTIONS_VERSION}, poll ${cfg.pollMs} ms, live sessions ${cfg.liveSessions}${cfg.apiKey ? '' : ' (no JOYA_API_KEY: loopback only)'}`);
 tick();
 setInterval(tick, cfg.pollMs);
 // free the memory of the idle sessions even when no question comes

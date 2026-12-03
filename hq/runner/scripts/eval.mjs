@@ -12,9 +12,10 @@ import { readFileSync, writeFileSync, mkdirSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { TriageModel } from '../model.js';
-import { PLAN_PROMPT, INSTRUCTIONS_VERSION } from '../hq-analyst.js';
-import { planPrompt, parseJsonObject, cleanPlan } from '../runner.js';
+import { INSTRUCTIONS_VERSION } from '../hq-analyst.js';
+import { planPrompt, parseJsonObject, cleanPlan, decideRoute } from '../runner.js';
 import { catalogue } from '../../src/services/ai.js';
+import { promptsFor, calcsFor } from '../team/roster.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split('=')[1] ?? d;
@@ -23,7 +24,15 @@ mkdirSync(stateDir, { recursive: true });
 const { contexts, capturedAt } = JSON.parse(readFileSync(path.join(here, '../eval/contexts.json'), 'utf8'));
 const fixtures = JSON.parse(readFileSync(path.join(here, '../eval/fixtures.json'), 'utf8')).fixtures.filter((f) => !arg('only') || f.key.includes(arg('only')));
 const modelName = arg('model', process.env.JOYA_MODEL ?? 'sonnet');
-const model = new TriageModel({ model: modelName, workDir: path.join(stateDir, 'plan-eval'), systemPrompt: PLAN_PROMPT, timeoutMs: 120_000 });
+// the AI team (2026-12-03): every fixture is first routed to its member (the pure rules, as the runner does; no model
+// router here — an unrouted question is the GM's) and planned with THAT member's prompt and calcs, as production runs it.
+// --role=gm plans everything with the GM's full prompt (the old single analyst).
+const forceRole = arg('role', null);
+const planners = new Map();
+const plannerFor = (role) => {
+  if (!planners.has(role)) planners.set(role, new TriageModel({ model: modelName, workDir: path.join(stateDir, `plan-eval-${role}`), systemPrompt: promptsFor(role).plan, timeoutMs: 120_000 }));
+  return planners.get(role);
+};
 
 /** 'a|b' in a label accepts either; numbers compare as numbers; "10:00" matches "10:00:00"; a list = the same values in any order. */
 function same(actual, expected) {
@@ -123,10 +132,17 @@ function contextFor(f) {
 async function runOne(f) {
   const started = Date.now();
   try {
-    const r = await model.call(planPrompt(contextFor(f)));
+    const ctx = contextFor(f);
+    const { route } = await decideRoute(ctx, null);
+    const role = forceRole || route.role;
+    // f.expect.route: the member the rules must choose ({ role, mode?, speciality? }) — graded without the model
+    const fails = [];
+    if (f.expect.route) for (const [k, v] of Object.entries(f.expect.route)) if (route[k] !== v) fails.push(`route.${k} ${route[k]} ≠ ${v}`);
+    // --calcs=all: the member's prompt with EVERY calc (to tell a prompt effect from a calc-list effect)
+    const r = await plannerFor(role).call(planPrompt({ ...ctx, calculations: arg('calcs') === 'all' ? ctx.calculations : calcsFor(role, ctx.calculations) }));
     const plan = cleanPlan(parseJsonObject(r.text));
-    const fails = grade(f, plan);
-    return { key: f.key, ok: !fails.length, fails, plan, ms: Date.now() - started, costUsd: r.costUsd };
+    fails.push(...grade(f, plan));
+    return { key: f.key, ok: !fails.length, fails, plan, role, mode: route.mode, ms: Date.now() - started, costUsd: r.costUsd };
   } catch (e) {
     return { key: f.key, ok: false, fails: [`error: ${e.message}`], ms: Date.now() - started };
   }
@@ -141,7 +157,7 @@ await Promise.all(
     for (let f = queue.shift(); f; f = queue.shift()) {
       const r = await runOne(f);
       results.push(r);
-      console.log(`  ${r.ok ? 'ok  ' : 'FAIL'} ${f.key.padEnd(22)} ${String(r.ms).padStart(6)} ms${r.ok ? '' : `\n         ${r.fails.join('\n         ')}`}`);
+      console.log(`  ${r.ok ? 'ok  ' : 'FAIL'} ${f.key.padEnd(22)} ${String(r.role || '').padEnd(10)} ${String(r.ms).padStart(6)} ms${r.ok ? '' : `\n         ${r.fails.join('\n         ')}`}`);
     }
   }),
 );

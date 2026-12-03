@@ -199,7 +199,7 @@ CREATE TABLE IF NOT EXISTS joya_ai_requests (
   username VARCHAR(255) NOT NULL,
   location_id VARCHAR(64) NULL,
   context_kind ENUM('GENERAL','ORDER_LIST','STAFFING_PLAN','AREA') NOT NULL DEFAULT 'GENERAL',
-  context_id BIGINT NULL,                         -- AREA: 1 stock and purchasing, 2 manpower, 3 performance
+  context_id BIGINT NULL,                         -- AREA: 1 stock and purchasing, 2 manpower, 3 performance, 4 bank, 5 accounting, 6 payments, 7 legal, 8 GM (services/ai.js AREAS)
   question TEXT NOT NULL,
   status ENUM('THINKING','ANSWERED','FAILED') NOT NULL DEFAULT 'THINKING',
   calcs_json JSON NULL,                           -- [{ calc, params, result, period, source }]

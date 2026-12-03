@@ -1,0 +1,115 @@
+// Which team member answers a question (owner 2026-12-03: the team — GM, bookkeeper, CPA, payroll accountant, lawyer —
+// is invisible; the question's WORDS choose the member, not the menu area: people ask bank questions from the stock
+// chat). Pure: no DB, no model. Used by the runner (runner/runner.js) before the planner, and by the tests.
+//
+// Order: (1) an address at the start ("רו"ח, …", "עו"ד …", "@gm") wins; (2) the domain words — legal first, then the
+// books / bank / cheques (they win over employee words: "the cheques of the employees" is the bookkeeper's), then
+// manpower, then performance / stock (the GM's); (3) no domain word: a short follow-up keeps the member of the chat's
+// last answer, else the AREA's default member; (4) nothing → null = ask the model (runner/team/router.js, Haiku).
+// A member the user may not ask falls back to the GM (runner/team/roster.js roleAllowed) — the GM has every part.
+//
+// mode: 'data' = numbers and facts (the normal plan → compute → write); 'advice' = a professional question that needs no
+// data ("מה זה טופס 101"); 'both' = data first, then the expert's opinion on it. depth: 'explain' (what a term or a
+// procedure is — Sonnet) / 'assess' (a judgement on our own case, a risk, a recommendation — Opus).
+
+const H = (s) => new RegExp(s, 'iu');
+
+// (1) an address at the start of the question, or "@name" anywhere
+const ADDRESS = [
+  // an abbreviation needs its quote mark: "עוד" is not עו"ד, "רוח" is not רו"ח
+  ['cpa', H(String.raw`^\s*(רו["”״'׳’]ח|רואה חשבון|רואת חשבון|cpa|accountant)[\s,:!-]|@(רו["”״'׳’]?ח|cpa)`)],
+  ['lawyer', H(String.raw`^\s*(עו["”״'׳’]ד|עורך דין|עורכת דין|lawyer|attorney)[\s,:!-]|@(עו["”״'׳’]?ד|lawyer)`)],
+  ['payroll', H(String.raw`^\s*(חשב(ת)? שכר|חשבת שכר|payroll)[\s,:!-]|@(חשב שכר|payroll)`)],
+  ['bookkeeper', H(String.raw`^\s*(הנה["”״'׳’]ח|מנהל(ת)? חשבונות|bookkeeper)[\s,:!-]|@(הנה["”״'׳’]?ח|bookkeeper)`)],
+  ['gm', H(String.raw`^\s*(מנכ["”״'׳’]?ל|gm)[\s,:!-]|@(מנכ["”״'׳’]?ל|gm)`)],
+];
+
+// (2) domain words. Hebrew letters are not \w for the regex, so "(?![א-ת])" ends a Hebrew word.
+const W = String.raw;
+// the start of a Hebrew word, with the one- or two-letter prefixes (ב, ה, ל, מ, ו, ש, כש…) allowed: "בתיק" and "ובתיק" are the
+// word תיק, "אפשר" is not פש"ר and "מתיקון" is not תיק (the word's end is checked by the caller's (?![א-ת]))
+const B = W`(^|[^א-ת])(?:[בהלמושכ]{1,2})?`;
+const LEGAL = H(W`תביע(ה|ות)|` + B + W`תיק(ים)?(?![א-ת])|פסק(י)? דין|פסה["”״'׳’]?ד|בית (ה)?משפט|בית (ה)?דין|נט המשפט|` + B + W`דיון(ים)?(?![א-ת])|כתב (תביעה|הגנה|אישום)|` + B + W`שופט|ערעור|מעצר|חקירה|משטרה|הסדר טיעון|צו (מניעה|עיקול)|` + B + W`עיקול|` + B + W`פש["”״'׳’]ר(?![א-ת])|` + B + W`חדל["”״'׳’]?ת(?![א-ת])|הוצאה לפועל|הוצל["”״'׳’]?פ|` + B + W`תובע|` + B + W`נתבע|` + B + W`בורר|` + B + W`פשרה|lawsuit|court|verdict|hearing|indictment|arrest|appeal|plaintiff|defendant|litigation|legal`);
+const CRIMINAL = H(W`מעצר|חקירה|משטרה|כתב אישום|הסדר טיעון|פלילי|עביר(ה|ות)|נאשם|פרקליט|תביעה פלילית|שחרור בערובה|ערובה|criminal|arrest|indictment|police|prosecut|bail|offen[cs]e`);
+const TAX = H(W`מס הכנסה|מע["”״'׳’]?מ(?![א-ת])|רשות המיסים|רשות המסים|פקיד שומה|שומ(ה|ות)(?![א-ת])|השגה|מקדמות|ניכוי במקור|מיסים|מיסוי|ביטוח לאומי|tax|vat|assessment`);
+const BOOKS = H(W`ספרים(?![א-ת])|בספרים|הנהלת חשבונות|הנה["”״'׳’]?ח|חשבשבת|כרטסת|כרטיס (חשבון|ספק|לקוח)|פקוד(ת|ות) יומן|מאזן|רווח והפסד|רו["”״'׳’]?ה(?![א-ת])|גיול|חוב(ות)?(?![א-ת])|ספק(ים)?(?![א-ת])|חשבונית|חשבוניות|התאמ(ת|ות) בנק|שיק(ים)?(?![א-ת])|שקים|צ['׳’]?ק(ים)?(?![א-ת])|שקל["”״'׳’]?פ|שק["”״'׳’]?לפ|מע["”״'׳’]?מ(?![א-ת])|ניכוי במקור|מספר(י)? הקצאה|פריוריטי|מאזן בוחן|תזרים|חברות הקבוצה|בעלי מניות|דיבידנד|משיכ(ת|ות) בעלים|מס חברות|מס הכנסה|מקדמות|מיסוי|מיסים|הלוואו?ת|dividend|invoice|ledger|reconcil|cheque|checks?(?! (in|out))|aging|supplier|trial balance|p&l|profit|cash ?flow|intercompany|withholding|books`);
+const BANK = H(W`בנק(?![א-ת])|בבנק|חשבון (ה)?בנק|עו["”״'׳’]?ש|הפקד|נכנס לחשבון|יכנס לחשבון|ייכנס|העבר(ה|ות)(?![א-ת])|הוראת קבע|הוראות קבע|מקס(?![א-ת])|מקס איט|ישראכרט|אמריקן אקספרס|אמקס|חברות האשראי|כרטיסי אשראי|אשראי(?![א-ת])|wolt|וולט|bank|deposit|transfer|standing order|credit card|card compan`);
+const PAYMENTS = H(W`^\s*(ת)?שלם ל|תשלם|שלם ל|תזיז (את )?(ה)?תשלום|בטל (את )?(ה)?תשלום|תשלומים מתוכננים|העברות מתוכננות|מה לשלם|תשלומים (ל)?(היום|השבוע|החודש)|\bpay (to|the)|planned payments|payments due`);
+const MANPOWER = H(W`עובד(ים|ת|ות)?(?![א-ת])|מלצר|טבח|שף(?![א-ת])|ברמן|משמר(ת|ות)|שעות (עבודה|נוספות)|שעות נוספות|שכר(?![א-ת])|תלוש|מיכפל|שקלולית|נוכחות|שעון|סידור עבודה|כו?ח אדם|כ["”״'׳’]?א(?![א-ת])|מי עזב|עזב(ו)?(?![א-ת])|התפטר|פיטור|פוטר|טופס 101|101(?!\d)|פיצויים|הבראה|חופש(ה|ת)|מחלה|פנסיה|הודעה מוקדמת|גמר חשבון|שכר מינימום|מינימום|צו הרחבה|employee|staff|waiter|cook|chef|shift|wage|salary|payroll|attendance|overtime|severance|pension|vacation|sick|hiring|fired`);
+const PERFORMANCE = H(W`הכנס(ה|ות)(?![א-ת])|מכירות|מכרנו|פדיון|מחזור(ים)?(?![א-ת])|סועדים|ממוצע ל(יום|סועד|חשבון)|דשבורד|ביצועי(ם)?(?![א-ת])|עמוס(ה|ים|ות)?(?![א-ת])|busiest|קופה|ביקום|beecomm|revenue|sales|diners|dashboard|performance|תן ביס|10bis|סודקסו|מולטיפס|הקפה(?![א-ת])|טיפים|tips|מנות|dish`);
+const STOCK = H(W`הזמנ(ה|ות)(?![א-ת])|רשימת (ה)?הזמנ|מלאי|חוסר(ים)?(?![א-ת])|מצרכים|רכש|order list|stock|inventory|shortage|purchas`);
+
+// mode and depth
+const ADVICE = H(W`האם (מותר|חייב(ים)?|צריך|אפשר|כדאי|מגיע|חוקי|נכון)|מה (החוק|הדין|הסיכון|הסיכונים|כדאי|עדיף|ההשלכות|המשמעות|ההליך|הפרוצדורה|האפשרויות|הזכויות|החובות|עושים|לעשות)|איך (מחשבים|לחשב|נוהגים|כדאי|צריך|מתמודדים|להתמודד|עובד(ת)? ה?חוק)|מה עושים|מה לעשות|תעזור לי|עזור לי|תעזרי לי|איך בונים|מה חשוב|help me|how to build|חוקי(ת)?(?![א-ת])|על פי (ה)?חוק|לפי (ה)?חוק|ייעוץ|יעוץ|המלצה|תמליץ|תייעץ|תסביר|הסבר(?![א-ת])|מה זה|מהו(?![א-ת])|מהי(?![א-ת])|מה ההבדל|מה המשמעות|זכאי|זכאות|מגיע ל|חובה(?![א-ת])|is it (legal|allowed|required|ok)|what (is|are) the (law|rules?|risks?|options?|procedure)|what (is|does) .* mean|how (do|should) (i|we)|should (i|we)|advi[cs]e|recommend|explain|what to do|entitled`);
+const EXPLAIN_ONLY = H(W`^(מה זה|מהו|מהי|מה ההבדל בין|מה המשמעות של|תסביר( לי)?( מה זה)?|הסבר( לי)?|what is|what does .* mean|explain)(?![א-ת])`);
+const ASSESS = H(W`האם (מגיע|כדאי|חייב|צריך|מותר|אפשר|חוקי|נכון)|מה (הסיכון|הסיכונים|כדאי|עדיף|ההשלכות|עושים|לעשות)|איך (להתמודד|מתמודדים|כדאי|צריך)|תמליץ|המלצה|מה לעשות|שלנו(?![א-ת])|אצלנו|במקרה שלנו|should (i|we)|risk|recommend|what to do|our case|in our`);
+
+const AREA_DEFAULT = { ACCOUNTING: 'bookkeeper', BANK: 'bookkeeper', PAYMENTS: 'bookkeeper', MANPOWER: 'payroll', LEGAL: 'lawyer', PERFORMANCE: 'gm', STOCK: 'gm', GM: 'gm' };
+
+export const ROLE_IDS = ['gm', 'bookkeeper', 'cpa', 'payroll', 'lawyer'];
+
+function speciality(s) {
+  if (CRIMINAL.test(s)) return 'criminal';
+  if (TAX.test(s)) return 'tax';
+  return 'business';
+}
+
+/** The opinion step of a question: { mode, depth } — 'data' when the question asks for data only. */
+export function adviceOf(question) {
+  const s = String(question || '');
+  if (!ADVICE.test(s)) return { mode: 'data', depth: null };
+  const explain = EXPLAIN_ONLY.test(s) && !ASSESS.test(s);
+  const depth = explain ? 'explain' : 'assess';
+  // an explanation needs no data; every other opinion stands on the data first (the member's own calcs)
+  const mode = explain ? 'advice' : 'both';
+  return { mode, depth };
+}
+
+/**
+ * @param {string} question
+ * @param {{ area?: string|null, attachment?: boolean, lastRole?: string|null }} o
+ *   area = the menu area the question was asked in (STOCK … LEGAL, GM) or null; attachment = a file is attached (a כרטסת);
+ *   lastRole = the member that answered the chat's previous question.
+ * @returns {{ role, mode, depth, speciality, teams, by } | null}  null = no rule applies (ask the model)
+ */
+export function routeByRules(question, { area = null, attachment = false, lastRole = null } = {}) {
+  const s = String(question || '').trim();
+  if (!s) return null;
+  const adv = adviceOf(s);
+  const done = (role, by, extra = {}) => ({ role, mode: ROLE_HAS_ADVICE.has(role) ? adv.mode : 'data', depth: ROLE_HAS_ADVICE.has(role) && adv.mode !== 'data' ? adv.depth : null, speciality: role === 'lawyer' ? speciality(s) : null, teams: [TEAM_OF[role]], by, ...extra });
+  // (1) an address
+  for (const [role, re] of ADDRESS) if (re.test(s)) return done(role, 'address');
+  // (2) the domain words
+  if (attachment) return done('bookkeeper', 'attachment');
+  const hits = { legal: LEGAL.test(s), books: BOOKS.test(s), bank: BANK.test(s), payments: PAYMENTS.test(s), manpower: MANPOWER.test(s), performance: PERFORMANCE.test(s), stock: STOCK.test(s) };
+  if (hits.legal) return done('lawyer', 'rules');
+  if (hits.books || hits.bank || hits.payments) {
+    // a professional question about the books, tax or the company → the CPA; the data itself → the bookkeeper
+    if (adv.mode !== 'data' && !hits.payments) return done('cpa', 'rules');
+    return done('bookkeeper', 'rules');
+  }
+  // two of manpower / performance / stock at once ("ביצועי מלצרים", "the busiest shifts") = the GM's
+  if ([hits.manpower, hits.performance, hits.stock].filter(Boolean).length > 1) return done('gm', 'rules');
+  if (hits.manpower) return done('payroll', 'rules');
+  if (hits.performance || hits.stock) return done('gm', 'rules');
+  // (3) no domain word: the chat goes on with the member that answered its last question ("ובאוקטובר", "אפשר את הצילום")
+  if (lastRole && ROLE_IDS.includes(lastRole)) return done(lastRole, 'follow-up');
+  if (area && AREA_DEFAULT[area]) return done(AREA_DEFAULT[area], 'area');
+  return null;
+}
+
+const ROLE_HAS_ADVICE = new Set(['cpa', 'payroll', 'lawyer']);
+const TEAM_OF = { gm: 'management', bookkeeper: 'accounting', cpa: 'accounting', payroll: 'accounting', lawyer: 'legal' };
+
+/** A model's answer (runner/team/router.js) made safe: unknown values fall back. */
+export function normalizeRoute(x, question = '') {
+  if (!x || typeof x !== 'object') return null;
+  const role = ROLE_IDS.includes(x.role) ? x.role : 'gm';
+  const adv = adviceOf(question);
+  const mode = ROLE_HAS_ADVICE.has(role) && ['data', 'advice', 'both'].includes(x.mode) ? x.mode : ROLE_HAS_ADVICE.has(role) ? adv.mode : 'data';
+  const depth = mode === 'data' ? null : ['explain', 'assess'].includes(x.depth) ? x.depth : adv.depth || 'assess';
+  const spec = role === 'lawyer' ? (['criminal', 'business', 'tax'].includes(x.speciality) ? x.speciality : speciality(question)) : null;
+  return { role, mode, depth, speciality: spec, teams: [TEAM_OF[role]], by: 'model' };
+}
+
+export const TEAM_OF_ROLE = TEAM_OF;

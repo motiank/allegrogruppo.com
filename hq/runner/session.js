@@ -103,7 +103,7 @@ export class LiveModel {
 export const SESSION_DEFAULTS = { maxSessions: 6, idleMs: 30 * 60_000, maxTokens: 150_000 };
 
 export class ChatSessions {
-  /** makeModel(role: 'plan' | 'write') → a LiveModel-like object { call, close, alive, contextTokens } */
+  /** makeModel(kind: 'plan' | 'write', teamRole) → a LiveModel-like object { call, close, alive, contextTokens } */
   constructor({ makeModel, maxSessions = SESSION_DEFAULTS.maxSessions, idleMs = SESSION_DEFAULTS.idleMs, maxTokens = SESSION_DEFAULTS.maxTokens, log = {}, now = () => Date.now() }) {
     Object.assign(this, { makeModel, maxSessions, idleMs, maxTokens, log, now });
     this.sessions = new Map(); // key → session
@@ -137,7 +137,8 @@ export class ChatSessions {
       if (!idle) return null;
       this.drop(idle, 'room for a new chat');
     }
-    s = { key: chat.key, planner: this.makeModel('plan'), writer: this.makeModel('write'), firstId: requestId, handled: new Set(), sent: { plan: {}, write: {} }, pastResults: [], lastAnswer: null, turns: 0, lastUsed: this.now(), busy: false };
+    // chat.role: the team member of the session (runner/team) — its own prompts; the key already carries it
+    s = { key: chat.key, role: chat.role || null, planner: this.makeModel('plan', chat.role || null), writer: this.makeModel('write', chat.role || null), firstId: requestId, handled: new Set(), sent: { plan: {}, write: {} }, pastResults: [], lastAnswer: null, turns: 0, lastUsed: this.now(), busy: false };
     this.sessions.set(chat.key, s);
     this.log.info?.(`[joya] live session opened for ${chat.key} (${this.sessions.size} live)`);
     return this.take(s);

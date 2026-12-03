@@ -772,6 +772,20 @@ rules of its area (`context.teamRules`; a page chat with no area gets all of the
 ids in `meta.teamRules`. A rule never overrides the hard rules (no computed numbers, no saved changes, nothing sent).
 "Show the rules" → calc `team_rules`. Eval: fixtures `r-*`.
 
+### The AI team (2026-12-03)
+
+The analyst became a team: **מנכ"ל** (GM), **מנהל/ת חשבונות** (bookkeeper), **רו"ח** (CPA), **חשב/ת שכר** (payroll accountant) and
+**עו"ד** (lawyer — criminal, business or tax). The team is invisible: the words of the question choose the member, in whatever chat
+it was asked (`lib/teamRouter.js`; "רו"ח, …" or "עו"ד, …" at the start addresses a member directly), and the answer carries a badge
+"ענה: …". Each member plans and writes with its own, smaller prompt and sees only its own calculations (`runner/team/`,
+`lib/calcGroups.js`); the GM has everything and answers cross-area and unclear questions — the new menu item **מנכ"ל** (chain admin)
+is its chat. The CPA, the payroll accountant and the lawyer add a professional assessment when the question asks for one ("האם
+מגיע…", "מה הסיכון…", "מה זה…"): an explanation on Sonnet, an assessment of our own case on Opus, from a knowledge file of Israeli
+rules (`runner/team/knowledge/*.md` — drafts the firm's CPA and lawyer must check) and the computed data; every assessment ends
+with the member's fixed line that it is not a substitute for the human professional. The CPA and the lawyer answer the chain admin
+only; the payroll accountant anyone with payroll access; a member the user may not ask falls back to the GM. The System page shows
+the team's usage (questions, cost, seconds per member and per model step). Details: `runner/README.md` → "The AI team".
+
 ### Legal (משפטי) — the owners' court cases
 
 Main-menu area for the chain admin (owner 2026-11-18). The data is the legal archive in Google Drive — court papers from

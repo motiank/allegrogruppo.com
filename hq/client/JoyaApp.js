@@ -80,7 +80,7 @@ function navGroups(isAdmin, isAccountant) {
         ['/stock', 'joya.nav.stock'],
         ['/people', 'joya.nav.manpower'],
         ['/performance', 'joya.nav.performance'],
-        ...(isAdmin ? [['/bank', 'joya.nav.bank'], ['/bank/lines', 'joya.nav.bankLines'], ['/accounting', 'joya.nav.accounting'], ['/payments', 'joya.nav.payments'], ['/cheques', 'joya.nav.cheques'], ['/invoices', 'joya.nav.invoices'], ['/legal', 'joya.nav.legal'], ['/system', 'joya.nav.system']] : []),
+        ...(isAdmin ? [['/gm', 'joya.nav.gm'], ['/bank', 'joya.nav.bank'], ['/bank/lines', 'joya.nav.bankLines'], ['/accounting', 'joya.nav.accounting'], ['/payments', 'joya.nav.payments'], ['/cheques', 'joya.nav.cheques'], ['/invoices', 'joya.nav.invoices'], ['/legal', 'joya.nav.legal'], ['/system', 'joya.nav.system']] : []),
       ],
     },
   ];
@@ -217,6 +217,7 @@ function Shell() {
         <Route path="stock" element={<Area area="stock" />} />
         <Route path="people" element={<Area area="people" />} />
         <Route path="performance" element={<Area area="performance" />} />
+        <Route path="gm" element={me.isAdmin ? <Area area="gm" /> : <Navigate to="/" replace />} />
         <Route path="bank" element={me.isAdmin ? <Area area="bank" /> : <Navigate to="/" replace />} />
         <Route path="bank/lines" element={me.isAdmin ? <BankLines /> : <Navigate to="/" replace />} />
         <Route path="accounting" element={me.isAdmin ? <Area area="accounting" /> : <Navigate to="/" replace />} />

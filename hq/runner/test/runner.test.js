@@ -285,4 +285,162 @@ await t('live session: a failed request closes the session', async () => {
   assert.equal(pool.sessions.size, 0);
 });
 
+
+// ---------------------------------------------------------------- the AI team (runner/team, 2026-12-03)
+console.log('the AI team');
+function teamHub({ question, area = null, user = { role: 'CHAIN_ADMIN', payroll: true }, history = [], results = [] } = {}) {
+  const calls = [];
+  return {
+    calls,
+    async get() {
+      return {
+        request: { id: 7, question, lang: 'he', contextKind: area ? 'AREA' : 'GENERAL', ...(area ? { area } : {}) },
+        user,
+        today: '2026-12-03',
+        locations: [{ id: 1, name: 'A' }],
+        shifts: [],
+        roles: [],
+        calculations: [
+          { name: 'employees', group: 'manpower', params: {}, about: 'e' },
+          { name: 'pnl', group: 'finance', params: {}, about: 'p' },
+          { name: 'legal_case', group: 'legal', params: {}, about: 'l' },
+          { name: 'team_rules', group: 'general', params: {}, about: 't' },
+        ],
+        history,
+        object: null,
+      };
+    },
+    async post(p, body) {
+      calls.push(['POST', p, body]);
+      if (p.endsWith('/claim')) return { claimed: true };
+      if (p.endsWith('/compute')) return { results, proposal: null };
+      return { ok: true };
+    },
+  };
+}
+function fakeTeam({ planText = '{"calcs":[]}', writeText = 'תשובה', adviceText = 'חוות דעת', routeText = null, allowed = true } = {}) {
+  const made = {};
+  const mk = (name, text) => ({ name, calls: [], async call(prompt) { this.calls.push(prompt); return { text, costUsd: 0.01, model: name, inputTokens: 10, outputTokens: 5 }; } });
+  return {
+    made,
+    models(role) {
+      made[role] ??= { planner: mk(`plan-${role}`, planText), writer: mk(`write-${role}`, writeText), version: `v-${role}` };
+      return made[role];
+    },
+    router: routeText ? mk('haiku', routeText) : null,
+    advisor(depth, role, spec) {
+      const k = `advice-${depth}-${role}${spec ? `-${spec}` : ''}`;
+      made[k] ??= mk(k, adviceText);
+      return made[k];
+    },
+    adviceAllowed: () => allowed,
+    log: {},
+  };
+}
+const answerPosted = (hub) => hub.calls.find(([, p]) => p.endsWith('/answer'))[2];
+
+await t('team: a manpower question goes to the payroll member — its own prompts, only its calcs, meta.team and meta.models', async () => {
+  const hub = teamHub({ question: 'כמה עובדים פעילים יש ברעננה', area: 'STOCK' });
+  const team = fakeTeam({ planText: '{"calcs":[{"calc":"employees","params":{}}]}' });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.route.role, 'payroll');
+  assert.ok(team.made.payroll && !team.made.gm);
+  const plan = team.made.payroll.planner.calls[0];
+  assert.ok(plan.includes('"employees"') && plan.includes('"team_rules"') && !plan.includes('"pnl"') && !plan.includes('"legal_case"'));
+  const a = answerPosted(hub);
+  assert.equal(a.meta.team.role, 'payroll');
+  assert.equal(a.meta.team.mode, 'data');
+  assert.equal(a.meta.team.badge, 'חשב/ת שכר');
+  assert.equal(a.meta.instructionsVersion, 'v-payroll');
+  assert.deepEqual(a.meta.models.map((m) => m.step), ['plan', 'write']);
+  assert.equal(a.meta.costUsd, 0.02);
+  assert.equal(a.answer, 'תשובה');
+});
+
+await t('team: an explanation runs the advisor alone (no planner, no writer) and gets the title and the closing line', async () => {
+  const hub = teamHub({ question: 'מה זה טופס 101' });
+  const team = fakeTeam({ adviceText: 'טופס 101 הוא כרטיס עובד.' });
+  await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.ok(!team.made.payroll.planner.calls.length && !team.made.payroll.writer.calls.length);
+  const adv = team.made['advice-explain-payroll'];
+  assert.equal(adv.calls.length, 1);
+  assert.ok(adv.calls[0].includes('EXPLANATION') && adv.calls[0].includes('no data step'));
+  const compute = hub.calls.find(([, p]) => p.endsWith('/compute'))[2];
+  assert.deepEqual(compute.calcs, []);
+  const a = answerPosted(hub);
+  assert.ok(a.answer.startsWith('הערכת חשב/ת השכר:\nטופס 101 הוא כרטיס עובד.\n') && a.answer.includes('אינה תחליף'));
+  assert.equal(a.meta.team.mode, 'advice');
+  assert.equal(a.meta.team.depth, 'explain');
+  assert.deepEqual(a.meta.models.map((m) => m.step), ['advice']);
+});
+
+await t('team: an assessment = the data answer, then the opinion on it (results and the data answer in the prompt); numbers checked over the whole text', async () => {
+  const hub = teamHub({ question: 'האם מגיע לסוחייב פיצויים ומה הסכום?', results: [{ calc: 'employees', params: {}, result: { wage: 6500 } }] });
+  const team = fakeTeam({ planText: '{"calcs":[{"calc":"employees","params":{}}]}', writeText: 'השכר 6,500 ₪.', adviceText: 'מגיע לו 13,000 ₪ (= 2 × 6,500) — ואולי 9,999.' });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  const adv = team.made['advice-assess-payroll'];
+  assert.ok(adv.calls[0].includes('ASSESSMENT') && adv.calls[0].includes('<results>') && adv.calls[0].includes('<data_answer>') && adv.calls[0].includes('השכר 6,500'));
+  const a = answerPosted(hub);
+  assert.ok(a.answer.startsWith('השכר 6,500 ₪.\n\nהערכת חשב/ת השכר:'));
+  assert.deepEqual(a.meta.models.map((m) => m.step), ['plan', 'write', 'advice']);
+  assert.ok(out.unverified.includes('9,999') && !out.unverified.includes('13,000'));
+});
+
+await t('team: past the daily cap the opinion runs on the explain model and meta says capped', async () => {
+  const hub = teamHub({ question: 'מה הסיכון אם לא נשלם מע"מ בזמן?' });
+  const team = fakeTeam({ allowed: false });
+  await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.ok(team.made['advice-explain-cpa'] && !team.made['advice-assess-cpa']);
+  assert.equal(answerPosted(hub).meta.team.capped, true);
+});
+
+await t('team: a member the user may not ask → the GM answers (data only) and meta names who it was for', async () => {
+  const hub = teamHub({ question: 'מה הסיפור עם בלודמן בתיק?', user: { role: 'LOCATION_MANAGER', payroll: true } });
+  const team = fakeTeam();
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.route.role, 'gm');
+  assert.equal(out.route.wanted, 'lawyer');
+  assert.ok(team.made.gm.planner.calls[0].includes('"legal_case"')); // the GM sees every calc the user may run (the hub filtered them already)
+  assert.equal(answerPosted(hub).meta.team.wanted, 'lawyer');
+});
+
+await t('team: no rule applies → the model router decides; a bad answer → the GM', async () => {
+  const hub = teamHub({ question: 'תן לי את זה בטבלה' });
+  const team = fakeTeam({ routeText: '{"role":"bookkeeper","mode":"data"}' });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.route.role, 'bookkeeper');
+  assert.equal(out.route.by, 'model');
+  assert.ok(team.router.calls[0].includes('"question":"תן לי את זה בטבלה"'));
+  assert.deepEqual(answerPosted(hub).meta.models.map((m) => m.step), ['route', 'plan', 'write']);
+  const hub2 = teamHub({ question: 'תן לי את זה בטבלה' });
+  const team2 = fakeTeam({ routeText: 'not json at all' });
+  const out2 = await handle({ id: 7, hub: hub2, planner: model('x'), writer: model('x'), log: {}, team: team2 });
+  assert.equal(out2.route.role, 'gm');
+});
+
+await t('team: a follow-up with no domain word keeps the member of the chat\'s last answer', async () => {
+  const hub = teamHub({ question: 'ובאוקטובר', area: 'MANPOWER', history: [{ question: 'שקלפ', calcs: [], role: 'bookkeeper' }] });
+  const team = fakeTeam();
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.route.role, 'bookkeeper');
+  assert.equal(out.route.by, 'follow-up');
+});
+
+await t('team: live sessions are per chat AND member (the key carries the role, the models get it)', async () => {
+  const state = { answered: [] };
+  const hub = liveHub(state);
+  const roles = [];
+  const pool = new ChatSessions({
+    maxSessions: 4,
+    makeModel: (kind, role) => {
+      roles.push(`${kind}:${role}`);
+      return { alive: true, contextTokens: 0, calls: [], close() { this.alive = false; }, async call(prompt) { this.calls.push(prompt); return { text: kind === 'plan' ? '{"calcs":[]}' : 'ok' }; } };
+    },
+  });
+  const team = fakeTeam();
+  await handle({ id: 50, hub, planner: model('x'), writer: model('x'), sessions: pool, log: {}, team });
+  assert.deepEqual(roles, ['plan:gm', 'write:gm']); // "q50" has no domain word, the hub's chat has no area → the router is null → the GM
+  assert.ok(pool.sessions.has('u:AREA:5:-:gm'));
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

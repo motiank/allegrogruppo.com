@@ -425,6 +425,13 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   scripts/test_invoice_archive.js`, `scripts/test_finance_api.js`. On 2026-12-03 the archive held 2,661 files in 11 folders
   (פסטה לינה 1,358: 80 suppliers, 10 customers). Deployed 2026-12-03 (`221172e`: pull, `allegro-admin` restarted, hq build, `joya-hq` +
   `joya-runner` restarted; the endpoint and a file stream answered on the droplet).
+- **The AI team in Joya HQ** (2026-12-03, owner: "extend the team: a GM, an accounting team — CPA, accountant, payroll accountant —
+  experts in the Israeli rules, a legal team — criminal, business and tax law; best results and the most efficient token usage, use
+  the models with care"): the one analyst became five members (`hq/runner/team/`), the question's words choose the member
+  (`hq/lib/teamRouter.js`), each member has its own smaller prompt and calc list, the experts add an assessment (Opus) or an
+  explanation (Sonnet) from draft knowledge files the firm's CPA and lawyer must check, a badge under every answer, a GM chat
+  (menu item מנכ"ל) and a team-usage card on the System page. No admin change. Details `hq/CLAUDE.md` → "The AI team",
+  `hq/runner/README.md`. Deploy: pull, hq build, `joya-hq` + `joya-runner` restarted; the runner's `claude` login needs Opus and Haiku.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.
