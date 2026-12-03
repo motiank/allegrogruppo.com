@@ -423,7 +423,8 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   picture streamed, only ids in an index — `invoiceDrive.js` `readInvoiceFile`). Joya: calc `drive_invoices`, menu item "ארכיון
   חשבוניות" → page `/invoices`, files at `/api/joya/invoices/file/:id` (`hq/CLAUDE.md`). Tests `node --test
   scripts/test_invoice_archive.js`, `scripts/test_finance_api.js`. On 2026-12-03 the archive held 2,661 files in 11 folders
-  (פסטה לינה 1,358: 80 suppliers, 10 customers). Deploy: pull, `allegro-admin` restart, hq build, `joya-hq` + `joya-runner` restart.
+  (פסטה לינה 1,358: 80 suppliers, 10 customers). Deployed 2026-12-03 (`221172e`: pull, `allegro-admin` restarted, hq build, `joya-hq` +
+  `joya-runner` restarted; the endpoint and a file stream answered on the droplet).
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

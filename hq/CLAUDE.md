@@ -222,7 +222,7 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   party in the address, company cards → party cards → a `DataTable` of files with Open / Download / Drive links, a search box over the
   whole archive, "how the archive is built" under the companies); routes `/joya/invoices/archive`, `/joya/invoices/file/:id`
   (`source.financeInvoiceFile`); accounting suggestion s20; strings `i18n/invoices.*.js`. Joya keeps nothing; the user needs no
-  Drive access. Tests `scripts/test_invoice_archive.js` (admin), eval `di-*` 4/4. Needs an hq client build on deploy.
+  Drive access. Tests `scripts/test_invoice_archive.js` (admin), eval `di-*` 4/4. Deployed 2026-12-03 (`221172e`, hq build, three services restarted).
 - **Missing invoices** (2026-11-08, owner): calc `missing_invoices` (`fin.missingInvoices`) = "which invoices are not
   booked yet", answered PER CHANNEL (`INVOICE_CHANNELS` in `finance.js`; the owner: Drive is the first channel, not the
   only one, and it must be transparent — the user asks about missing expense invoices and the Drive list is one part
