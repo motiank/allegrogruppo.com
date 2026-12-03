@@ -69,6 +69,7 @@ export const CALC_GROUPS = {
   allocation_numbers: 'finance',
   latest_invoices: 'finance',
   drive_invoices: 'finance',
+  invoice_tracking: 'finance',
   missing_invoices: 'finance',
   payroll_check: 'finance',
   exceptions: 'finance',

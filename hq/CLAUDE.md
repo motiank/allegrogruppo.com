@@ -223,6 +223,15 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   whole archive, "how the archive is built" under the companies); routes `/joya/invoices/archive`, `/joya/invoices/file/:id`
   (`source.financeInvoiceFile`); accounting suggestion s20; strings `i18n/invoices.*.js`. Joya keeps nothing; the user needs no
   Drive access. Tests `scripts/test_invoice_archive.js` (admin), eval `di-*` 4/4. Deployed 2026-12-03 (`221172e`, hq build, three services restarted).
+- **Supplier invoice tracking** (מעקב חשבוניות ספקים, 2026-12-03, owner: Drive on the right, the books on the left — number, מס' הקצאה,
+  date, sum; the books' number from אסמכתא 2; match by the allocation number, else the number (3+ last digits) + date + sum; a
+  dedicated page with a link from the chat; the unmatched below): page `/invoices/tracking` (`client/pages/InvoiceTracking.js`,
+  chain admin; company picker, period, a search box that filters locally with `shared/invoiceTracking.js` `filterTracking`; a
+  link on the archive page) ← `GET /api/joya/invoices/tracking` (`routes.js` → `finance.js` `invoiceTrackingPage` → the admin's
+  Finance API `/invoices/tracking`). Calc `invoice_tracking` (`fin.invoiceTracking`, in `FINANCE_CALCS`; rows for the chat = the
+  summary + a few unmatched rows + `page`; `AskBox.js` `InvoiceTrackingPage` shows the button; PLAN rule "SUPPLIER INVOICE
+  TRACKING", WRITE rule "Supplier invoice tracking" — three lines, no tables unless asked "כאן בצ׳אט"). Not `missing_invoices`
+  (the per-channel check keeps its own rule). Eval `it-*`. Needs an hq client build on deploy.
 - **Missing invoices** (2026-11-08, owner): calc `missing_invoices` (`fin.missingInvoices`) = "which invoices are not
   booked yet", answered PER CHANNEL (`INVOICE_CHANNELS` in `finance.js`; the owner: Drive is the first channel, not the
   only one, and it must be transparent — the user asks about missing expense invoices and the Drive list is one part

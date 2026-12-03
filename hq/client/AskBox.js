@@ -349,6 +349,25 @@ function InvoiceFiles({ r, classes }) {
   });
 }
 
+/** A supplier invoice tracking answer (owner 2026-12-03): per company, a button to the tracking page with the period. */
+function InvoiceTrackingPage({ r, classes }) {
+  const { t } = useT();
+  const calcs = (r.calcs || []).filter((c) => c.calc === 'invoice_tracking' && c.result?.companies?.length);
+  const seen = new Set();
+  return calcs.flatMap((c) =>
+    (c.result.companies || [])
+      .filter((x) => x.available !== false && x.page && x.companyKey && !seen.has(x.companyKey) && seen.add(x.companyKey))
+      .map((x) => (
+        <div key={x.companyKey} className={classes.files}>
+          <span dir="auto">{x.company}</span>
+          <a className={classes.fileBtn} href={x.page}>
+            {t('joya.ask.file.trackingPage')}
+          </a>
+        </div>
+      )),
+  );
+}
+
 // Answers that open a dedicated tool/page instead of carrying the data: the bank reconciliation report. toolHref returns
 // the page route of such an answer (the first company's), else null. The Excel and the Drive Google Sheet are made ON the
 // tool now (owner 2026-11-24), not in the chat. The future cheques (שקלפ) and the bank moves no longer jump: the user
@@ -509,6 +528,7 @@ export function Answer({ r, onChanged, onAskHere = null, head = true }) {
       <ChequesPage r={r} classes={classes} />
       <LegalFiles r={r} classes={classes} />
       <InvoiceFiles r={r} classes={classes} />
+      <InvoiceTrackingPage r={r} classes={classes} />
       <ChequeCards r={r} />
           <TeamBadge r={r} classes={classes} />
           {unverified.length ? (

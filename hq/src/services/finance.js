@@ -808,6 +808,54 @@ export async function driveInvoices(p = {}) {
   };
 }
 
+// ---------------------------------------------------------------- supplier invoice tracking (owner 2026-12-03)
+// The supplier invoices in Drive against the supplier invoices in the books, side by side (number, allocation number, date,
+// sum on each side; the books' number = אסמכתא 2), matched by the allocation number, else by the number (3+ last digits) + the
+// date + the sum (shared/invoiceTracking.js in the admin, Finance API /invoices/tracking). Page /invoices/tracking.
+export const invoiceTrackingPath = (f = {}) => {
+  const q = new URLSearchParams();
+  for (const k of ['company', 'from', 'to', 'q']) if (f[k]) q.set(k, String(f[k]));
+  const s = q.toString();
+  return `/invoices/tracking${s ? `?${s}` : ''}`;
+};
+const trackingRange = (p, today = todayISO()) => ({ from: p.from || `${today.slice(0, 4)}-01-01`, to: p.to || today });
+const trackingDrive = (x) => ({ number: x.number, allocationNumber: x.allocationNumber || null, date: x.date, total: x.total, ...(x.currency && x.currency !== 'ILS' ? { currency: x.currency } : {}), party: x.party, driveFileId: x.driveFileId, links: invoiceFileLinks(x.driveFileId), driveUrl: x.fileUrl || null });
+const trackingBooks = (x) => ({ number: x.number, reference: x.reference, reference2: x.reference2, allocationNumber: x.allocationNumber || null, date: x.date, total: x.total, supplier: x.supplier, accountKey: x.accountKey, year: x.year, transId: x.transId, type: x.type, posted: x.posted });
+
+/** The page's data: one company, the period, every list whole (the page filters by itself). */
+export async function invoiceTrackingPage(access, { companyKey = null, from = null, to = null, q = null, today = todayISO() } = {}) {
+  const range = trackingRange(dates({ from, to }, { required: false }), today);
+  const companies = await companiesOf(access);
+  const co = await resolveCompany(access, companyKey);
+  const [linked] = await linkCompanies([co]);
+  const base = { companies, company: co, ...range, today };
+  if (!linked.finance) return { ...base, available: false, reason: linked.reason };
+  const r = await finance('/invoices/tracking', { company: linked.finance.code, ...range, ...(q ? { q } : {}), limit: EXPORT_MAX });
+  if (!r.available) return { ...base, available: false, reason: r.reason };
+  const m = r.meta || {};
+  return {
+    ...base, available: true, booksUpTo: m.booksUpTo || null, driveUpdatedAt: m.driveUpdatedAt || null, dataUpTo: m.sync?.dataUpTo ?? null,
+    summary: m.summary, matched: (r.data || []).map((x) => ({ drive: trackingDrive(x.drive), books: trackingBooks(x.books), how: x.how })),
+    driveOnly: (m.driveOnly || []).map(trackingDrive), booksOnly: (m.booksOnly || []).map(trackingBooks), warnings: warningsOf(m.warnings),
+  };
+}
+
+/** The chat's calc: the counts and sums, a few unmatched rows, and the page's address. */
+export async function invoiceTracking(companies, p = {}) {
+  const limit = limitOf(p, 20, 300);
+  const range = trackingRange(dates(p, { required: false }));
+  const params = { ...range, ...textOf(p, 'party'), ...textOf(p, 'q') };
+  return result('invoice_tracking', { ...params, limit }, await perCompany(companies, '/invoices/tracking', { ...params, limit: 1 }, (d, m, co) => ({
+    period: range, booksUpTo: m.booksUpTo || null, driveUpdatedAt: m.driveUpdatedAt || null,
+    summary: m.summary, ...(m.filtered ? { filtered: m.filtered } : {}),
+    driveOnly: shown((m.driveOnly || []).map(trackingDrive), limit),
+    booksOnly: shown((m.booksOnly || []).map(trackingBooks), limit),
+    page: invoiceTrackingPath({ company: co.key, ...range, ...(params.q ? { q: params.q } : params.party ? { q: params.party } : {}) }),
+  })), {
+    note: 'the chat shows a BUTTON to the tracking page (page) — never write the address. summary: drive = the supplier invoices the agent filed in Drive in the period, books = the supplier-invoice entries of the period, matched = pairs (byHow: allocation = the same allocation number, number = the number\'s 3+ last digits + the date + the sum agree), driveOnly = in Drive and not in the books, booksOnly = in the books and no Drive file. The books\' number is אסמכתא 2 (reference2), else אסמכתא 1. driveOnly / booksOnly rows are the first `shown` of `count`, newest first; the page lists them all with the matched pairs side by side',
+  });
+}
+
 /** Invoices not booked yet in Hashavshevet, from every channel the system can check — today the Drive channel. */
 export async function missingInvoices(companies, p = {}) {
   const limit = limitOf(p, LIMITS.invoices, 500);

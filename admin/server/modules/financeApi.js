@@ -17,6 +17,7 @@ import { listCompanyIndexes, listAllIndexes, writeFlags, driveUnavailable, readI
 import { latestInvoices, latestRow } from "../../../shared/invoiceLatest.js";
 import { archiveRow, browseArchive, ARCHIVE_STRUCTURE, pageChecks } from "../../../shared/invoiceArchive.js";
 import { matchInvoices, booksFlag, flagChanged, normDigits, STATUSES } from "../../../shared/invoiceMatch.js";
+import { trackInvoices, filterTracking } from "../../../shared/invoiceTracking.js";
 
 // Finance API: read-only, localhost-only JSON API over allegro_finance (the Hashavshevet copy made by hash-sync),
 // for Joya HQ. Mounted at /local-api/v1/finance by server.js; documented in finance_api_readme.md.
@@ -2051,6 +2052,43 @@ route("/invoices/drive-check", async (req, ctx, facts) => {
   return { data: data.slice(offset, offset + limit), meta: { ...meta, status: wanted.length ? wanted : "all", q: q || null, limit, offset, total: data.length }, codes: ["unposted_entries"], range: { from, to } };
 });
 const flagReq = flag;
+
+// ── Supplier invoice tracking (owner 2026-12-03) ────────────────────────
+// The supplier invoices the agent filed in Drive against the supplier invoices in the books, side by side — number,
+// allocation number (מס' הקצאה), date and sum on each side; the books' number is אסמכתא 2. The match (shared/invoiceTracking.js):
+// the allocation number first, else the number (3+ last digits equal) AND the date AND the sum. Nothing is written to Drive.
+route("/invoices/tracking", async (req, ctx, facts) => {
+  const why = driveUnavailable();
+  if (why) throw new ApiError(503, "drive_unavailable", why);
+  const year = today().slice(0, 4);
+  const { from, to } = dateRange(req, { required: true, defaultFrom: `${year}-01-01` });
+  const q = String(req.query.q || "").trim();
+  const party = String(req.query.party || "").trim();
+  const { limit, offset } = paging(req);
+  const indexes = await listCompanyIndexes();
+  const folder = driveFolderOf(ctx, indexes);
+  if (!folder) throw new ApiError(404, "not_found", `no Drive folder of the invoice agent for company ${ctx.code} (finance_map drive.folder / drive.taxId; folders: ${indexes.map((x) => x.name).join(", ") || "none"})`);
+  const tolerance = Number(ctx.rules.drive?.tolerance) || 0.05;
+  const fileUrl = (id) => (id ? `https://drive.google.com/file/d/${id}/view` : null);
+  let invoices = folder.index.invoices.filter((inv) => inv.direction === "expense" && inv.date >= from && inv.date <= to).map((inv) => ({ ...inv, fileUrl: fileUrl(inv.drive_file_id) }));
+  if (party) invoices = invoices.filter((inv) => String(inv.party_folder || "").includes(party));
+  // the books: every supplier-invoice entry (all years — a match by allocation number may cross the period)
+  let entries = (await driveEntries(ctx)).filter((e) => e.side === "supplier");
+  if (party) entries = entries.filter((e) => String(e.accountName || "").includes(party));
+  let r = trackInvoices(invoices, entries, { from, to, tolerance });
+  if (q) r = filterTracking(r, q);
+  return {
+    data: r.matched.slice(offset, offset + limit),
+    meta: {
+      from, to, party: party || null, q: q || null, limit, offset, total: r.matched.length,
+      driveOnly: r.driveOnly, booksOnly: r.booksOnly, summary: r.summary, ...(r.filtered ? { filtered: r.filtered } : {}),
+      booksUpTo: facts.dataUpTo || null, driveFolder: folder.name, driveUpdatedAt: folder.index.updated_at || null, tolerance,
+      sides: { drive: "number, allocationNumber, date, total, party, driveFileId, file, fileUrl", books: "number = reference2 (אסמכתא 2), else reference; reference, reference2, allocationNumber, date, total (with VAT), supplier, accountKey, year, transId, type, posted" },
+      how: { allocation: "the same allocation number on both sides", number: "the number (3+ last digits equal), the date and the sum agree" },
+    },
+    codes: ["unposted_entries"], range: { from, to },
+  };
+});
 
 // The latest invoices the agent FOUND, newest found first (owner 2026-11-22): every folder the agent files into —
 // the companies of the main "Invoices" folder, _unmatched, and the extra folders (the owner's other companies).

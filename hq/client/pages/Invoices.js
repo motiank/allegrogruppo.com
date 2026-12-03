@@ -254,6 +254,9 @@ export default function Invoices() {
         <div className={c.search}>
           <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t('joya.inv.search')} aria-label={t('joya.inv.search')} dir="auto" />
         </div>
+        <a className={c.link} href="/invoices/tracking">
+          {t('joya.it.link')}
+        </a>
       </div>
       {crumbs}
       <ErrorBox error={error} />

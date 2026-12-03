@@ -3162,6 +3162,35 @@
           }
         }
       }
+    },
+    {
+      "key": "it-page",
+      "kind": "ACCOUNTING",
+      "lang": "he",
+      "question": "פתח את דף מעקב חשבוניות הספקים",
+      "expect": {
+        "calcs": [
+          "invoice_tracking"
+        ],
+        "maxCalcs": 1
+      }
+    },
+    {
+      "key": "it-supplier",
+      "kind": "ACCOUNTING",
+      "lang": "he",
+      "question": "מעקב חשבוניות ספקים של אוטו דגים מתחילת השנה",
+      "expect": {
+        "calcs": [
+          "invoice_tracking"
+        ],
+        "maxCalcs": 1,
+        "params": {
+          "invoice_tracking": {
+            "party": "אוטו דגים"
+          }
+        }
+      }
     }
   ]
 }

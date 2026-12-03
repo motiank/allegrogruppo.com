@@ -330,6 +330,8 @@ r.get(
     return { level, total, shown, companies: companies || [], parties: parties || [], rows: out.data || [], folders: folders || [], errors: errors || [], structure };
   }),
 );
+// supplier invoice tracking (owner 2026-12-03): the page /invoices/tracking — Drive against the books, side by side
+r.get('/joya/invoices/tracking', requireAdmin, h(async (req) => fin.invoiceTrackingPage(req.joya, { companyKey: req.query.company || null, from: req.query.from || null, to: req.query.to || null, q: req.query.q || null })));
 r.get(
   '/joya/invoices/file/:id',
   requireAdmin,

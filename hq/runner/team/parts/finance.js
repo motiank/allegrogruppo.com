@@ -65,6 +65,13 @@ export const plan = `- The books (Hashavshevet, the accountant's bookkeeping; fi
     supplier). This is the books alone — the bookkeeper's entries with their entry date (entryDate) and the invoice
     date. Never missing_invoices for it: that one compares the invoices from the mailbox / Drive with the books and is
     only for "not booked yet / missing / נקלט" questions. Never customer_invoices for suppliers.
+  · SUPPLIER INVOICE TRACKING (owner 2026-12-03) — "מעקב חשבוניות ספקים", "דף מעקב החשבוניות", "פתח את מעקב החשבוניות",
+    "תתאים את החשבוניות מהדרייב מול הספרים לפי מספר הקצאה", "אילו חשבוניות בדרייב לא מופיעות בספרים ואילו בספרים בלי
+    קובץ", "invoice tracking", "the tracking page" → invoice_tracking, alone (from-to = the invoice dates, none → leave
+    them out: this year to today; party = a supplier named; q = an invoice or allocation number named). It is the
+    dedicated page: Drive against the books side by side, matched by the allocation number, else the number (3+ last
+    digits) + the date + the sum; the answer carries the page. Not missing_invoices (its own per-channel rule, below)
+    unless the user asks "what is not booked yet" in those words.
   · MISSING INVOICES — "אילו חשבוניות הוצאה עדיין לא נרשמו / לא נקלטו בהנהלת חשבונות / בחשבשבת", "חשבוניות שחסרות
     בספרים", "מה עוד לא נקלט", "חשבוניות מהדרייב / מהמייל שלא נרשמו", "כמה חשבוניות כבר נקלטו", "מה המצב של חשבוניות
     הספקים מול הספרים", "invoices not booked yet", "missing invoices", "which invoices are missing in Hashavshevet",
@@ -287,6 +294,12 @@ export const write = `- A cheque in a bank list (bank_transactions, bank_open_it
   total > shown → say how many more match and that the archive page (the button) lists them all. available false →
   say why (note). errors → one line: that folder could not be read. Never mix in the books: the archive holds what the
   agent filed from the mailboxes, nothing from Hashavshevet except the books flag.
+- Supplier invoice tracking (invoice_tracking): the chat shows a BUTTON to the tracking page under the answer — never
+  write page or a URL. Write three short lines per company: the period and the counts with their sums (summary.matched
+  with byHow: "X לפי מספר הקצאה, Y לפי מספר + תאריך + סכום"; summary.driveOnly = "בדרייב ולא בספרים"; summary.booksOnly =
+  "בספרים ולא בדרייב"), then "הדף מציג את הטבלה המותאמת — מימין הדרייב, משמאל הספרים — ולמטה את הלא-מותאמות" and that the
+  button opens it. No tables unless the user asks for the rows here ("כאן בצ׳אט"): then one table per unmatched side
+  (מס' חשבונית, מס' הקצאה, תאריך, סכום, ספק) from driveOnly.rows / booksOnly.rows, and say shown of count.
 - Missing invoices (missing_invoices): the answer is built PER CHANNEL (channels[]): for each channel one part that
   starts with its title in the user's language (titleHe / title: "לפי החשבוניות שהגיעו למייל של הנהלת החשבונות
   (דרייב):"), then the state in one line per company — how many invoices of this channel in the period

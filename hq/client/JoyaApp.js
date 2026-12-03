@@ -34,6 +34,7 @@ import BankLines from './pages/BankLines.js';
 import StatementRecon from './pages/StatementRecon.js';
 import Legal, { LegalCase } from './pages/Legal.js';
 import Invoices from './pages/Invoices.js';
+import InvoiceTracking from './pages/InvoiceTracking.js';
 
 // The one picker: '' = all (admin), 'co:<key>' = all restaurants of a company (admin), else a restaurant id.
 // With one company its line means "all" ('').
@@ -226,6 +227,7 @@ function Shell() {
         <Route path="payments" element={me.isAdmin ? <Payments /> : <Navigate to="/" replace />} />
         <Route path="cheques" element={me.isAdmin ? <Cheques /> : <Navigate to="/" replace />} />
         <Route path="invoices" element={me.isAdmin ? <Invoices /> : <Navigate to="/" replace />} />
+        <Route path="invoices/tracking" element={me.isAdmin ? <InvoiceTracking /> : <Navigate to="/" replace />} />
         <Route path="legal" element={me.isAdmin ? <Legal /> : <Navigate to="/" replace />} />
         <Route path="legal/:number" element={me.isAdmin ? <LegalCase /> : <Navigate to="/" replace />} />
         <Route path="system" element={me.isAdmin ? <System /> : <Navigate to="/" replace />} />

@@ -437,6 +437,17 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   scripts/test_invoice_archive.js`, `scripts/test_finance_api.js`. On 2026-12-03 the archive held 2,661 files in 11 folders
   (פסטה לינה 1,358: 80 suppliers, 10 customers). Deployed 2026-12-03 (`221172e`: pull, `allegro-admin` restarted, hq build, `joya-hq` +
   `joya-runner` restarted; the endpoint and a file stream answered on the droplet).
+- **Supplier invoice tracking** (מעקב חשבוניות ספקים, 2026-12-03, owner: "a new page: matched table — on the right how the invoices
+  appear on the Drive: number, מס' הקצאה, date and sum; on the left how they appear in the books, same fields, the number from
+  reference 2; the match: first the allocation number, then the number (at least 3 last digits equal) and the date and the sum; a
+  dedicated page, a link when the user asks; below it the unmatched"): `shared/invoiceTracking.js` (pure rule: `trackInvoices`,
+  `filterTracking`) → Finance API `GET /finance/invoices/tracking` (`financeApi.js`, reuses the drive-check's Drive index and
+  supplier-invoice entries; `finance_api_readme.md`) → Joya route `GET /api/joya/invoices/tracking`, page `/invoices/tracking`
+  (`hq/client/pages/InvoiceTracking.js`: company, period, search; the matched table with the Drive columns first = on the right in RTL
+  and the books' columns after; then "בדרייב ולא בספרים" and "בספרים ולא בדרייב"; totals; a link from the archive page), calc
+  `invoice_tracking` (the counts and the page button under the answer — `AskBox.js` `InvoiceTrackingPage`; planner / writer rules
+  in `hq/runner/team/parts/finance.js`). Tests `node --test scripts/test_invoice_tracking.js`, `scripts/test_finance_api.js` (route
+  list, bad params); eval `it-*`. Needs an hq client build on deploy.
 - **The AI team in Joya HQ** (2026-12-03, owner: "extend the team: a GM, an accounting team — CPA, accountant, payroll accountant —
   experts in the Israeli rules, a legal team — criminal, business and tax law; best results and the most efficient token usage, use
   the models with care"): the one analyst became five members (`hq/runner/team/`), the question's words choose the member

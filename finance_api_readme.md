@@ -963,6 +963,22 @@ has no Drive folder. The admin runs this check for every company with a `drive` 
 (`INVOICE_DRIVE_AUTO=1`, `driveCheckAll` in `server.js`), so the flags in Drive stay current. Pure rules test:
 `node --test scripts/test_invoice_match.js`.
 
+### `GET /finance/invoices/tracking?company=[&from=][&to=][&party=][&q=][&limit=][&offset=]`
+
+Supplier invoice tracking (owner 2026-12-03, Joya's page `/invoices/tracking`): the supplier (expense) invoices the invoice agent
+filed in Drive for the company, against the supplier-invoice entries of the books, side by side. `from` / `to` are the invoice
+dates (default this year to today). `data` = the matched pairs `{ drive, books, how }` (paged by `limit` / `offset`); `meta.driveOnly`
+= the Drive invoices with no entry, `meta.booksOnly` = the entries of the period with no Drive file (whole lists), `meta.summary` =
+counts and sums (`drive`, `books`, `matched` with `byHow`, `driveOnly`, `booksOnly`). Each side carries `number`, `allocationNumber`,
+`date`, `total`; the Drive side also `party`, `driveFileId`, `file`, `fileUrl`; the books side `number` = **אסמכתא 2** (`reference2`),
+else אסמכתא 1, plus `reference`, `reference2`, `supplier`, `accountKey`, `year`, `transId`, `type`, `posted`. The match
+(`shared/invoiceTracking.js`, the owner's rule): **1.** the same allocation number (6+ digits) on both sides (`how` `allocation`);
+**2.** else the number — at least the 3 last digits equal — AND the same date AND the same sum within `tolerance` (0.05;
+`how` `number`). Every entry pairs once. `party` narrows both sides to that supplier name; `q` filters by a name, an invoice number
+or an allocation number after the match (`meta.filtered`). Nothing is written to Drive. 503 `drive_unavailable` without the
+agent's Google login. On the local copy, 2026: 1,025 Drive invoices, 794 matched (79 by the allocation number), 231 in Drive only,
+1,980 book entries without a Drive file. Test `scripts/test_invoice_tracking.js` (no DB).
+
 ### `GET /finance/invoices/drive-latest[?limit=][&days=][&since=][&until=][&company=][&direction=expense|income][&mailbox=][&unmatched=only|hide][&q=][&fresh=1]`
 
 Added 2026-11-22 (owner: "I want to see the latest invoices it found — not the date of creation"). The invoices the
