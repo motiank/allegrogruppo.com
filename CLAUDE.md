@@ -447,7 +447,8 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   and the books' columns after; then "בדרייב ולא בספרים" and "בספרים ולא בדרייב"; totals; a link from the archive page), calc
   `invoice_tracking` (the counts and the page button under the answer — `AskBox.js` `InvoiceTrackingPage`; planner / writer rules
   in `hq/runner/team/parts/finance.js`). Tests `node --test scripts/test_invoice_tracking.js`, `scripts/test_finance_api.js` (route
-  list, bad params); eval `it-*`. Needs an hq client build on deploy.
+  list, bad params); eval `it-*`. Deployed 2026-12-03 (`391a88d`: pull, hq build, `allegro-admin`, `joya-hq` + `joya-runner` restarted; on the droplet,
+  2026: 1,026 Drive invoices, 858 matched (91 by the allocation number), 168 in Drive only, 2,273 book entries without a Drive file, 6.5 s).
 - **The AI team in Joya HQ** (2026-12-03, owner: "extend the team: a GM, an accounting team — CPA, accountant, payroll accountant —
   experts in the Israeli rules, a legal team — criminal, business and tax law; best results and the most efficient token usage, use
   the models with care"): the one analyst became five members (`hq/runner/team/`), the question's words choose the member
