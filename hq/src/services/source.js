@@ -538,6 +538,11 @@ export async function financeChequeImage(id) {
   return getFile(`/finance/cheques/image/${encodeURIComponent(String(id || ''))}`);
 }
 
+/** An invoice file of the invoice agent's Drive archive (admin invoiceDrive.js readInvoiceFile; only ids in an index) → { buffer, fileName, headers }. */
+export async function financeInvoiceFile(id, download = false) {
+  return getFile(`/finance/invoices/drive/file/${encodeURIComponent(String(id || ''))}`, download ? { download: 1 } : {});
+}
+
 // ---------------------------------------------------------------- legal (the owners' court cases)
 
 // The admin's Legal API (../legal_api_readme.md): the court cases archive in Google Drive (papers from נט המשפט, a

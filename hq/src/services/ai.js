@@ -738,6 +738,14 @@ export const CALCS = {
       return fin.latestInvoices(p || {});
     },
   },
+  drive_invoices: {
+    params: '{ company?: "part of our company\'s name (פסטה לינה, אן-קור…)", direction?: "expense" (invoices suppliers sent us) | "income" (invoices we issued), party?: "part of the supplier / customer name, or its tax id", number?: "an invoice number", q?: "words: a party name or an invoice number", from?, to? (invoice dates, YYYY-MM-DD), unmatched?: "only" | "hide", limit?: number (files, default 40) }',
+    about: 'the INVOICE ARCHIVE IN GOOGLE DRIVE that the invoice agent keeps — browse and navigate it: with nothing → the companies with their counts (expense / income, how many suppliers / customers, totals, first and last invoice, when the last was filed); with a company → its suppliers and customers (the party folders) with counts and totals; with a party, a number or words → the invoice FILES themselves (number, date, total, pages and how they were checked, same-number flags, the books flag) each with a link that opens the PDF in Joya. For "show me the invoices of <supplier> in Drive", "open invoice 20558", "which suppliers have invoices in the archive", "how is the invoices folder built", "find the invoice file of …". Not the books (supplier_invoices), not "the latest found" (latest_invoices), not "which are not booked" (missing_invoices)',
+    run: async (a, p) => {
+      if (!a.isAdmin) throw err('FORBIDDEN', 'the invoice archive is for the chain admin only');
+      return fin.driveInvoices(p || {});
+    },
+  },
   missing_invoices: {
     params: '{ companyKeys?, from?, to? (invoice dates; default this year to today), direction?: "expense" | "income", status?: "not_booked" | "pending" | "amount_differs" | "no_account" | "booked" | "all" (default all; several: "not_booked,amount_differs"), q?: "part of a supplier / customer name or an invoice number", channels?: ["drive"] (default every channel), limit? }',
     about: "invoices that are NOT booked yet in Hashavshevet (and the ones that are), checked channel by channel — the answer is one part per channel. Channels today: drive = every invoice that reached the accountant's mailbox (filed in Drive by the invoice agent), matched with the books and flagged there; more channels later (bank debits without an invoice…). Per channel: counts and totals per status (booked / pending / not_booked / amount_differs / no_account), the rows asked for, and how many book entries of the period have no document in that channel",
@@ -830,7 +838,7 @@ export const AREAS = { 1: 'STOCK', 2: 'MANPOWER', 3: 'PERFORMANCE', 4: 'BANK', 5
 // uploaded Excel file — owner 2026-10-31)
 const ACCOUNTANT_CALCS = new Set(['team_rules', 'vat_report', 'cards_vs_bank', 'bank_summary', 'bank_transactions', 'payments_summary', 'card_income_week', 'sales_summary', 'sales_daily']);
 // the books (the Finance API): chain admin only (owner 2026-11-07); the accountant may get them later by adding them to ACCOUNTANT_CALCS
-export const FINANCE_CALCS = new Set(['finance_status', 'pnl', 'cash_position', 'branch_costs', 'sales_vs_books', 'spending', 'aging', 'intercompany', 'trial_balance', 'account_card', 'journal_search', 'bank_reconciliation', 'bank_recon_report', 'bank_open_items', 'bank_match_suggestions', 'customer_invoices', 'supplier_invoices', 'statement_compare', 'account_statement', 'cheques', 'priority_cheques', 'cheque_archive', 'cheques_file', 'vat_summary', 'withholding', 'allocation_numbers', 'missing_invoices', 'latest_invoices', 'payroll_check', 'exceptions', 'change_history', 'payments_due']);
+export const FINANCE_CALCS = new Set(['finance_status', 'pnl', 'cash_position', 'branch_costs', 'sales_vs_books', 'spending', 'aging', 'intercompany', 'trial_balance', 'account_card', 'journal_search', 'bank_reconciliation', 'bank_recon_report', 'bank_open_items', 'bank_match_suggestions', 'customer_invoices', 'supplier_invoices', 'statement_compare', 'account_statement', 'cheques', 'priority_cheques', 'cheque_archive', 'cheques_file', 'vat_summary', 'withholding', 'allocation_numbers', 'missing_invoices', 'latest_invoices', 'drive_invoices', 'payroll_check', 'exceptions', 'change_history', 'payments_due']);
 // the owners' court cases (services/legal.js): chain admin only (owner 2026-11-18)
 export const LEGAL_CALCS = new Set(['legal_cases', 'legal_case', 'legal_hearings', 'legal_documents', 'legal_document']);
 export const mayRun = (access, name) => (FINANCE_CALCS.has(name) || LEGAL_CALCS.has(name) ? !!access.isAdmin : access.role !== 'ACCOUNTANT' || ACCOUNTANT_CALCS.has(name));

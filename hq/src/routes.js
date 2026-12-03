@@ -37,7 +37,7 @@ import * as fin from './services/finance.js';
 import { addDays } from './lib/recommend.js';
 import logger from '../lib/log.js';
 import { clearCache as clearAllegroCache, get as allegroGet, postFiles, apiBase } from '../lib/allegro.js';
-import { financeBankAccounts, financeBankReport, financeBankReportFile, financeBankReportFacets, financeBankReportExport, financeChequeImage, systemFreshness, legal as legalApi, legalFile } from './services/source.js';
+import { financeBankAccounts, financeBankReport, financeBankReportFile, financeBankReportFacets, financeBankReportExport, financeChequeImage, financeInvoiceFile, finance as financeApi, systemFreshness, legal as legalApi, legalFile } from './services/source.js';
 import { uploadWorkbook } from './services/sheets.js';
 import { tableWorkbook, tableSheet } from './services/tableExport.js';
 import { refreshFixedSheet } from './services/fixedSheets.js';
@@ -308,6 +308,35 @@ r.get(
     const file = await financeChequeImage(req.params.id);
     res.setHeader('Content-Type', file.headers['content-type'] || 'image/jpeg');
     res.setHeader('Cache-Control', 'private, max-age=86400');
+    res.send(file.buffer);
+  }),
+);
+
+// ---------------------------------------------------------------- the invoice archive in Drive (owner 2026-12-03)
+// The invoice agent's folder tree (company / expense | income / supplier or customer / <number>.pdf) through the admin's
+// Finance API /invoices/drive (shared/invoiceArchive.js) for the archive page (client/pages/Invoices.js), and any filed
+// invoice as a file (opened in the browser or ?download=1). Chain admin only; Joya keeps nothing and the user needs no
+// Drive access — the admin reads Drive with the agent's login.
+r.get(
+  '/joya/invoices/archive',
+  requireAdmin,
+  h(async (req) => {
+    const q = req.query || {};
+    const out = await financeApi('/invoices/drive', { company: q.company, direction: q.direction, party: q.party, number: q.number, q: q.q, from: q.from, to: q.to, unmatched: q.unmatched, limit: q.limit || 500, offset: q.offset });
+    if (!out.available) throw Object.assign(new Error(out.reason), { code: out.badRequest ? 'BAD_REQUEST' : 'NOT_LOADED' });
+    const { companies, parties, level, total, shown, folders, errors, structure } = out.meta || {};
+    return { level, total, shown, companies: companies || [], parties: parties || [], rows: out.data || [], folders: folders || [], errors: errors || [], structure };
+  }),
+);
+r.get(
+  '/joya/invoices/file/:id',
+  requireAdmin,
+  h(async (req, res) => {
+    const download = ['1', 'true'].includes(String(req.query.download || ''));
+    const file = await financeInvoiceFile(req.params.id, download);
+    res.setHeader('Content-Type', file.headers['content-type'] || 'application/pdf');
+    res.setHeader('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
     res.send(file.buffer);
   }),
 );

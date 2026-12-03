@@ -171,3 +171,32 @@ export async function writeFlags(indexId, flags) {
   forgetIndexes();
   return changed;
 }
+
+// ── The archive to browse (owner 2026-12-03: the HQ must reach the invoices folder, understand it and navigate it) ──
+const MIME = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp" };
+
+/** The index row of one filed invoice, by its Drive file id, with its folder: { inv, folder } or null. */
+export async function findInvoiceRow(fileId, { fresh = false } = {}) {
+  const id = String(fileId || "").trim();
+  if (!/^[\w-]{10,}$/.test(id)) return null;
+  const { indexes } = await listAllIndexes({ fresh });
+  for (const x of indexes) {
+    const inv = x.index.invoices.find((r) => r.drive_file_id === id);
+    if (inv) return { inv, folder: x };
+  }
+  return null;
+}
+
+/**
+ * The invoice file itself (the PDF or picture the agent filed), only when its id is in one of the indexes — so the
+ * Joya user needs no Drive access and no other file of the Drive can be asked for. → { buffer, mimeType, name } or null.
+ */
+export async function readInvoiceFile(fileId) {
+  const hit = (await findInvoiceRow(fileId)) || (await findInvoiceRow(fileId, { fresh: true }));
+  if (!hit) return null;
+  const r = await files().get({ fileId: hit.inv.drive_file_id, alt: "media" }, { responseType: "arraybuffer" });
+  const name = String(hit.inv.file || "").split("/").pop() || `${hit.inv.number || "invoice"}.pdf`;
+  const ext = name.match(/\.(\w+)$/)?.[1]?.toLowerCase();
+  const mimeType = r.headers?.["content-type"]?.split(";")[0] || MIME[ext] || "application/octet-stream";
+  return { buffer: Buffer.from(r.data), mimeType, name };
+}

@@ -190,6 +190,7 @@ All endpoints are built and run by the test in [section 11](#11-tests) on the re
 | 23 | Exceptions | `/exceptions` | "Wrong account" has no rule yet |
 | 25 | Drive invoices (the invoice agent) against the books, with a flag written back into Drive | `/invoices/drive-check` | Added 2026-11-08; the match rules are not confirmed by the accountant |
 | 26 | The latest invoices the invoice agent found, newest found first (no company; not the books) | `/invoices/drive-latest` | Added 2026-11-22 |
+| 27 | The invoice archive in Drive, browsed: companies → suppliers / customers → the files, and any file streamed (no company; not the books) | `/invoices/drive`, `/invoices/drive/file/:id` | Added 2026-12-03 |
 | 24 | Change history | `/changes` | Hashavshevet logs account changes, not journal edits |
 
 ---
@@ -991,6 +992,48 @@ Each row: `foundAt` (UTC), `foundLocal` (Israel time, `YYYY-MM-DD HH:mm`), `comp
 `mailboxes` (rows per mailbox), `folders` (every folder with its row count). Errors: `503 drive_unavailable` without the
 agent's Google files, `400 bad_request`. Tests: `node --test scripts/test_invoice_latest.js` (no Drive, no DB),
 `scripts/test_finance_api.js`. Joya calc `latest_invoices`.
+
+### `GET /finance/invoices/drive[?company=][&direction=expense|income][&party=][&number=][&q=][&from=][&to=][&unmatched=only|hide][&limit=][&offset=][&fresh=1]` and `GET /finance/invoices/drive/file/:id[?download=1]`
+
+Added 2026-12-03 (owner: "make sure the HQ has access to the invoices folder of Pastalina, understands the structure and
+is able to navigate"). The invoice agent's archive as the folder tree it keeps —
+`<root>/<our company>/<expense | income>/<supplier or customer>/<invoice number>.pdf` — built from the agent's
+`index.json` files (`admin/server/modules/invoiceDrive.js` `listAllIndexes`, rules `shared/invoiceArchive.js`,
+5-minute cache). It takes **no `company`** parameter of the books: the Drive folder name is the key, and every folder the
+agent files into is covered (the restaurant companies in the accountant's `Invoices` folder, the owner's other companies
+in his own folder, `_unmatched`). Nothing is read from the books; the only Hashavshevet fact is the `books` flag the
+daily `/invoices/drive-check` wrote into the row.
+
+The **level** follows the parameters: nothing → `companies`; a `company` → `parties`; a `party`, a `number` or `q` →
+`invoices`. `data` = the invoice files that match (newest invoice date first, paged by `limit` / `offset`);
+`meta.companies` = every company that still has rows (`invoices`, `total` in ₪, `totals` per currency, `from` / `to` =
+first and last invoice date, `lastFound` = when the agent last filed one, `sameNumber` / `notBooked` / `unverified`
+counts, and `expense` / `income` each with its `parties` count and the same sums); `meta.parties` (levels parties and
+invoices) = one row per company × direction × party with the same sums; `meta.structure` = the folder tree in words;
+`meta.pageChecks` = what each `pageCheck` value means; `meta.folders` = every index folder with its row count.
+
+| Parameter | Meaning |
+|---|---|
+| `company` | part of our company's name — the folder name (spaces, hyphens and quotes do not matter); `_unmatched` for the unmatched folder |
+| `direction` | `expense` = invoices suppliers sent us, `income` = invoices we issued |
+| `party` | part of the supplier / customer name (the folder name or the name printed), or its tax id |
+| `number` | an invoice number, exact; leading zeros do not matter when the number has 2+ digits |
+| `q` | words: a party name, an invoice number or a file name |
+| `from`, `to` | invoice dates, `YYYY-MM-DD` |
+| `unmatched` | `only` / `hide` the `_unmatched` folder |
+
+Each file row: `company` (null = unmatched), `target` (`main` / `owner`), `direction`, `party` (the folder), `partyName`
+(as printed), `partyTaxId`, `ourName`, `number`, `docType`, `total`, `currency`, `date`, `allocationNumber`, `file` (the
+path under the company folder), `fileName`, `ext`, `driveFileId`, `fileUrl` (the Drive link), `foundAt` / `foundLocal`,
+`mailbox`, `books`, `pages` / `pageCount` / `pageCheck` (the pages of the source file it was cut from and how the number
+on them was confirmed: `text` / `ocr` / `single` / `model` / `unverified`), `sameNumber`, `sourceFile`.
+
+`GET /finance/invoices/drive/file/:id` streams the file itself (PDF or picture) — **only an id that is in one of the
+indexes** is served, so a Joya user needs no Drive access and no other Drive file can be asked for. Inline by default
+(the browser shows it), `download=1` = an attachment; `Content-Disposition` carries the file name. Errors: `503
+drive_unavailable` without the agent's Google files, `404 not_found`, `400 bad_request`. Tests: `node --test
+scripts/test_invoice_archive.js` (no Drive, no DB), `scripts/test_finance_api.js`. Joya: calc `drive_invoices`, page
+`/invoices`, files at `/api/joya/invoices/file/:id`.
 
 ### `GET /finance/payroll-check?company=&month=[&branch=]`
 

@@ -416,6 +416,14 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   the archive, not touched: the same invoice filed under the supplier AND under our own company's name (the model swapped buyer
   and seller once — 5 KSP invoices of אן-קור, 7 דרך ארץ of פסטה לינה). Index rows carry `pages`, `page_count`,
   `rotation`, `page_check`, `source_file`, `source_pages`. README → "One file, many invoices". Tests `npm test` in `invoice-agent/`.
+- **The invoice archive in Joya HQ** (2026-12-03, owner: "make sure the HQ has access to the invoices folder of Pastalina,
+  understands the structure and is able to navigate", folder `Invoices/פסטה לינה בע״מ`): Finance API `GET /finance/invoices/drive`
+  (`shared/invoiceArchive.js` over the agent's `index.json` files: the companies → a company's suppliers / customers → the files,
+  by `company` / `direction` / `party` / `number` / `q` / dates; no books) and `GET /finance/invoices/drive/file/:id` (the PDF or
+  picture streamed, only ids in an index — `invoiceDrive.js` `readInvoiceFile`). Joya: calc `drive_invoices`, menu item "ארכיון
+  חשבוניות" → page `/invoices`, files at `/api/joya/invoices/file/:id` (`hq/CLAUDE.md`). Tests `node --test
+  scripts/test_invoice_archive.js`, `scripts/test_finance_api.js`. On 2026-12-03 the archive held 2,661 files in 11 folders
+  (פסטה לינה 1,358: 80 suppliers, 10 customers). Deploy: pull, `allegro-admin` restart, hq build, `joya-hq` + `joya-runner` restart.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

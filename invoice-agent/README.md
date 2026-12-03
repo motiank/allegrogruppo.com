@@ -27,6 +27,10 @@ Invoices/
   _unmatched/     invoices that are not from or to any company in config/companies.json
 ```
 
+Joya HQ browses this tree and opens the files (menu "ארכיון חשבוניות", chat calc `drive_invoices`) through the admin's Finance
+API, which reads the `index.json` files with this agent's login (`finance_api_readme.md` → `/invoices/drive`). Nothing there
+writes to the archive.
+
 Each row in `index.json`: from, to, tax ids, number, type, total including VAT, currency, date,
 מספר הקצאה (empty if there is none), file path, Drive file id, Gmail message id, and since 2026-12-02 the pages:
 `source_file` (the attachment's name), `pages` (the pages of that file the invoice is on), `page_count`, `rotation`

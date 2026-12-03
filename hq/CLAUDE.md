@@ -210,6 +210,19 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   `days`, `since` / `until` (found days), `company`, `direction`, `mailbox`, `unmatched`, `q`. PLAN rule "THE LATEST
   INVOICES THE AGENT FOUND" (never `supplier_invoices` / `missing_invoices` for it); WRITE rule "The latest invoices
   the agent found" (a table by found time, no Drive links unless asked). Eval `li-*`. No client change.
+- **The invoice archive in Drive** (2026-12-03, owner: "make sure the HQ has access to the invoices folder of Pastalina,
+  understands the structure and is able to navigate"): the invoice agent's folder tree (`<company>/<expense | income>/<supplier
+  or customer>/<invoice number>.pdf`, one `index.json` per company) through the admin's Finance API `GET /finance/invoices/drive`
+  (rules `shared/invoiceArchive.js`: the level follows the params — nothing → the companies with counts per direction, a company →
+  its parties, a party / a number / words → the files) and `GET /finance/invoices/drive/file/:id` (the PDF or picture, only ids in
+  an index). Joya: calc `drive_invoices` (`fin.driveInvoices`, chain admin, in `FINANCE_CALCS`; rows carry `links.open /
+  download` = `/api/joya/invoices/file/:id` and `page` = the archive page at that level; PLAN rule "THE INVOICE ARCHIVE IN DRIVE",
+  WRITE rule "The invoice archive in Drive" — never write the links, `InvoiceFiles` in `AskBox.js` shows the page button and up to 8
+  file buttons); menu item "ארכיון חשבוניות" → page `/invoices` (`client/pages/Invoices.js`: breadcrumbs company › הוצאה / הכנסה ›
+  party in the address, company cards → party cards → a `DataTable` of files with Open / Download / Drive links, a search box over the
+  whole archive, "how the archive is built" under the companies); routes `/joya/invoices/archive`, `/joya/invoices/file/:id`
+  (`source.financeInvoiceFile`); accounting suggestion s20; strings `i18n/invoices.*.js`. Joya keeps nothing; the user needs no
+  Drive access. Tests `scripts/test_invoice_archive.js` (admin), eval `di-*` 4/4. Needs an hq client build on deploy.
 - **Missing invoices** (2026-11-08, owner): calc `missing_invoices` (`fin.missingInvoices`) = "which invoices are not
   booked yet", answered PER CHANNEL (`INVOICE_CHANNELS` in `finance.js`; the owner: Drive is the first channel, not the
   only one, and it must be transparent — the user asks about missing expense invoices and the Drive list is one part

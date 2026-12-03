@@ -221,7 +221,11 @@ text (`q`) that matches several accounts comes back `ambiguous` with the matches
 accounting menu suggests 8 more questions for the chain admin (`joya.area.accounting.s9`–`s16`). **The latest invoices the agent found (owner
 2026-11-22)**: `latest_invoices` — "תראה לי את החשבוניות האחרונות": the invoices the invoice agent found in the mailboxes,
 newest found first (by the time it found them, not the invoice date), for every company and the unmatched ones; from the
-admin's `/finance/invoices/drive-latest`. **Missing invoices
+admin's `/finance/invoices/drive-latest`. **The invoice archive in Drive (owner 2026-12-03)**: `drive_invoices` — browse, find and open the
+files the agent keeps (`<company>/<expense | income>/<supplier or customer>/<number>.pdf`; the admin's `/finance/invoices/drive`): nothing →
+the companies, a company → its suppliers / customers, a party / a number / words → the files, each opened through Joya
+(`/api/joya/invoices/file/:id`, the chat shows buttons); menu item "ארכיון חשבוניות" → page `/invoices` (`client/pages/Invoices.js`) walks the
+same tree with a search box; eval `di-*`. **Missing invoices
 (owner 2026-11-08)**: `missing_invoices` — "which invoices are not booked yet" is one question with several CHANNELS to
 look in, and the answer is one part per channel (`channels[]`, each with its title); the user asks about missing
 invoices, never about a channel. First channel `drive` → `/finance/invoices/drive-check`: the invoices the invoice agent

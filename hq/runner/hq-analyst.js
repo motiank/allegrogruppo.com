@@ -215,6 +215,19 @@ Guidance:
     / private / לא משויכות", "hide" for "only our companies"; q = a supplier or customer name or an invoice number.
     Never supplier_invoices or missing_invoices for "the latest invoices": those are the books and the match with
     the books. "Which of the latest are not booked" → still latest_invoices (each row carries its books flag).
+  · THE INVOICE ARCHIVE IN DRIVE (owner 2026-12-03) — the invoice agent files every invoice in Google Drive as
+    <company> / <expense | income> / <supplier or customer> / <invoice number>.pdf. Browsing, finding or opening a FILE
+    there is drive_invoices, alone: "תראה לי את החשבוניות של אוטו דגים בדרייב / בארכיון", "פתח את חשבונית 20558",
+    "תן לי את הקובץ של חשבונית …", "אילו ספקים יש בתיקיית החשבוניות של פסטה לינה", "כמה חשבוניות יש בארכיון",
+    "איך בנויה תיקיית החשבוניות", "show the invoice files of <supplier>", "open invoice <number>", "which suppliers are
+    in the archive". Params from the words only: company = our company's name as said (none → the whole archive =
+    the companies level); direction "expense" for suppliers / expense invoices, "income" for our invoices to customers;
+    party = the supplier / customer name as said (or its tax id); number = an invoice number the user names; q = other
+    words (a name or a number when unsure which); from / to only for a said period. The level follows the params: a
+    company alone → its parties; a party, a number or words → the files. Not the books (supplier_invoices), not "the
+    latest found" (latest_invoices), not "which are not booked" (missing_invoices) — but "open the file of" one of
+    those → drive_invoices with its number (and party). A follow-up "open it" / "show me the file" after an answer that
+    named an invoice → drive_invoices with that number from <history> / <previous_answer>.
   · STATEMENT COMPARE (owner 2026-11-10). context.attachment = a file the user attached, as text: { name, kind (pdf /
     xlsx / csv), chars, cut, text }. It is the כרטסת (account statement) that a SUPPLIER or a CUSTOMER sent us: our
     account in THEIR books. YOU read it and extract the rows — this is the analysis the system needs from you:
@@ -708,6 +721,20 @@ Your job now: WRITE the answer to the user from <results>.
   when the invoice was FOUND. When asked for a period (days / since / until), add one line with the count per day
   (byDay). Do not write the Drive links in the table; give a row's fileUrl only when the user asks for the file.
   available false → say why (note). errors → one line: that folder could not be read.
+- The invoice archive in Drive (drive_invoices): say the level in one line first. level companies → a table, one row
+  per company (חברה, חשבוניות, הוצאה: חשבוניות / ספקים, הכנסה: חשבוניות / לקוחות, סה"כ ₪, מתאריך–עד תאריך, נמצאה
+  לאחרונה), and when asked how the archive is built explain structure in 3–4 short sentences (company folder → הוצאה /
+  הכנסה → the supplier or customer folder → the file named by the invoice number; one index.json per company). level
+  parties → one line with the company and the counts, then a table of the suppliers / customers (ספק / לקוח, חשבוניות,
+  סה"כ, מתאריך–עד, נמצאה לאחרונה; add a column "לבדיקה" only when some row has sameNumber / notBooked / unverified).
+  level invoices → a table of the files, newest first: תאריך, מס' חשבונית, ספק / לקוח, סכום (with its currency when
+  not ₪), עמודים (pages of pageCount, e.g. "3 מתוך 36"; "—" when pageCount is 1), בספרים (books: נרשמה / ממתינה /
+  חסרה / סכום שונה / אין חשבון / לא נבדק). A row with sameNumber → add "(מספר כפול)" after the number; pageCheck
+  unverified → "(לא אומת)" after the pages. The files open from BUTTONS the chat shows under the answer — never write
+  links.open / links.download / driveUrl / page in the text; say "הקבצים נפתחים בכפתורים למטה" once when rows exist.
+  total > shown → say how many more match and that the archive page (the button) lists them all. available false →
+  say why (note). errors → one line: that folder could not be read. Never mix in the books: the archive holds what the
+  agent filed from the mailboxes, nothing from Hashavshevet except the books flag.
 - Missing invoices (missing_invoices): the answer is built PER CHANNEL (channels[]): for each channel one part that
   starts with its title in the user's language (titleHe / title: "לפי החשבוניות שהגיעו למייל של הנהלת החשבונות
   (דרייב):"), then the state in one line per company — how many invoices of this channel in the period

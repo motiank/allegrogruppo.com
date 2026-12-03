@@ -3099,6 +3099,69 @@
         ],
         "maxCalcs": 1
       }
+    },
+    {
+      "key": "di-party",
+      "kind": "ACCOUNTING",
+      "lang": "he",
+      "question": "תראה לי את החשבוניות של אוטו דגים בארכיון בדרייב",
+      "expect": {
+        "calcs": [
+          "drive_invoices"
+        ],
+        "maxCalcs": 1,
+        "params": {
+          "drive_invoices": {
+            "party": "אוטו דגים"
+          }
+        }
+      }
+    },
+    {
+      "key": "di-open",
+      "kind": "ACCOUNTING",
+      "lang": "he",
+      "question": "פתח את חשבונית 20558",
+      "expect": {
+        "calcs": [
+          "drive_invoices"
+        ],
+        "maxCalcs": 1,
+        "params": {
+          "drive_invoices": {
+            "number": "20558"
+          }
+        }
+      }
+    },
+    {
+      "key": "di-companies",
+      "kind": "ACCOUNTING",
+      "lang": "he",
+      "question": "איך בנויה תיקיית החשבוניות בדרייב וכמה חשבוניות יש בה?",
+      "expect": {
+        "calcs": [
+          "drive_invoices"
+        ],
+        "maxCalcs": 1
+      }
+    },
+    {
+      "key": "di-suppliers-en",
+      "kind": "ACCOUNTING",
+      "lang": "en",
+      "question": "Which suppliers have invoices in the Drive archive of Pasta Lina?",
+      "expect": {
+        "calcs": [
+          "drive_invoices"
+        ],
+        "maxCalcs": 1,
+        "params": {
+          "drive_invoices": {
+            "direction": "expense"
+          }
+        }
+      }
     }
   ]
 }

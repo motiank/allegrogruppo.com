@@ -13,8 +13,9 @@ import { searchPriorityCheques, PRIORITY_CHEQUES_META, PRIORITY_CHEQUES } from "
 import { mergeCheques } from "./chequesAll.js";
 import { companyArchive, searchArchive, archiveCounts, driveImageUrl, readChequeImage } from "./chequeArchive.js";
 import { chequePayees, pickPayee } from "./chequePayees.js";
-import { listCompanyIndexes, listAllIndexes, writeFlags, driveUnavailable } from "./invoiceDrive.js";
+import { listCompanyIndexes, listAllIndexes, writeFlags, driveUnavailable, readInvoiceFile } from "./invoiceDrive.js";
 import { latestInvoices, latestRow } from "../../../shared/invoiceLatest.js";
+import { archiveRow, browseArchive, ARCHIVE_STRUCTURE, pageChecks } from "../../../shared/invoiceArchive.js";
 import { matchInvoices, booksFlag, flagChanged, normDigits, STATUSES } from "../../../shared/invoiceMatch.js";
 
 // Finance API: read-only, localhost-only JSON API over allegro_finance (the Hashavshevet copy made by hash-sync),
@@ -2091,6 +2092,44 @@ route("/invoices/drive-latest", async (req) => {
   };
 }, { company: false });
 
+// The archive to browse (owner 2026-12-03: "make sure the HQ has access to the invoices folder of Pastalina, understands
+// the structure and is able to navigate"): the folder tree the agent keeps — company / expense | income / party / file —
+// built from the index rows (shared/invoiceArchive.js). No company parameter: the folder name is the key (every folder
+// the agent files into, the owner's companies and _unmatched too). The level answers the question asked: nothing →
+// the companies; a company → its parties; a party, a number or words → the invoices. data = the invoices (paged),
+// meta.companies / meta.parties = the groups. The file itself: GET /invoices/drive/file/:id below.
+route("/invoices/drive", async (req) => {
+  const why = driveUnavailable();
+  if (why) throw new ApiError(503, "drive_unavailable", why);
+  const f = {
+    company: String(req.query.company || "").trim() || null,
+    direction: oneOf(req, "direction", ["expense", "income"], null),
+    party: String(req.query.party || "").trim() || null,
+    number: String(req.query.number || "").trim() || null,
+    q: String(req.query.q || "").trim() || null,
+    from: optionalDate(req, "from", null),
+    to: optionalDate(req, "to", null),
+    unmatched: oneOf(req, "unmatched", ["only", "hide"], null),
+  };
+  if (f.from && f.to && f.from > f.to) throw badRequest("to must not be before from");
+  const { limit, offset } = paging(req);
+  const { indexes, errors } = await listAllIndexes({ fresh: flag(req, "fresh") });
+  const all = indexes.flatMap((x) => x.index.invoices.map((inv) => archiveRow(inv, x)));
+  const r = browseArchive(all, f);
+  const rows = r.rows.slice(offset, offset + limit).map((row) => ({ ...row, fileUrl: row.driveFileId ? `https://drive.google.com/file/d/${row.driveFileId}/view` : null }));
+  return {
+    data: rows,
+    meta: {
+      ...f, limit, offset, level: r.level, total: r.total, shown: rows.length, allInvoices: all.length,
+      companies: r.companies, parties: r.level === "companies" ? undefined : r.parties, partiesCount: r.parties.length,
+      folders: indexes.map((x) => ({ target: x.target, folder: x.name, folderId: x.folderId, invoices: x.index.invoices.length, updatedAt: x.index.updated_at || null })),
+      structure: ARCHIVE_STRUCTURE, pageChecks,
+      ...(errors.length ? { errors } : {}),
+      note: "level companies = nothing narrowed the archive (meta.companies: counts and sums per company and direction); parties = a company was named (meta.parties: one row per company × direction × supplier / customer, with its invoices, total in ILS, first and last invoice date, lastFound, sameNumber / notBooked / unverified counts); invoices = a party, a number or words were given (data = the files, newest invoice date first, paged by limit / offset). Each file: party = the folder name, number, total, date, file (the path under the company folder), driveFileId (GET /finance/invoices/drive/file/:id streams it), pages / pageCount / pageCheck (the pages of the source file it was cut from and how the number on them was confirmed), sameNumber (another file has this number with another total or date), books (the last match with Hashavshevet), foundLocal (when the agent filed it, Israel time).",
+    },
+  };
+}, { company: false });
+
 /** The daily job (server.js, INVOICE_DRIVE_AUTO=1): checks this year's Drive invoices of every company that has a Drive folder and writes the flags. */
 export async function driveCheckAll({ log = console } = {}) {
   const out = [];
@@ -2286,6 +2325,21 @@ const Router = () => {
   });
   // the scanned cheque of the Drive archive (chequeArchive.js), for the 📷 links of the report shown in Joya (relative
   // "cheque-image/<id>" → Joya's /api/joya/finance/cheque-image/<id> → here); only ids in the archive's index are served
+  // the invoice file of the agent's archive (invoiceDrive.js readInvoiceFile): only ids that are in an index are served;
+  // inline (the browser shows the PDF / picture) or ?download=1 as an attachment. Joya proxies it at /api/joya/invoices/file/:id
+  router.get("/invoices/drive/file/:id", async (req, res) => {
+    try {
+      const why = driveUnavailable();
+      if (why) throw new ApiError(503, "drive_unavailable", why);
+      const f = await readInvoiceFile(req.params.id);
+      if (!f) return res.status(404).json({ error: { code: "not_found", message: "no such invoice file in the archive" } });
+      const download = ["1", "true"].includes(String(req.query.download || ""));
+      res.setHeader("Content-Type", f.mimeType);
+      res.setHeader("Content-Disposition", `${download ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(f.name)}`);
+      res.setHeader("Cache-Control", "private, max-age=3600");
+      return res.send(f.buffer);
+    } catch (err) { sendError(res, err); }
+  });
   router.get("/cheques/image/:id", async (req, res) => {
     try {
       const img = await readChequeImage(req.params.id);

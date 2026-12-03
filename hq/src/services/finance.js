@@ -761,6 +761,53 @@ export async function latestInvoices(p = {}) {
   };
 }
 
+/**
+ * The invoice archive in Drive, browsed (owner 2026-12-03: "make sure the HQ has access to the invoices folder of Pastalina,
+ * understands the structure and is able to navigate"): the agent's folder tree — company / expense | income / supplier or
+ * customer / <number>.pdf — from the admin's /invoices/drive (shared/invoiceArchive.js). Level by the question: nothing →
+ * the companies; a company → its parties; a party, a number or words → the files, each with a Joya link that opens it.
+ */
+export const invoiceFileLinks = (id) => (id ? { open: `/api/joya/invoices/file/${id}`, download: `/api/joya/invoices/file/${id}?download=1` } : null);
+export const invoiceArchivePage = (f = {}) => {
+  const q = new URLSearchParams();
+  for (const k of ['company', 'direction', 'party', 'q', 'from', 'to']) if (f[k]) q.set(k, String(f[k]));
+  const s = q.toString();
+  return `/invoices${s ? `?${s}` : ''}`;
+};
+export async function driveInvoices(p = {}) {
+  const limit = limitOf(p, 40, 300);
+  const dates = {};
+  for (const k of ['from', 'to']) {
+    if (p[k] == null || p[k] === '') continue;
+    if (!DATE.test(String(p[k]))) throw bad(`${k} must be YYYY-MM-DD`);
+    dates[k] = String(p[k]);
+  }
+  const params = { ...textOf(p, 'company'), ...oneOf(p, 'direction', ['expense', 'income']), ...textOf(p, 'party'), ...textOf(p, 'number'), ...textOf(p, 'q'), ...dates, ...oneOf(p, 'unmatched', ['only', 'hide']), limit };
+  const r = await finance('/invoices/drive', params);
+  const report = 'drive_invoices';
+  if (!r.available) return { report, params, available: false, note: r.reason };
+  const m = r.meta || {};
+  const money = (g) => ({ invoices: g.invoices, total: g.total, ...(Object.keys(g.totals || {}).some((c) => c !== 'ILS') ? { totals: g.totals } : {}), from: g.from, to: g.to, lastFound: g.lastFound, ...(g.sameNumber ? { sameNumber: g.sameNumber } : {}), ...(g.notBooked ? { notBooked: g.notBooked } : {}), ...(g.unverified ? { unverified: g.unverified } : {}) });
+  const companies = (m.companies || []).map((c) => ({ company: c.company ?? '_unmatched', unmatched: c.unmatched, target: c.target, ...money(c), expense: { parties: c.expense.parties, ...money(c.expense) }, income: { parties: c.income.parties, ...money(c.income) } }));
+  const parties = (m.parties || []).map((x) => ({ company: x.company ?? '_unmatched', direction: x.direction, party: x.party, partyTaxId: x.partyTaxId, ...money(x) }));
+  const rows = (r.data || []).slice(0, limit).map((x) => ({
+    company: x.company ?? '_unmatched', direction: x.direction, party: x.party, ...(x.partyName && x.partyName !== x.party ? { partyName: x.partyName } : {}), number: x.number, docType: x.docType, total: x.total, currency: x.currency, date: x.date,
+    ...(x.allocationNumber ? { allocationNumber: x.allocationNumber } : {}), file: x.file, pages: x.pages, pageCount: x.pageCount, pageCheck: x.pageCheck, ...(x.sameNumber ? { sameNumber: true } : {}), books: x.books, foundLocal: x.foundLocal, mailbox: x.mailbox,
+    links: invoiceFileLinks(x.driveFileId), driveUrl: x.fileUrl,
+  }));
+  const level = m.level;
+  return {
+    report, source: "the invoice agent's Google Drive archive (the folder tree and the index.json of every company), through the Allegro admin Finance API; NOT the Hashavshevet books",
+    params, available: true, level, structure: m.structure, total: m.total, allInvoices: m.allInvoices,
+    ...(level === 'companies' ? { companies } : { companiesInView: companies.map((c) => `${c.company} (${c.invoices})`) }),
+    ...(level === 'parties' ? { parties: parties.slice(0, 300), partiesCount: m.partiesCount } : {}),
+    ...(level === 'invoices' ? { shown: rows.length, parties: parties.length <= 12 ? parties : undefined, partiesCount: m.partiesCount, rows, pageChecks: m.pageChecks } : {}),
+    page: invoiceArchivePage(params),
+    ...(m.errors ? { errors: m.errors } : {}),
+    note: 'level companies = the whole archive, one row per company folder (a company\'s invoices / total ILS / first and last invoice date / lastFound = when the agent last filed one, with expense = invoices suppliers sent us and income = invoices we issued, each with how many parties = supplier / customer folders); parties = one company, one row per supplier / customer folder per direction; invoices = the files that match (newest invoice date first; total = all that match, shown = given here). A file row: party = its folder, number = the file name, pages / pageCount = the pages of the source file it was cut from and pageCheck how the number was confirmed on them (unverified = the whole source file was kept), sameNumber = another file of this party has the same number with another total or date, books = the last match with Hashavshevet (booked / pending / not_booked / amount_differs / no_account / null = not checked), foundLocal = when the agent filed it (Israel time). links.open / links.download = the file through Joya (the chat shows them as buttons — do not write them); page = the archive page in Joya at this level. _unmatched = invoices of no company of ours.',
+  };
+}
+
 /** Invoices not booked yet in Hashavshevet, from every channel the system can check — today the Drive channel. */
 export async function missingInvoices(companies, p = {}) {
   const limit = limitOf(p, LIMITS.invoices, 500);

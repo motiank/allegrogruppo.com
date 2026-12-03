@@ -151,6 +151,7 @@ export default {
   'joya.area.accounting.s17': "האם הספרים מעודכנים? מה חסר?",
   'joya.area.accounting.s18': "השוואת כרטסת לקוח / ספק: צרפו את הכרטסת שקיבלתם (📎, PDF או Excel) ושלחו — יוצגו רק ההבדלים מול הספרים",
   'joya.area.accounting.s19': "קובץ השיקים המלא — חשבשבת ופריוריטי בגיליון אחד בדרייב (קישור קבוע, מתעדכן בכל בקשה)",
+  'joya.area.accounting.s20': "תראה לי את החשבוניות של אוטו דגים בארכיון בדרייב",
   'joya.bankRecon.title': "דוח התאמת בנק מפורט",
   'joya.bankRecon.account': "חשבון בנק",
   'joya.bankRecon.from': "מתאריך",

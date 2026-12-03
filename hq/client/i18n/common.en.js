@@ -150,6 +150,7 @@ export default {
   'joya.area.accounting.s17': "Are the books up to date? What is missing?",
   'joya.area.accounting.s18': "Customer / supplier statement compare: attach the statement you received (📎, PDF or Excel) and send — only the differences against the books are shown",
   'joya.area.accounting.s19': "The full cheques file — Hashavshevet and Priority in one sheet in Drive (fixed link, rebuilt on every request)",
+  'joya.area.accounting.s20': "Show me the invoices of Auto Dagim in the Drive archive",
   'joya.bankRecon.title': "Detailed bank reconciliation report",
   'joya.bankRecon.account': "Bank account",
   'joya.bankRecon.from': "From",

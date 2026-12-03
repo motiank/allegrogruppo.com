@@ -305,6 +305,28 @@ function LegalFiles({ r, classes }) {
   );
 }
 
+// The invoice archive in Drive (drive_invoices, owner 2026-12-03): a button to the archive page at the answer's level, and
+// one button per file when the answer lists a few (the PDF opens through Joya; the text never carries the links).
+function InvoiceFiles({ r, classes }) {
+  const { t } = useT();
+  const calcs = (r.calcs || []).filter((c) => c.calc === 'drive_invoices' && c.result?.available !== false && c.result?.page);
+  return calcs.map((c, i) => {
+    const rows = (c.result.rows || []).filter((x) => x.links?.open).slice(0, 8);
+    return (
+      <div key={i} className={classes.files}>
+        <a className={classes.fileBtn} href={c.result.page}>
+          {t('joya.ask.file.invoicesPage')}
+        </a>
+        {rows.map((x) => (
+          <a key={x.links.open} className={classes.fileBtn} href={x.links.open} target="_blank" rel="noopener noreferrer" title={`${x.party} · ${x.date}`}>
+            {t('joya.ask.file.invoice', { number: x.number })}
+          </a>
+        ))}
+      </div>
+    );
+  });
+}
+
 // Answers that open a dedicated tool/page instead of carrying the data: the bank reconciliation report. toolHref returns
 // the page route of such an answer (the first company's), else null. The Excel and the Drive Google Sheet are made ON the
 // tool now (owner 2026-11-24), not in the chat. The future cheques (שקלפ) and the bank moves no longer jump: the user
@@ -464,6 +486,7 @@ export function Answer({ r, onChanged, onAskHere = null, head = true }) {
       <StatementReconPage r={r} classes={classes} />
       <ChequesPage r={r} classes={classes} />
       <LegalFiles r={r} classes={classes} />
+      <InvoiceFiles r={r} classes={classes} />
       <ChequeCards r={r} />
           {unverified.length ? (
             <div className={classes.warn}>
