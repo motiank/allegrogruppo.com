@@ -511,8 +511,10 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   the Shifts page's process without saving — Tabit refresh for admins, extraction, saved advances, meals from the shared break rule
   `shared/payrollBreaks.js` (the page imports it too), the calculated השלמה אמיתית, every employee's payslip lines; the shift issues,
   exceptions, hour caps, unexportable and new employees) → Joya calc `payroll_files` builds by default and lists the shift issues
-  (`saved: true` = the saved month's files). `local_api_readme.md` → "payroll/build". Verified against the owner's export of רמת החיל
-  2026-11. Deploy: root build, `allegro-admin`, hq build, `joya-hq` + `joya-runner`.
+  (no saved-month option since the same day: the first try planned it and gave the 3-employee saved file). The two files go to the
+  owner's Drive folder as Excel, replaced in place per branch × month, and the chat links them (owner: "to the Drive only, and provide
+  the link"). `local_api_readme.md` → "payroll/build". Verified against the owner's export of רמת החיל 2026-11. Deploy: root build,
+  `allegro-admin`, hq build, `joya-hq` + `joya-runner`.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

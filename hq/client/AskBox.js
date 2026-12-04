@@ -273,18 +273,24 @@ function SheetFile({ r, classes }) {
 }
 
 /** The payroll files of a payroll_files calc: per location, the payslip Excel and the payroll-software file. */
+// the payroll files (owner 2026-12-05: "export it to the drive only and provide the link"): the links to the files in the Drive folder
 function PayrollFiles({ r, classes }) {
   const { t } = useT();
   const rows = (r.calcs || []).filter((c) => c.calc === 'payroll_files').flatMap((c) => c.result?.files || []);
   return rows
-    .filter((f) => f.downloads)
+    .filter((f) => f.drive || f.downloads)
     .map((f) => (
       <div key={`${f.locationId}-${f.month}`} className={classes.files}>
         <span dir="auto">
           {f.location} · <Term>{f.month}</Term>
         </span>
-        <FileButton href={f.downloads.tlush} label={t('joya.ask.file.tlush')} classes={classes} />
-        <FileButton href={f.downloads.import} label={t('joya.ask.file.import')} classes={classes} />
+        {f.drive
+          ? ['tlush', 'import'].filter((k) => f.drive[k]).map((k) => (
+              <a key={k} className={classes.fileBtn} href={f.drive[k].url} target="_blank" rel="noopener noreferrer" title={f.drive[k].name}>
+                {t(`joya.ask.file.${k}`)} · Drive
+              </a>
+            ))
+          : [<FileButton key="t" href={f.downloads.tlush} label={t('joya.ask.file.tlush')} classes={classes} />, <FileButton key="i" href={f.downloads.import} label={t('joya.ask.file.import')} classes={classes} />]}
       </div>
     ));
 }

@@ -529,9 +529,13 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   now BUILDS the month by default (`ai.js` `payrollFiles` → `source.payrollBuild` → Local API `POST /payroll/build`, refresh from Tabit
   for the chain admin; month = the one asked, else the month before today's): per location the totals, every employee (exportable or
   the reasons), `shiftIssues` (employee, date, role, entry, exit, missing), `hourCapWarnings`, `exceptions`, `notExportable`,
-  `newEmployees`, and the download links with `built=1` (`/joya/payroll/files/:kind.xlsx` → `source.payrollBuildFile` → `GET
-  /payroll/build.xlsx`, made again from the stored reports when clicked; nothing kept in Joya). `saved: true` = the old saved-month
-  files. Writer rules in `runner/team/parts/manpower.js` (the shift issues table always). Admin side: `payroll.js` `buildMonthPayroll`,
+  `newEmployees`. Then (owner, same day: "the full process always — Tabit update, build while keeping but ignoring the problems,
+  export the file — to the Drive only, and provide the link"; the first try planned `saved: true` and gave the 3-employee saved file):
+  no `saved` option any more; the two files (`GET /payroll/build.xlsx` tlush / import) are put in the owner's Drive folder as Excel
+  files, one per branch × month × kind, replaced in place on the next request (`sheets.js` `upsertDriveFile`, key
+  `payroll:<branch>:<month>:<kind>`), and the result's `drive.{tlush,import}.{url,name,replaced}` is what the chat links under the
+  answer (`AskBox.js` `PayrollFiles`; the old `/joya/payroll/files` route stays only for old answers). Writer rules in
+  `runner/team/parts/manpower.js` (the shift issues table always). Admin side: `payroll.js` `buildMonthPayroll`,
   `builtPayrollSummary`, `builtPayrollFile`; the page's break rule moved to `shared/payrollBreaks.js` (used by both). Checked against
   the owner's own export of רמת החיל 2026-11 (same sheets, people and lines). Deploy: root build (Shifts.js), `allegro-admin`, hq
   build, `joya-hq` + `joya-runner`.

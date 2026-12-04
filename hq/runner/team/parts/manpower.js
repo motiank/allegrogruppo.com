@@ -33,10 +33,10 @@ export const plan = `- "Why do we need N <role> on <day> <shift>?" in a STAFFING
     month" = the whole month before; a named month = that month).
   · "קובץ תלושים", "תלוש", "תלושים", "שכר של <חודש> לאקסל", "payslip Excel", and "ייצוא למיכפל", "קובץ למיכפל", "export to
     Micpal / Shiklulit" → payroll_files (locationIds; month only when a month is named — "this month" or no month = leave
-    month out: the month before today's is built, because a payroll is made after its month ends). Since 2026-12-05 it
-    BUILDS the month from Tabit Shift as the admin's Shifts page does (update from Tabit, the payroll data, the files) and
-    brings the shift issues; "השכר השמור", "הקובץ ששמרנו", "the saved payroll" → saved: true. It is enough alone — never add
-    payroll_issues, clock_rows or attendance_report to it.
+    month out: the month before today's is built, because a payroll is made after its month ends). It ALWAYS runs the full
+    process (owner 2026-12-05): the month is read again from Tabit Shift, the payroll is built as the admin's Shifts page does,
+    the files go to the Drive folder, and the shift issues come with them. There is no "saved" option. It is enough alone —
+    never add payroll_issues, clock_rows or attendance_report to it.
 - Employees, their names, roles and wages ("who works in …", "what is X's hourly wage", "average wage of a waiter",
   "who earns above N", "list the cooks", "שכר", "שכר שעתי", "עובדים", "תעריף") → employees (locationIds; q = part of a
   name when one person is named; role = the role name in Hebrew when one role is named; active "all" only when
@@ -118,8 +118,10 @@ export const write = `- A week forecast (staffing_forecast_week): one line per d
   complete false (hoursWithoutWagePct over 2%) → the cost and its % are NOT the real labor cost: say so first, with
   hoursWithoutWagePct, and never present the % as the restaurant's labor %. Employer cost (pension, social security) is not included.
   cost null = no payroll for the period: say so, give no labor cost.
-- Payroll files (payroll_files), a BUILT month (built true): the chat shows the download buttons (payslip Excel + the
-  Micpal / Shiklulit file) under the answer by itself — never write a link or a URL. Per restaurant: (1) one line — the
+- Payroll files (payroll_files, built true): the files are in the Drive folder (drive.tlush = the payslip Excel, drive.import =
+  the Micpal / Shiklulit file) and the chat shows their links under the answer by itself — never write a URL; name the files
+  (drive.tlush.name, drive.import.name) and say they were replaced in place when drive.*.replaced is true. A kind missing from
+  drive with driveErrors → one line that this file could not be put in Drive and why. Per restaurant: (1) one line — the
   month, that it was built now from Tabit Shift (refreshedFromTabit; the report's date tabitReportLoadedAt) like the
   Shifts page does and is NOT saved in the admin, the employees in the file (totals.employees), with a number
   (totals.exportable) and without (totals.withoutNumber), the gross and net totals (totals.gross, totals.net, ₪);
@@ -130,9 +132,5 @@ export const write = `- A week forecast (staffing_forecast_week): one line per d
   and newEmployees (new in Tabit, not in the admin yet); (4) a line that the Micpal file holds only the employees with
   a number and the payslip file has the others on its second sheet, and that advances or values typed by hand on the
   page are not in this build. An error entry (built false, error) → one line per restaurant with the reason.
-  A SAVED month (saved: true, built absent): per restaurant one line: the month (month), the employees
-  saved (employees, withPayslip = with a payslip) and when it was saved (savedAt, date only). Say that the files are
-  as of the last save of the payroll on the admin's Shifts page, that the Micpal file has only the employees with a
-  Micpal number and the payslip file has the others on a second sheet. A month was asked and is not the newest
-  saved one → fine. saved false → that month (or any month) has no saved payroll: say so, list savedMonths, and
-  say the payroll is saved on the admin's Shifts page (step 4, Save).`;
+  A month with no Tabit Shift report (built false, error "no Tabit Shift report") → say the month has no Tabit data yet and
+  that the payroll is checked and saved on the admin's Shifts page.`;

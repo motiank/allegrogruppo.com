@@ -160,6 +160,33 @@ export async function upsertFixedSheet({ key, name, buffer }) {
   return { kind: 'sheet', id: r.data.id, url: r.data.webViewLink, name: r.data.name, created: true };
 }
 
+/**
+ * An Excel file kept AS EXCEL in the folder (no conversion; opens in Sheets too), one per key: a later upload with the same key
+ * replaces the file in place, so the link stays the same (the payroll files, owner 2026-12-05: "export it to the drive only and
+ * provide the link"). → { kind: 'xlsx', id, url, name, created }.
+ */
+export async function upsertDriveFile({ key, name, buffer }) {
+  const why = sheetsUnavailable();
+  if (why) throw Object.assign(new Error(why), { code: 'FILE_UNAVAILABLE' });
+  const drive = google.drive({ version: 'v3', auth: auth() });
+  const found = await drive.files.list({
+    q: `appProperties has { key='${FIXED_PROP}' and value='${String(key).replace(/'/g, '')}' } and trashed = false`,
+    fields: 'files(id,name,webViewLink)',
+    pageSize: 5,
+  });
+  const existing = found.data.files?.[0] || null;
+  if (existing) {
+    const r = await drive.files.update({ fileId: existing.id, requestBody: { name }, media: { mimeType: XLSX, body: Readable.from([buffer]) }, fields: 'id,name,webViewLink' });
+    return { kind: 'xlsx', id: r.data.id, url: r.data.webViewLink, name: r.data.name, created: false };
+  }
+  const r = await drive.files.create({
+    requestBody: { name, mimeType: XLSX, parents: [sheetSettings().folder], appProperties: { [FIXED_PROP]: String(key) } },
+    media: { mimeType: XLSX, body: Readable.from([buffer]) },
+    fields: 'id,name,webViewLink',
+  });
+  return { kind: 'xlsx', id: r.data.id, url: r.data.webViewLink, name: r.data.name, created: true };
+}
+
 /** Any Excel workbook (a buffer) → a Google Sheet in the folder: { kind, id, url, name, createdAt }. */
 export async function uploadWorkbook(name, buffer) {
   const why = sheetsUnavailable();

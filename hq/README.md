@@ -833,9 +833,10 @@ who tries gets one line that only the super admin can change the team's behaviou
 the Shifts page's process for that month without saving: the month is read again from Tabit Shift, the shifts are extracted, every
 employee's payslip lines are built, and the answer brings the totals, the shift issues (a clock entry or exit missing — employee,
 date, role, entry, exit), the hour-cap warnings, the employees that cannot be exported (no payroll number, no wage, contractor) and
-the new ones, with the payslip Excel and the Micpal file to download, in the page's own format. Values typed by hand on the page
-(advances, השלמה אמיתית) are not in this build; the page is still where a payroll is checked and saved. "השכר השמור" gives the saved
-month's files as before.
+the new ones. The payslip Excel (the page's own format) and the Micpal file are put in the owner's Drive folder — the same file is
+replaced on the next request, so its link stays — and the chat shows the links under the answer. The problems are reported, they
+never stop the file. Values typed by hand on the page (advances, השלמה אמיתית) are not in this build; the page is still where a
+payroll is checked and saved. There is no "saved file" option in the chat any more.
 
 ### Legal (משפטי) — the owners' court cases
 
