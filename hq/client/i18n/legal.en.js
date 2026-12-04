@@ -1,6 +1,7 @@
 // Legal: the owners' court cases — the menu area, its page (pages/Legal.js) and the chat suggestions.
 export default {
   'joya.nav.legal': 'Legal',
+  'joya.nav.legalManage': 'Legal management',
   'joya.area.legal.title': 'Legal',
   'joya.area.legal.intro':
     'The court cases from Net HaMishpat: the story of every case, the verdicts, the decisions and the hearings. Ask by the name of a claimant, an employee or a business, or by a case number. The summaries were written by AI from the papers — the paper itself decides.',

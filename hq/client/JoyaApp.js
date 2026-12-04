@@ -74,7 +74,7 @@ const useStyles = createUseStyles((theme) => ({
 // Accounting only). Under it the "Tools" submenu (owner 2026-12-04: "a sub menu: tools; move all the pages we've built so far,
 // not part of the sections like bank, bookkeeping"): every page of its own — the bank lines, the detailed bank reconciliation,
 // the statement reconciliation, the payments board, the שקלפ, the invoice archive, the supplier invoice tracking, the legal
-// archive and the System page — chain admin only, folded unless the open page is one of them. The detailed pages
+// archive (ניהול משפטי — the Legal section itself is a plain chat, owner 2026-12-04) and the System page — chain admin only, folded unless the open page is one of them. The detailed pages
 // (orders, staffing, payroll…) keep their routes, so links to them still work, but the menu does not list them.
 function navGroups(isAdmin, isAccountant) {
   if (isAccountant) return [{ key: 'joya.nav.main', items: [['/accounting', 'joya.nav.accounting']] }];
@@ -85,7 +85,7 @@ function navGroups(isAdmin, isAccountant) {
         ['/stock', 'joya.nav.stock'],
         ['/people', 'joya.nav.manpower'],
         ['/performance', 'joya.nav.performance'],
-        ...(isAdmin ? [['/gm', 'joya.nav.gm'], ['/bank', 'joya.nav.bank'], ['/accounting', 'joya.nav.accounting']] : []),
+        ...(isAdmin ? [['/gm', 'joya.nav.gm'], ['/bank', 'joya.nav.bank'], ['/accounting', 'joya.nav.accounting'], ['/legal', 'joya.nav.legal']] : []),
       ],
     },
     ...(isAdmin
@@ -101,7 +101,7 @@ function navGroups(isAdmin, isAccountant) {
               ['/cheques', 'joya.nav.cheques'],
               ['/invoices', 'joya.nav.invoices'],
               ['/invoices/tracking', 'joya.it.title'],
-              ['/legal', 'joya.nav.legal'],
+              ['/legal/manage', 'joya.nav.legalManage'],
               ['/system', 'joya.nav.system'],
             ],
           },
@@ -273,7 +273,8 @@ function Shell() {
         <Route path="cheques" element={me.isAdmin ? <Cheques /> : <Navigate to="/" replace />} />
         <Route path="invoices" element={me.isAdmin ? <Invoices /> : <Navigate to="/" replace />} />
         <Route path="invoices/tracking" element={me.isAdmin ? <InvoiceTracking /> : <Navigate to="/" replace />} />
-        <Route path="legal" element={me.isAdmin ? <Legal /> : <Navigate to="/" replace />} />
+        <Route path="legal" element={me.isAdmin ? <Area area="legal" /> : <Navigate to="/" replace />} />
+        <Route path="legal/manage" element={me.isAdmin ? <Legal /> : <Navigate to="/" replace />} />
         <Route path="legal/:number" element={me.isAdmin ? <LegalCase /> : <Navigate to="/" replace />} />
         <Route path="system" element={me.isAdmin ? <System /> : <Navigate to="/" replace />} />
         <Route path="overview" element={me.isAdmin ? <Overview /> : <Navigate to="/workspace" replace />} />

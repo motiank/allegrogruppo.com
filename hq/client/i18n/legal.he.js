@@ -1,6 +1,7 @@
 // Legal (משפטי): the owners' court cases — the menu area, its page (pages/Legal.js) and the chat suggestions.
 export default {
   'joya.nav.legal': 'משפטי',
+  'joya.nav.legalManage': 'ניהול משפטי',
   'joya.area.legal.title': 'משפטי',
   'joya.area.legal.intro':
     'כאן נמצאים התיקים המשפטיים מנט המשפט: הסיפור של כל תיק, פסקי הדין, ההחלטות והדיונים. שאלו בשם של תובע, עובד או עסק, או במספר תיק. הסיכומים נכתבו על ידי בינה מלאכותית מתוך המסמכים — המסמך עצמו הוא הקובע.',

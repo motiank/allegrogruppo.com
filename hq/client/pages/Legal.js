@@ -1,17 +1,15 @@
-// /legal — the Legal area (משפטי, chain admin; owner 2026-11-18): the owners' court cases from the legal archive in
-// Drive (admin Legal API → /api/joya/legal/*). Three tabs: the area's chat ("what was the story with …", "what was the
-// verdict", "when is the next hearing"), the case list (search by a name in Hebrew or Latin letters, a case number or
-// words; open / closed; whose archive) and the hearings ahead. /legal/:number — one case: the story, the verdict, the
-// last decision, the hearings and every paper, each opened in the browser or downloaded. Read only; Joya keeps nothing.
+// /legal/manage — Legal management (ניהול משפטי, chain admin; owner 2026-11-18, moved under Tools 2026-12-04: "legal is a
+// section with the regular chat only; the legal under tools turns into legal management"): the owners' court cases from
+// the legal archive in Drive (admin Legal API → /api/joya/legal/*). Two tabs: the case list (search by a name in Hebrew or
+// Latin letters, a case number or words; open / closed; whose archive) and the hearings ahead. /legal/:number — one case:
+// the story, the verdict, the last decision, the hearings and every paper, each opened in the browser or downloaded. The
+// chat of the area is /legal (pages/Area.js). Read only; Joya keeps nothing.
 import React, { useEffect, useMemo, useState } from 'react';
 import { createUseStyles, useTheme } from 'react-jss';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, qs } from '../api.js';
 import { useT, Term } from '../i18n/index.js';
-import { useJoya } from '../context.js';
-import ChatArea from '../ChatArea.js';
 import { Page, Card, Badge, Input, Select, Tabs, Btn, Loading, Empty, ErrorBox, useLoad, fmtDay } from '../ui.js';
-import { AREAS } from './Area.js';
 
 const useStyles = createUseStyles((theme) => ({
   bar: { display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', margin: '0.6rem 0' },
@@ -253,7 +251,7 @@ export function LegalCase() {
   }, [x, only, typed]);
   const f = x?.facts;
   return (
-    <Page title={x?.name || number} sub={x ? `${x.number} · ${x.court}` : null} back="/legal?tab=cases">
+    <Page title={x?.name || number} sub={x ? `${x.number} · ${x.court}` : null} back="/legal/manage?tab=cases">
       <ErrorBox error={error} />
       {loading && !data ? <Loading /> : null}
       {x ? (
@@ -367,20 +365,16 @@ export function LegalCase() {
   );
 }
 
-const TABS = ['ask', 'cases', 'hearings'];
+const TABS = ['cases', 'hearings'];
 
 export default function Legal() {
   const theme = useTheme();
   const c = useStyles(theme);
   const { t } = useT();
-  const j = useJoya();
   const [sp, setSp] = useSearchParams();
-  const tab = TABS.includes(sp.get('tab')) ? sp.get('tab') : 'ask';
-  const a = AREAS.legal;
-  const suggestions = Array.from({ length: a.suggestions }, (_, i) => t(`joya.area.legal.s${i + 1}`));
+  const tab = TABS.includes(sp.get('tab')) ? sp.get('tab') : 'cases';
   return (
-    <Page sticky tabs={<Tabs tabs={TABS.map((k) => [k, t(`joya.legal.tab.${k}`)])} value={tab} onChange={(k) => setSp(k === 'ask' ? {} : { tab: k }, { replace: true })} />}>
-      {tab === 'ask' ? <ChatArea key="legal" contextId={a.id} locationId={j.locationId} title={t('joya.area.askTitle')} intro={t('joya.area.legal.intro')} suggestions={suggestions} /> : null}
+    <Page title={t('joya.nav.legalManage')} sticky tabs={<Tabs tabs={TABS.map((k) => [k, t(`joya.legal.tab.${k}`)])} value={tab} onChange={(k) => setSp(k === 'cases' ? {} : { tab: k }, { replace: true })} />}>
       {tab === 'cases' ? <CaseList classes={c} t={t} /> : null}
       {tab === 'hearings' ? <Hearings classes={c} t={t} /> : null}
     </Page>
