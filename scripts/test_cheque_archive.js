@@ -90,11 +90,12 @@ test("mergeCheques: the picture joins a known cheque, an unknown scanned cheque 
   const priority = [{ cheque: 10201, supplier: "פקר טומי", net: 1193, amount: 1193, withholding: 0, chequeDate: "2025-05-10", payDate: "2025-05-01", payment: "CH1", supplierAccount: "200001", lines: [] }];
   const bank = [{ reference: "10201", amount: 1193, date: "2025-05-12" }];
   const r = mergeCheques({ hash, priority, bank, archive, today: "2026-11-07" });
-  assert.deepEqual(r.counts, { total: 7, hashavshevet: 1, priority: 1, both: 0, archive: 5, bankPaid: 6, withImage: 7 });
+  assert.deepEqual(r.counts, { total: 7, hashavshevet: 1, priority: 1, both: 0, archive: 5, bankPaid: 7, withImage: 7 }); // 17028: paid by its picture
   const h = r.rows.find((x) => x.source === "hashavshevet");
   assert.deepEqual([h.imageId, h.image], ["G7", "https://drive.google.com/file/d/G7/view"]);
   const p = r.rows.find((x) => x.source === "priority");
-  assert.deepEqual([p.imageId, p.bankDate], ["A1", "2025-05-12"]);
+  assert.deepEqual([p.imageId, p.bankDate, p.bankSource], ["A1", "2025-05-12", "hashavshevet"]);
+  assert.deepEqual([h.bankDate, h.bankSource], ["2025-10-02", "archive"]); // no bank line in Hashavshevet: the scanned picture says the bank paid it
   const scanned = r.rows.filter((x) => x.source === "archive");
   assert.deepEqual(scanned.map((x) => x.cheque), [11106, 11200, 11386, 13828, 11200]);
   const a = scanned.find((x) => x.cheque === 11106);
@@ -105,6 +106,30 @@ test("mergeCheques: the picture joins a known cheque, an unknown scanned cheque 
   // without an archive nothing changes
   const r0 = mergeCheques({ hash, priority, bank, today: "2026-11-07" });
   assert.deepEqual(r0.counts, { total: 2, hashavshevet: 1, priority: 1, both: 0, archive: 0, bankPaid: 1, withImage: 0 });
+});
+
+test("paid by the uploaded bank file or by the picture alone (owner 2026-12-04: after a bank update some cheques showed only the 📷)", () => {
+  const hash = [
+    { reference: 17201, payee: "אוטו דגים", amount: 14844.43, dueDate: "2026-12-03", state: "not_cleared", chequeId: 1 },
+    { reference: 17194, payee: "דאלאס", amount: 30474, dueDate: "2026-12-03", state: "not_cleared", chequeId: 2 },
+    { reference: 17405, payee: "מכבסת קלינרס", amount: 3145, dueDate: "2026-12-03", state: "not_cleared", chequeId: 3 },
+    { reference: 16000, payee: "ישן", amount: 100, dueDate: "2026-11-20", state: "cleared", chequeId: 4 },
+  ];
+  // Hashavshevet's bank page ends 30/11; the bank file has 3/12; the archive has a picture of 17194 (bank day 3/12)
+  const bank = [
+    { reference: "16000", amount: 100, date: "2026-11-20" },
+    { reference: "16000", amount: 100, date: "2026-11-20", source: "bank_file" }, // the same day: Hashavshevet wins
+    { reference: "17201", amount: 14844.43, date: "2026-12-03", source: "bank_file" },
+  ];
+  const archive = [{ reference: "17194", amount: 30474, date: "2026-12-03", payee: "דאלאס", source: "priority", imageId: "IMG1" }];
+  const r = mergeCheques({ hash, priority: [], bank, archive, today: "2026-12-04" });
+  const by = Object.fromEntries(r.rows.map((x) => [x.cheque, x]));
+  assert.deepEqual([by[17201].bankDate, by[17201].bankSource], ["2026-12-03", "bank_file"]);
+  assert.deepEqual([by[17194].bankDate, by[17194].bankSource, by[17194].imageId], ["2026-12-03", "archive", "IMG1"]);
+  assert.deepEqual([by[17405].bankDate, by[17405].bankSource], [null, null]); // not paid yet
+  assert.deepEqual([by[16000].bankDate, by[16000].bankSource], ["2026-11-20", "hashavshevet"]);
+  assert.equal(r.counts.bankPaid, 3);
+  assert.equal(by[17201].state, "not_cleared"); // the books' own state stays: Hashavshevet has not matched it
 });
 
 test("a placeholder row (the bank has no picture; owner 2026-11-28): not a scan, not in the work list, counted apart", () => {

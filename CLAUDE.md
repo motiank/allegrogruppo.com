@@ -449,6 +449,14 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   in `hq/runner/team/parts/finance.js`). Tests `node --test scripts/test_invoice_tracking.js`, `scripts/test_finance_api.js` (route
   list, bad params); eval `it-*`. Deployed 2026-12-03 (`391a88d`: pull, hq build, `allegro-admin`, `joya-hq` + `joya-runner` restarted; on the droplet,
   2026: 1,026 Drive invoices, 858 matched (91 by the allocation number), 168 in Drive only, 2,273 book entries without a Drive file, 6.5 s).
+- **"נפרע" after a bank update** (2026-12-04, owner: "I updated the bank data — some cheques show נפרע and the picture, some only the
+  picture; how come?"): `/finance/cheques/all` marked a cheque paid only by Hashavshevet's bank page (`bank_lines`, which lags the bank),
+  while the bank update writes the uploaded bank file (`bank_transactions`) and the Drive pictures. Now `mergeCheques` (`chequesAll.js`)
+  takes three paid sources, `bankSource` on the row: `hashavshevet`, `bank_file` (the file's cheque lines, action 493 / "שיק", the
+  company's `bank_accounts`) and `archive` (the scanned picture alone; its date = the bank day); the earliest day wins, Hashavshevet on
+  a tie; the books' `state` is untouched. So Joya's שקלפ page and chat show נפרע the moment the bank update ran. The שקלפ day card's
+  lists (cheques, standing orders, planned payments) are tables with the copy / Excel / Google Sheet icons. Tests
+  `scripts/test_cheque_archive.js`, `test_finance_api.js` (`/cheques/all` now reads two pages: the archive passed 5,000 rows).
 - **The AI team in Joya HQ** (2026-12-03, owner: "extend the team: a GM, an accounting team — CPA, accountant, payroll accountant —
   experts in the Israeli rules, a legal team — criminal, business and tax law; best results and the most efficient token usage, use
   the models with care"): the one analyst became five members (`hq/runner/team/`), the question's words choose the member

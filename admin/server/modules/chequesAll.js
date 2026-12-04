@@ -22,18 +22,27 @@ const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
  * @param {Array} p.hash      rows of the Finance API's /cheques (chequeRows): reference, payee, amount, dueDate, issueDate, originalDate, state, account, accountName, chequeId
  * @param {Array} p.priority  records of shared/priority_cheques.json
  * @param {Array} p.bank      the bank statement's cheque lines: { reference, amount (absolute), date }
+ * @param {Array} [p.bank] the bank's cheque lines { reference, amount, date, source? } — Hashavshevet's bank page (default) and the uploaded bank file (source "bank_file")
  * @param {Array} [p.archive] records of the cheque archive (chequeArchive.js normalizeEntry): reference, amount, date, payee, fromImage, guess, imageId
  * @param {string} p.today    YYYY-MM-DD
  * @returns {{ rows: Array, counts: object, totals: object }}
  */
 export function mergeCheques({ hash = [], priority = [], bank = [], archive = [], today }) {
   const imageUrl = (id) => (id ? `https://drive.google.com/file/d/${id}/view` : null);
-  const bankBy = new Map(); // number|amount → earliest bank day
-  for (const b of bank) {
-    if (b.reference == null || !/^\d+$/.test(String(b.reference).trim())) continue;
-    const k = key(b.reference, b.amount);
-    if (!bankBy.has(k) || (b.date && b.date < bankBy.get(k))) bankBy.set(k, b.date || null);
-  }
+  // number|amount → the earliest bank day and where it comes from (owner 2026-12-04: after a bank update some cheques
+  // showed only the picture — Hashavshevet's bank page lags the bank; the uploaded bank file (bankSource "bank_file")
+  // and a scanned picture (the bank paid it — "archive") count as paid too; "hashavshevet" wins on the same day)
+  const RANK = { hashavshevet: 0, bank_file: 1, archive: 2 };
+  const bankBy = new Map();
+  const seen = (ref, amount, date, source) => {
+    if (ref == null || !/^\d+$/.test(String(ref).trim()) || !date) return;
+    const k = key(ref, amount);
+    const cur = bankBy.get(k);
+    if (!cur || date < cur.date || (date === cur.date && RANK[source] < RANK[cur.source])) bankBy.set(k, { date, source });
+  };
+  for (const b of bank) seen(b.reference, b.amount, b.date || null, b.source || "hashavshevet");
+  for (const c of archive) if (c.imageId) seen(c.reference, c.amount, c.date || null, "archive");
+  const paidOf = (k) => (k && bankBy.has(k) ? { bankDate: bankBy.get(k).date, bankSource: bankBy.get(k).source } : { bankDate: null, bankSource: null });
   // every Hashavshevet cheque is a row of its own (a cancelled cheque and its rewrite share the number and amount);
   // the first row with a number + amount is the one a Priority record joins
   const rows = [];
@@ -43,7 +52,7 @@ export function mergeCheques({ hash = [], priority = [], bank = [], archive = []
     const k = hasNo ? key(c.reference, c.amount) : null;
     const row = {
       source: "hashavshevet", cheque: hasNo ? Number(c.reference) : null, payee: c.payee || c.accountName || null, amount: r2(c.amount), dueDate: c.dueDate || null,
-      issueDate: c.issueDate || c.originalDate || null, state: c.state, bankDate: k ? bankBy.get(k) ?? null : null, account: c.account || null, accountName: c.accountName || null, chequeId: c.chequeId ?? null,
+      issueDate: c.issueDate || c.originalDate || null, state: c.state, ...paidOf(k), account: c.account || null, accountName: c.accountName || null, chequeId: c.chequeId ?? null,
       supplierAccount: null, priorityPayment: null, grossAmount: null, withholding: null, invoices: null, details: null,
     };
     rows.push(row);
@@ -59,10 +68,10 @@ export function mergeCheques({ hash = [], priority = [], bank = [], archive = []
       Object.assign(twin, p, { source: "both" });
       continue;
     }
-    const bankDate = k ? bankBy.get(k) ?? null : null;
-    const state = bankDate ? "cleared" : c.chequeDate && today && c.chequeDate > today ? "future" : "not_cleared";
+    const paid = paidOf(k);
+    const state = paid.bankDate ? "cleared" : c.chequeDate && today && c.chequeDate > today ? "future" : "not_cleared";
     extra.push({
-      source: "priority", cheque: c.cheque ?? null, payee: c.supplier || null, amount: r2(c.net), dueDate: c.chequeDate || null, issueDate: c.payDate || null, state, bankDate,
+      source: "priority", cheque: c.cheque ?? null, payee: c.supplier || null, amount: r2(c.net), dueDate: c.chequeDate || null, issueDate: c.payDate || null, state, ...paid,
       account: null, accountName: null, chequeId: null, ...p,
     });
   }
@@ -83,7 +92,7 @@ export function mergeCheques({ hash = [], priority = [], bank = [], archive = []
     }
     const row = {
       source: "archive", cheque: Number(c.reference), payee: c.payee || null, payeeSource: c.payee ? c.source : null, payeeGuess: !c.payee && c.guess ? c.guess : null, amount: r2(c.amount), dueDate: c.date || null,
-      issueDate: null, state: "cleared", bankDate: c.date || null, account: null, accountName: null, chequeId: null,
+      issueDate: null, state: "cleared", bankDate: c.date || null, bankSource: c.date ? "archive" : null, account: null, accountName: null, chequeId: null,
       supplierAccount: null, priorityPayment: null, grossAmount: null, withholding: null, invoices: null, details: null, imageId: c.imageId, image: imageUrl(c.imageId),
     };
     scanned.push(row);

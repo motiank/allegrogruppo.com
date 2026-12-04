@@ -813,9 +813,12 @@ each, by due date (`admin/server/modules/chequesAll.js`, `mergeCheques`): the ro
 `hashavshevet`) and the Priority file (`priority`). The same number AND amount (±0.01) on both sides is one row
 (`both`: Hashavshevet's fields plus Priority's `supplierAccount`, `priorityPayment`, `grossAmount`, `withholding`,
 `invoices`); the same number with another amount stays two rows. On the local copy the two never meet (Hashavshevet's
-numbers start at 15917): 1,665 + 2,678 = 4,343 rows. `bankDate` = the day the bank paid it (the first statement cheque
-line with that number and amount); a Priority-only cheque is `cleared` when the bank paid it, else `future` /
-`not_cleared` by its date. `from`/`to` filter `dueDate` (no range limit). **The cheque archive** (2026-11-16, `/cheques/archive`)
+numbers start at 15917): 1,665 + 2,678 = 4,343 rows. `bankDate` = the day the bank paid it (the first cheque line with
+that number and amount) and `bankSource` = where that comes from: `hashavshevet` (Hashavshevet's bank page), `bank_file`
+(the uploaded bank file / the bank site update — `bank_transactions`, which runs ahead of Hashavshevet's page) or `archive`
+(only the scanned picture in the Drive archive says the bank paid it; owner 2026-12-04, after a bank update some cheques
+showed the picture without "נפרע"); null = not paid as far as we know. A Priority-only cheque is `cleared` when the bank
+paid it, else `future` / `not_cleared` by its date; a Hashavshevet cheque keeps the books' own `state`. `from`/`to` filter `dueDate` (no range limit). **The cheque archive** (2026-11-16, `/cheques/archive`)
 joins by the same key: a scanned cheque of a known row adds `imageId` / `image` to it; a scanned cheque in NEITHER source is a
 row of its own (`source` `archive`: the bank paid it — `state` `cleared`, `dueDate` = `bankDate` = the bank day, the only date
 the archive has; `payee` = the archive's confirmed name with `payeeSource` = where the archive got it, or `payeeGuess`). On the
@@ -826,7 +829,7 @@ keeps this table as a **fixed Google Sheet** in the owner's Drive folder, rebuil
 
 ```json
 { "source": "priority", "cheque": 10337, "payee": "שיווק א.א עפולה צ.א בע\"מ", "amount": 14389, "dueDate": "2025-07-03", "issueDate": "2025-06-03", "state": "cleared",
-  "bankDate": "2025-07-03", "account": null, "accountName": null, "chequeId": null, "supplierAccount": "200076", "priorityPayment": "CH25000351",
+  "bankDate": "2025-07-03", "bankSource": "hashavshevet", "account": null, "accountName": null, "chequeId": null, "supplierAccount": "200076", "priorityPayment": "CH25000351",
   "grossAmount": 14389, "withholding": 0, "invoices": "9473, 9100, 8528, 8156", "details": "חש. ספק מרכזת" }
 ```
 

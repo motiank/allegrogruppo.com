@@ -790,6 +790,7 @@ describe("endpoints", () => {
     });
     test("GET /cheques/all: Hashavshevet + Priority in one table", async () => {
       const all = await ok(`/cheques/all?company=${COMPANY}&limit=5000`);
+      if (all.meta.total > 5000) all.data.push(...(await ok(`/cheques/all?company=${COMPANY}&limit=5000&offset=5000`)).data); // the archive grew past one page
       const c = all.meta.counts;
       assert.equal(c.total, all.data.length);
       assert.equal(c.hashavshevet + c.priority + c.both + c.archive, c.total);
@@ -804,6 +805,8 @@ describe("endpoints", () => {
       assert.equal(c.priority + c.both, 2678, "every Priority cheque is in the table once");
       assert.equal(c.both, 0, "the two sources do not overlap on the local copy: Hashavshevet's numbers start at 15917");
       assert.ok(c.bankPaid > 2000, "most cheques were paid by the bank");
+      // paid = a cheque line of Hashavshevet's bank page, of the uploaded bank file, or the scanned picture alone (2026-12-04)
+      assert.ok(all.data.every((x) => (x.bankDate ? ["hashavshevet", "bank_file", "archive"].includes(x.bankSource) : x.bankSource === null)), "bankSource goes with bankDate");
       assert.ok(all.data.every((x, i, a) => i === 0 || String(a[i - 1].dueDate || "9999") <= String(x.dueDate || "9999")), "by due date");
       const p = all.data.find((x) => x.cheque === 10337);
       assert.equal(p.invoices, "9473, 9100, 8528, 8156");

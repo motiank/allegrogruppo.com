@@ -1700,6 +1700,18 @@ route("/cheques/all", async (req, ctx) => {
       )
     : [];
   const bank = bankRows.filter((b) => isChequeLine(b.details)).map((b) => ({ reference: b.reference, amount: b.amount, date: b.d }));
+  // the uploaded bank file (bank_transactions, the admin's DB) runs ahead of Hashavshevet's bank page: its cheque lines
+  // mark a cheque paid too (owner 2026-12-04; bankSource "bank_file"); the accounts of the company in restaurants.json
+  const fileAccounts = (ctx.restaurant?.bank_accounts || []).map((a) => a.account).filter(Boolean);
+  if (fileAccounts.length) {
+    const fp = {};
+    const [fileRows] = await executeSql(
+      `SELECT reference, debit AS amount, DATE_FORMAT(tx_date, '%Y-%m-%d') AS d FROM bank_transactions
+        WHERE debit IS NOT NULL AND (action_code = '493' OR action = 'שיק') AND reference REGEXP '^[0-9]+$' AND ${inList("account", fileAccounts, fp, "a")}`,
+      fp,
+    );
+    for (const b of fileRows || []) bank.push({ reference: b.reference, amount: num(b.amount), date: b.d, source: "bank_file" });
+  }
   const archive = await companyArchive(ctx.code); // the scanned cheques (Drive); [] with `error` when Drive is down
   const merged = mergeCheques({ hash, priority, bank, archive: archive.cheques, today: today() });
   const filtered = merged.rows.filter((x) => (!hasRange || ((!from || (x.dueDate && x.dueDate >= from)) && (!to || (x.dueDate && x.dueDate <= to)))) && (!source || x.source === source) && (!state || x.state === state));
@@ -1709,7 +1721,7 @@ route("/cheques/all", async (req, ctx) => {
       from: from || null, to: hasRange ? to : null, source, state, limit, offset, total: filtered.length, counts: merged.counts, totals: merged.totals,
       priority: priority.length ? { builtAt: PRIORITY_CHEQUES_META.builtAt, count: PRIORITY_CHEQUES_META.count } : null,
       archive: archive.configured ? { folder: archive.folder, count: archive.cheques.length, modifiedTime: archive.modifiedTime, ...(archive.error ? { error: archive.error } : {}) } : null,
-      note: "one row per cheque: Hashavshevet's cheques module and the Priority file merged by number + amount (source both), plus the scanned cheques of the Drive archive that are in neither (source archive: the bank paid it, payee read from the picture or payeeGuess, dueDate = the bank day); imageId / image = the scanned cheque where the archive has it; dueDate = the date on the cheque, bankDate = the day the bank paid it (a statement cheque line with that number and amount); amount = the amount on the cheque; counts and totals cover every cheque, not the filter",
+      note: "one row per cheque: Hashavshevet's cheques module and the Priority file merged by number + amount (source both), plus the scanned cheques of the Drive archive that are in neither (source archive: the bank paid it, payee read from the picture or payeeGuess, dueDate = the bank day); imageId / image = the scanned cheque where the archive has it; dueDate = the date on the cheque, bankDate = the day the bank paid it (a cheque line with that number and amount: bankSource hashavshevet = Hashavshevet's bank page, bank_file = the uploaded bank file / the bank site update, archive = only the scanned picture says so); amount = the amount on the cheque; counts and totals cover every cheque, not the filter",
     },
     codes: ["bank_gap"],
   };
