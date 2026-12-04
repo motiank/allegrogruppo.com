@@ -300,7 +300,7 @@ export default {
   'joya.ask.attachRemove': 'Remove the file',
   'joya.ask.attachDefault': 'Compare the attached statement with our account card in the books and show only the differences.',
   'joya.ask.attachPlaceholder': 'Who sent the statement (supplier / customer) and the name in our books, if needed — then send',
-  'joya.ask.file.tlush': 'Payslip file (Excel)',
+  'joya.ask.file.tlush': 'Payslip sheet',
   'joya.ask.file.import': 'Payroll software file',
   'joya.ask.edit': 'Edit this question',
   'joya.ask.thinking': 'Headquarters is calculating… (usually under a minute)',

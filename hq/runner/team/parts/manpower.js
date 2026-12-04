@@ -31,7 +31,8 @@ export const plan = `- "Why do we need N <role> on <day> <shift>?" in a STAFFING
     period (the wage and the rate per role of each person). It is enough alone.
     "This month" is only the default: a period named in the question wins ("בחודש האחרון", "בחודש שעבר", "last
     month" = the whole month before; a named month = that month).
-  · "קובץ תלושים", "תלוש", "תלושים", "שכר של <חודש> לאקסל", "payslip Excel", and "ייצוא למיכפל", "קובץ למיכפל", "export to
+  · "גיליון התלושים" (the owner's name for it, 2026-12-05), "גיליון תלושים", "קובץ תלושים", "תלוש", "תלושים", "שכר של <חודש>
+    לאקסל", "payslip sheet / Excel", and "ייצוא למיכפל", "קובץ למיכפל", "export to
     Micpal / Shiklulit" → payroll_files (locationIds; month only when a month is named — "this month" or no month = leave
     month out: the month before today's is built, because a payroll is made after its month ends). It ALWAYS runs the full
     process (owner 2026-12-05): the month is read again from Tabit Shift, the payroll is built as the admin's Shifts page does,
@@ -118,8 +119,9 @@ export const write = `- A week forecast (staffing_forecast_week): one line per d
   complete false (hoursWithoutWagePct over 2%) → the cost and its % are NOT the real labor cost: say so first, with
   hoursWithoutWagePct, and never present the % as the restaurant's labor %. Employer cost (pension, social security) is not included.
   cost null = no payroll for the period: say so, give no labor cost.
-- Payroll files (payroll_files, built true): the files are in the Drive folder (drive.tlush = the payslip Excel, drive.import =
-  the Micpal / Shiklulit file) and the chat shows their links under the answer by itself — never write a URL; name the files
+- Payroll files (payroll_files, built true): the files are in the Drive folder (drive.tlush = the payslip sheet, drive.import =
+  the Micpal / Shiklulit file) and the chat shows their links under the answer by itself — never write a URL. Call the payslip
+  sheet "גיליון התלושים" (owner 2026-12-05; never "קובץ התלושים") and the import file "קובץ המיכפל" / "קובץ השקלולית"; name the files
   (drive.tlush.name, drive.import.name) and say they were replaced in place when drive.*.replaced is true. A kind missing from
   drive with driveErrors → one line that this file could not be put in Drive and why. Per restaurant: (1) one line — the
   month, that it was built now from Tabit Shift (refreshedFromTabit; the report's date tabitReportLoadedAt) like the

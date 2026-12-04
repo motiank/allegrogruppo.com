@@ -535,7 +535,8 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   files, one per branch × month × kind, replaced in place on the next request (`sheets.js` `upsertDriveFile`, key
   `payroll:<branch>:<month>:<kind>`), and the result's `drive.{tlush,import}.{url,name,replaced}` is what the chat links under the
   answer (`AskBox.js` `PayrollFiles`; the old `/joya/payroll/files` route stays only for old answers). Writer rules in
-  `runner/team/parts/manpower.js` (the shift issues table always). Admin side: `payroll.js` `buildMonthPayroll`,
+  `runner/team/parts/manpower.js` (the shift issues table always). The owner's name for the payslip Excel is **גיליון התלושים** (button
+  label, suggestion, writer rule; never "קובץ התלושים"). Admin side: `payroll.js` `buildMonthPayroll`,
   `builtPayrollSummary`, `builtPayrollFile`; the page's break rule moved to `shared/payrollBreaks.js` (used by both). Checked against
   the owner's own export of רמת החיל 2026-11 (same sheets, people and lines). Deploy: root build (Shifts.js), `allegro-admin`, hq
   build, `joya-hq` + `joya-runner`.

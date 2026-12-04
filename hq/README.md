@@ -829,7 +829,7 @@ day (a JSON export of the rows is kept on the server).
 instruct the CEO to change how the HQ behaves — a lasting team rule ("מעכשיו …"), a default, the way answers are written. Another admin
 who tries gets one line that only the super admin can change the team's behaviour; the rest of their question is answered as usual.
 
-**The payroll Excel** (2026-12-05, owner): "קובץ התלושים של נובמבר" no longer gives the last saved file. Joya asks the admin to run
+**The payslip sheet — גיליון התלושים** (2026-12-05, owner; its name in the chat and the button since the same day, not "קובץ התלושים"): "גיליון התלושים של נובמבר" no longer gives the last saved file. Joya asks the admin to run
 the Shifts page's process for that month without saving: the month is read again from Tabit Shift, the shifts are extracted, every
 employee's payslip lines are built, and the answer brings the totals, the shift issues (a clock entry or exit missing — employee,
 date, role, entry, exit), the hour-cap warnings, the employees that cannot be exported (no payroll number, no wage, contractor) and
