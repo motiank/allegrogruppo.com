@@ -200,7 +200,8 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   bank, Hashavshevet and the rest): `admin/server/modules/dataFreshness.js` → Local Data API `GET /system/freshness` (read only: the
   Hashavshevet copy — sync run, bank page, matches, journal, cheques, batches; the bank files; Tabit; Beecomm; the Drive indexes; the Priority
   file — each with the last business date, the last load, rows, `state` ok / late / stale against an expected cadence, and Hebrew notes
-  that compare the sources) → Joya `/api/joya/system/freshness` → page `/system`, main-menu item "מערכת" (chain admin). Test
+  that compare the sources) → Joya `/api/joya/system/freshness` → page `/system`, main-menu item "סטטוס מערכת" (chain admin; since 2026-12-04 below the
+  menu separator above "הגדרות", renamed from "מערכת"; the language choice moved from the menu to a "שפה" tab of the Settings page the same day, owner). Test
   `scripts/test_data_freshness.js` (no DB). Needs an hq client build on deploy. **App update** (same day): every hq build has an id
   (`hq/vite.config.js` → `__JOYA_BUILD__` + `prod/version.json`), `GET /api/version` serves it, the app checks hourly and offers a reload
   dialog when the server's build differs (`hq/client/version.js`, `UpdateDialog.js`); the System page has an "עדכן אפליקציה" button.

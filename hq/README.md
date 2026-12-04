@@ -818,7 +818,7 @@ through the admin's Legal API (`../legal_api_readme.md`). Joya keeps nothing and
 
 ## Other functions
 
-**System — data freshness** (`/system`, main-menu item "מערכת", chain admin; owner 2026-11-18): one page that says, for every data
+**System status — data freshness** (`/system`, main-menu item "סטטוס מערכת" below the menu's separator, above "הגדרות", chain admin; owner 2026-11-18, renamed and moved 2026-12-04): one page that says, for every data
 source, up to which date the data reaches, when it was last loaded, how many rows, and a state (מעודכן / מאחר / ישן), with notes
 that compare the sources ("the bank page in Hashavshevet ends on 05/11 while the uploaded bank file reaches 16/11"). The admin
 computes it (`GET /local-api/v1/system/freshness`, `admin/server/modules/dataFreshness.js`); Joya shows it (`pages/System.js`,

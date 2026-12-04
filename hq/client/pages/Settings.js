@@ -5,7 +5,7 @@ import { createUseStyles, useTheme } from 'react-jss';
 import { api } from '../api.js';
 import { Page, Card, Row, Btn, Badge, Input, Select, Tabs, Loading, Empty, ErrorBox, useLoad, useAction, Term } from '../ui.js';
 import { useJoya, companyOf, companiesOf } from '../context.js';
-import { useT } from '../i18n/index.js';
+import { useT, LangSelect } from '../i18n/index.js';
 
 const useStyles = createUseStyles((theme) => ({
   note: { fontSize: '0.82rem', color: theme.textSecondary, margin: '0 0 0.6rem', lineHeight: 1.5 },
@@ -237,6 +237,20 @@ function Numbers({ c }) {
   );
 }
 
+// ---------------------------------------------------------------- language
+
+// The app's language (Hebrew / English), kept in the browser (localStorage). Was in the main menu until 2026-12-04 (owner: "move the lang
+// selection into the setting page"). Everyone has this tab — the accountant's only one.
+function Language({ c }) {
+  const { t } = useT();
+  return (
+    <Card title={t('common.language')}>
+      <p className={c.note}>{t('joya.set.langIntro')}</p>
+      <LangSelect />
+    </Card>
+  );
+}
+
 // ---------------------------------------------------------------- integrations
 
 function Integrations({ c }) {
@@ -280,7 +294,8 @@ export default function Settings() {
   const { t } = useT();
   const j = useJoya();
   const admin = !!j.me?.isAdmin;
-  const tabs = [admin && ['users', t('joya.set.tabUsers')], admin && ['locations', t('joya.set.tabLocations')], ['roles', t('joya.set.tabRoles')], ['numbers', t('joya.set.tabNumbers')], ['integrations', t('joya.set.tabIntegrations')]].filter(Boolean);
+  const accountant = j.me?.role === 'ACCOUNTANT';
+  const tabs = [admin && ['users', t('joya.set.tabUsers')], admin && ['locations', t('joya.set.tabLocations')], !accountant && ['roles', t('joya.set.tabRoles')], !accountant && ['numbers', t('joya.set.tabNumbers')], !accountant && ['integrations', t('joya.set.tabIntegrations')], ['language', t('common.language')]].filter(Boolean);
   const wanted = new URLSearchParams(window.location.search).get('tab');
   const [tab, setTab] = useState(tabs.some((x) => x[0] === wanted) ? wanted : tabs[0][0]);
   return (
@@ -291,6 +306,7 @@ export default function Settings() {
       {tab === 'roles' ? <Roles c={c} /> : null}
       {tab === 'numbers' ? <Numbers c={c} /> : null}
       {tab === 'integrations' ? <Integrations c={c} /> : null}
+      {tab === 'language' ? <Language c={c} /> : null}
     </Page>
   );
 }

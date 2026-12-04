@@ -243,7 +243,7 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   agent's Google files (`INVOICE_DRIVE_CREDENTIALS`, `INVOICE_DRIVE_TOKEN`), else the channel answers "not available"
   with the reason. Deployed 2026-11-08 (`3cce655`; the rename to missing_invoices the same day).
 - **System page** (2026-11-18, owner: "a system option in the main menu which displays this data" = the last update date of every
-  source): main-menu item "מערכת" → `/system` (`client/pages/System.js`, chain admin) ← `GET /api/joya/system/freshness`
+  source): main-menu item "סטטוס מערכת" (since 2026-12-04 below the separator, above "הגדרות"; was "מערכת" under Tools) → `/system` (`client/pages/System.js`, chain admin) ← `GET /api/joya/system/freshness`
   (`routes.js`, `source.systemFreshness`) ← the admin's `GET /local-api/v1/system/freshness` (`admin/server/modules/dataFreshness.js`:
   Hashavshevet copy, bank files, Tabit, Beecomm, Drive indexes, Priority file; state ok / late / stale per expected cadence; Hebrew
   notes comparing the sources). Needs an hq client build on deploy.

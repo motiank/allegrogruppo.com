@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createUseStyles, useTheme } from 'react-jss';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import { useT, LANGS } from './i18n/index.js';
+import { useT } from './i18n/index.js';
 import { JoyaProvider, useJoya, companyOf } from './context.js';
 import { Loading, ErrorBox, DemoBanner, ShellDemoContext } from './ui.js';
 import Overview from './pages/Overview.js';
@@ -74,8 +74,10 @@ const useStyles = createUseStyles((theme) => ({
 // Accounting only). Under it the "Tools" submenu (owner 2026-12-04: "a sub menu: tools; move all the pages we've built so far,
 // not part of the sections like bank, bookkeeping"): every page of its own — the bank lines, the detailed bank reconciliation,
 // the statement reconciliation, the payments board, the שקלפ, the invoice archive, the supplier invoice tracking, the legal
-// archive (ניהול משפטי — the Legal section itself is a plain chat, owner 2026-12-04) and the System page — chain admin only, folded unless the open page is one of them. The detailed pages
+// archive (ניהול משפטי — the Legal section itself is a plain chat, owner 2026-12-04) — chain admin only, folded unless the open page is one of them. The detailed pages
 // (orders, staffing, payroll…) keep their routes, so links to them still work, but the menu does not list them.
+// Below the separator: "סטטוס מערכת" (the System page, chain admin) above "הגדרות" (everyone — the language choice lives there since
+// 2026-12-04, owner), then sign out.
 function navGroups(isAdmin, isAccountant) {
   if (isAccountant) return [{ key: 'joya.nav.main', items: [['/accounting', 'joya.nav.accounting']] }];
   return [
@@ -102,7 +104,6 @@ function navGroups(isAdmin, isAccountant) {
               ['/invoices', 'joya.nav.invoices'],
               ['/invoices/tracking', 'joya.it.title'],
               ['/legal/manage', 'joya.nav.legalManage'],
-              ['/system', 'joya.nav.system'],
             ],
           },
         ]
@@ -119,7 +120,7 @@ function activeItem(groups, pathname) {
 function Shell() {
   const theme = useTheme();
   const c = useStyles(theme);
-  const { t, lang, setLang, dir } = useT();
+  const { t, dir } = useT();
   const j = useJoya();
   const navigate = useNavigate();
   const where = useLocation();
@@ -224,20 +225,15 @@ function Shell() {
               </div>
             );
           })}
+          <div className={c.sep} />
           {me.isAdmin && (
-            <>
-              <div className={c.sep} />
-              <button className={`${c.item} ${where.pathname.startsWith('/settings') ? c.itemOn : ''}`} onClick={() => go('/settings')}>
-                {t('joya.nav.settings')}
-              </button>
-            </>
-          )}
-          <div className={c.group}>{t('common.language')}</div>
-          {LANGS.map(([code, label]) => (
-            <button key={code} className={`${c.item} ${code === lang ? c.itemOn : ''}`} onClick={() => setLang(code)}>
-              <span lang={code}>{label}</span>
+            <button className={`${c.item} ${where.pathname.startsWith('/system') ? c.itemOn : ''}`} onClick={() => go('/system')}>
+              {t('joya.nav.system')}
             </button>
-          ))}
+          )}
+          <button className={`${c.item} ${where.pathname.startsWith('/settings') ? c.itemOn : ''}`} onClick={() => go('/settings')}>
+            {t('joya.nav.settings')}
+          </button>
           <div className={c.sep} />
           <button className={c.item} onClick={signOut}>
             {t('account.signOut')}
@@ -255,6 +251,7 @@ function Shell() {
       {isAccountant ? (
         <Routes>
           <Route path="accounting" element={<Area area="accounting" />} />
+          <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/accounting" replace />} />
         </Routes>
       ) : (
