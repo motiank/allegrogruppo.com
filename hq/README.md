@@ -798,6 +798,19 @@ prompt tells a member to say who it is when asked and to point to the map questi
 ה-AI ואיך הוא עובד?". Such rows are left out of the chat history the model reads and of the team-usage card. Test
 `test/test_team_map.mjs`.
 
+**The analytics team** (2026-12-04, owner: "an analytics team that can address performance questions about finance, manpower,
+inventory and procurement; familiar with the Beecomm API, the shifts, the bank; can talk with the accountant team"): **אנליסט/ית**
+(analyst, every user). Sales, performance, stock and purchasing questions go to the analyst now (the GM keeps the cross-area
+questions and the GM chat), also when a books or bank word stands next to them — except the bookkeeper's own things (cheques,
+reconciliation, statements, invoices, bank lines), which stay the bookkeeper's. The analyst knows the sources (Beecomm = sales and
+payment methods, Tabit = hours and labor cost, the bank file, the books, the order lists) and the KPIs (labor cost %, sales per
+labor hour, food cost %, prime cost, average check, register vs books) and answers with one finding line, a KPI table, a few
+bullets and a sources line with the dates each source reaches. Of the books it sees seven analysis calculations (P&L, branch
+costs, register vs books, spending, cash position, supplier invoices, books freshness). **Talking to the accountants**: an
+analysis question that asks for a judgement about the books or tax ("האם כדאי להעלות מחירים לפי הרווח והפסד?") gets the analyst's
+data and the CPA's assessment on it — the badge says "בהתייעצות עם רו"ח". Its own assessments (what explains the numbers, what to
+look at) use `runner/team/knowledge/analyst.md` — KPI definitions and sector reference ranges, a draft marked לבדיקה.
+
 ### Legal (משפטי) — the owners' court cases
 
 Main-menu area for the chain admin (owner 2026-11-18). The data is the legal archive in Google Drive — court papers from

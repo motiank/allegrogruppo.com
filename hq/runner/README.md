@@ -94,3 +94,12 @@ test/test_team_router.mjs` (the rules, the roster, the advisor).
 into `ROLES`, so the map, the badge and the access rules cannot drift apart) and the chat draws the team (`client/TeamMap.js`).
 Every member's prompt opens with its role ("You are the team's CPA…"), and `team/shared.js` tells a member to say who it is when
 asked and to point to the map question — so a follow-up inside a live session stays transparent too.
+
+**The analytics team** (2026-12-04, owner): the member `analyst` — parts analytics (its own: the sources, the KPI formulas, the
+answer format) + performance + bank + manpower (≈ 16K tokens of prompt against the GM's ≈ 30K); calc groups performance, stock,
+manpower, cards, bank plus seven books' analysis calcs by name (`lib/teamMap.js` `MEMBERS.analyst.calcs`, added by `calcsFor`);
+knowledge `analyst.md`. The router sends sales / performance / stock / purchasing and the analysis words to it (the GM keeps the
+GM area and the rest). `route.adviser = 'cpa'` on an analysis question that asks for a judgement about the books or tax: the
+analyst's plan and write, the CPA's assessment (`answerOne` → `team.advisor(depth, route.adviser || route.role)`), the badge
+"בהתייעצות עם רו"ח"; the adviser is dropped when the user may not ask the CPA. Eval the analyst alone: `node runner/scripts/eval.mjs
+--only=g-` (also `p-`, `s-`, `h-`), the route column shows the member.

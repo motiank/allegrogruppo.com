@@ -23,11 +23,11 @@ test('the answer names every member, in both languages, and the members of the a
   }
   const manager = teamMapAnswer('he', { isAdmin: false, payroll: true });
   const mine = manager.split('\n').find((l) => l.startsWith('לפי ההרשאות שלך'));
-  assert.ok(mine.includes('מנכ"ל') && mine.includes('חשב/ת שכר') && !mine.includes('רו"ח'), mine);
+  assert.ok(mine.includes('מנכ"ל') && mine.includes('אנליסט/ית') && mine.includes('חשב/ת שכר') && !mine.includes('רו"ח'), mine);
 });
 
 test('who may ask whom', () => {
-  assert.deepEqual(MEMBER_IDS.filter((id) => memberAllowed(id, { role: 'ACCOUNTANT' })), ['gm', 'bookkeeper']);
+  assert.deepEqual(MEMBER_IDS.filter((id) => memberAllowed(id, { role: 'ACCOUNTANT' })), ['gm', 'analyst', 'bookkeeper']);
   assert.deepEqual(MEMBER_IDS.filter((id) => memberAllowed(id, { isAdmin: true })), MEMBER_IDS);
-  assert.deepEqual(MEMBER_IDS.filter((id) => memberAllowed(id, {})), ['gm']);
+  assert.deepEqual(MEMBER_IDS.filter((id) => memberAllowed(id, {})), ['gm', 'analyst']);
 });

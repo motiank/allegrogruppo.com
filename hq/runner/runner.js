@@ -8,7 +8,7 @@ import { roleAllowed, calcsFor, badgeOf, roleOf } from './team/roster.js';
 import { advicePrompt, formatOpinion } from './team/advisor.js';
 import { routerPrompt } from './team/router.js';
 
-const GM_ROUTE = { role: 'gm', mode: 'data', depth: null, speciality: null, teams: ['management'], by: 'default' };
+const GM_ROUTE = { role: 'gm', mode: 'data', depth: null, speciality: null, adviser: null, teams: ['management'], by: 'default' };
 
 const MAX_RESULT_CHARS = 60_000;
 
@@ -163,7 +163,7 @@ export async function decideRoute(ctx, team = null) {
   const area = ctx.request?.area || null;
   const history = Array.isArray(ctx.history) ? ctx.history : [];
   const lastRole = history.length ? history[history.length - 1].role || null : null;
-  let route = routeByRules(question, { area, attachment: !!ctx.attachment, lastRole });
+  let route = routeByRules(question, { area, attachment: !!ctx.attachment, lastRole, contextKind: ctx.request?.contextKind || null });
   let step = null;
   if (!route && team?.router) {
     const t0 = Date.now();
@@ -178,7 +178,9 @@ export async function decideRoute(ctx, team = null) {
   if (!route) route = { ...GM_ROUTE };
   if (!roleAllowed(route.role, accessOf(ctx))) route = { ...GM_ROUTE, by: 'access', wanted: route.role };
   // a member with no opinion step, or a team without an advisor: data only
-  if (!roleOf(route.role).advice || (team && !team.advisor)) route = { ...route, mode: 'data', depth: null };
+  if (!roleOf(route.role).advice || (team && !team.advisor)) route = { ...route, mode: 'data', depth: null, adviser: null };
+  // the adviser (the CPA on the analyst's data, 2026-12-04): only a member the user may ask, else the member's own assessment
+  if (route.adviser && (route.mode === 'data' || !roleAllowed(route.adviser, accessOf(ctx)))) route = { ...route, adviser: null };
   return { route, step };
 }
 
@@ -277,12 +279,13 @@ async function answerOne({ id, ctx, hub, planner, writer, live = null, log, inst
   let opinion = null;
   if (route.mode !== 'data' && team?.advisor) {
     const depth = team.adviceAllowed?.(ctx) === false ? 'explain' : route.depth; // past the daily cap the opinion runs on the cheaper model
-    const adv = team.advisor(depth, route.role, route.speciality);
+    const advRole = route.adviser || route.role; // the CPA writes the assessment on the analyst's data when the route says so
+    const adv = team.advisor(depth, advRole, route.speciality);
     const t0 = Date.now();
     const a = await adv.call(advicePrompt({ ctx, scopeLine: scopeLine(ctx), results: computed.results || [], dataAnswer: text || null, route }));
     steps.push(stepOf('advice', a, t0));
     cost += a.costUsd ?? 0;
-    opinion = formatOpinion(route.role, a.text, ctx.request.lang);
+    opinion = formatOpinion(advRole, a.text, ctx.request.lang);
     if (depth !== route.depth) route = { ...route, depth, capped: true };
     text = text ? `${text}\n\n${opinion}` : opinion;
   }
@@ -290,7 +293,7 @@ async function answerOne({ id, ctx, hub, planner, writer, live = null, log, inst
   const { text: answer, totals } = fillTotals(floorMoney(text));
   // in a live session the answer may also quote the results of the earlier questions of the conversation
   const unverified = unverifiedNumbers(answer, totals, computed.results, live?.pastResults ?? [], computed.proposal, ctx.request.question, ctx.today, ctx.object, ctx.shifts, ctx.locations);
-  const teamMeta = { role: route.role, mode: route.mode, depth: route.depth, speciality: route.speciality, by: route.by, badge: badgeOf(route.role, route.speciality, ctx.request.lang), ...(route.wanted ? { wanted: route.wanted } : {}), ...(route.capped ? { capped: true } : {}) };
+  const teamMeta = { role: route.role, mode: route.mode, depth: route.depth, speciality: route.speciality, by: route.by, badge: badgeOf(route.role, route.speciality, ctx.request.lang), ...(route.adviser && opinion ? { adviser: route.adviser, adviserBadge: badgeOf(route.adviser, null, ctx.request.lang) } : {}), ...(route.wanted ? { wanted: route.wanted } : {}), ...(route.capped ? { capped: true } : {}) };
   await hub.post(`/joya/ai/runner/${id}/answer`, {
     answer,
     meta: { durationMs: Date.now() - started, model: writerModel, instructionsVersion, costUsd: cost, calcs: plan.calcs.map((c) => c.calc), teamRules: (ctx.teamRules || []).map((r) => r.id), unverifiedNumbers: unverified, plannerNote: plan.note, team: teamMeta, models: steps, ...(live ? { liveTurn: live.turns + 1 } : {}) },

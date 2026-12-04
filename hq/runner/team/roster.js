@@ -14,12 +14,13 @@ import * as manpower from './parts/manpower.js';
 import * as performance from './parts/performance.js';
 import * as legal from './parts/legal.js';
 import * as payments from './parts/payments.js';
+import * as analytics from './parts/analytics.js';
 import { calcsOfGroups } from '../../lib/calcGroups.js';
 import { MEMBERS, memberAllowed } from '../../lib/teamMap.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-export const PARTS = { finance, bank, manpower, performance, legal, payments };
+export const PARTS = { finance, bank, manpower, performance, legal, payments, analytics };
 // the order the parts take in a prompt (the GM's = all of them)
 const PART_ORDER = ['performance', 'bank', 'manpower', 'finance', 'payments', 'legal'];
 
@@ -34,6 +35,15 @@ export const SPECIALITIES = ['criminal', 'business', 'tax'];
  */
 export const ROLES = {
   gm: { ...MEMBERS.gm, parts: PART_ORDER },
+  // the analyst (2026-12-04): its own part first, then the register, the bank and the shifts; the books only through the seven
+  // analysis calcs named in MEMBERS.analyst.calcs (the rules for them are in the analytics part, not the finance part)
+  analyst: {
+    ...MEMBERS.analyst,
+    parts: ['analytics', 'performance', 'bank', 'manpower'],
+    knowledge: 'analyst.md',
+    title: { he: 'ניתוח האנליסט/ית', en: "The analyst's assessment" },
+    closing: { he: 'ניתוח על בסיס הנתונים במערכת; מספרי ייחוס ענפיים הם כלליים — יעדים נקבעים מול רו"ח המשרד.', en: "An analysis from the system's data; sector reference numbers are general — targets are set with the firm's CPA." },
+  },
   bookkeeper: { ...MEMBERS.bookkeeper, parts: ['finance', 'bank', 'payments'] },
   cpa: {
     ...MEMBERS.cpa,
@@ -82,8 +92,14 @@ export function promptsFor(roleId) {
   return out;
 }
 
-/** The calcs of the context this member's planner may see. */
-export const calcsFor = (roleId, calculations) => calcsOfGroups(calculations, roleOf(roleId).groups);
+/** The calcs of the context this member's planner may see: its groups (+ general), plus the calcs named one by one (`calcs`). */
+export function calcsFor(roleId, calculations) {
+  const r = roleOf(roleId);
+  const mine = calcsOfGroups(calculations, r.groups);
+  if (!r.calcs?.length || !r.groups) return mine;
+  const have = new Set(mine.map((c) => c.name));
+  return [...mine, ...(calculations || []).filter((c) => r.calcs.includes(c.name) && !have.has(c.name))];
+}
 
 /** The expert's knowledge file text ('' when the member has none or the file is missing). */
 export function knowledgeFor(roleId, speciality = null) {

@@ -7,8 +7,12 @@
 /** The public facts of every member — one source for the roster, the map text and the drawing. */
 export const MEMBERS = {
   gm: { id: 'gm', team: 'management', badge: { he: 'מנכ"ל', en: 'GM' }, groups: null, access: 'any', advice: false },
-  bookkeeper: { id: 'bookkeeper', team: 'accounting', badge: { he: 'מנהל/ת חשבונות', en: 'Bookkeeper' }, groups: ['finance', 'bank', 'cards', 'payments'], access: 'accounting', advice: false },
+  // the analytics team (owner 2026-12-04): performance questions about finance, manpower, inventory and procurement; knows Beecomm,
+  // the shifts and the bank; of the books only the seven analysis calcs (`calcs`); consults the CPA (`consults`) when an analysis
+  // question asks for a judgement about the books or tax — the CPA writes the assessment on the analyst's data
+  analyst: { id: 'analyst', team: 'analytics', badge: { he: 'אנליסט/ית', en: 'Analyst' }, groups: ['performance', 'stock', 'manpower', 'cards', 'bank'], calcs: ['finance_status', 'pnl', 'branch_costs', 'sales_vs_books', 'spending', 'cash_position', 'supplier_invoices'], access: 'any', advice: true, consults: 'cpa' },
   cpa: { id: 'cpa', team: 'accounting', badge: { he: 'רו"ח', en: 'CPA' }, groups: ['finance', 'bank', 'cards'], access: 'admin', advice: true },
+  bookkeeper: { id: 'bookkeeper', team: 'accounting', badge: { he: 'מנהל/ת חשבונות', en: 'Bookkeeper' }, groups: ['finance', 'bank', 'cards', 'payments'], access: 'accounting', advice: false },
   payroll: { id: 'payroll', team: 'accounting', badge: { he: 'חשב/ת שכר', en: 'Payroll accountant' }, groups: ['manpower', 'performance'], access: 'payroll', advice: true },
   lawyer: {
     id: 'lawyer',
@@ -49,50 +53,52 @@ export function isTeamQuestion(question) {
 
 const T = {
   he: {
-    intro: 'צוות ה-AI של ג\'ויה: מנכ"ל, צוות חשבונאות (מנהל/ת חשבונות, רו"ח, חשב/ת שכר) וצוות משפטי (עו"ד — פלילי, מסחרי, מיסים). הצוות שקוף: כל שאלה בכל צ׳אט מגיעה לחבר הצוות המתאים לפי המילים שבה (לא לפי התפריט), והתג שמתחת לכל תשובה אומר מי ענה ובאיזה אופן. התרשים שלמטה מראה את הדרך של שאלה.',
+    intro: 'צוות ה-AI של ג\'ויה: מנכ"ל, צוות אנליטיקה (אנליסט/ית), צוות חשבונאות (רו"ח, מנהל/ת חשבונות, חשב/ת שכר) וצוות משפטי (עו"ד — פלילי, מסחרי, מיסים). הצוות שקוף: כל שאלה בכל צ׳אט מגיעה לחבר הצוות המתאים לפי המילים שבה (לא לפי התפריט), והתג שמתחת לכל תשובה אומר מי ענה ובאיזה אופן. התרשים שלמטה מראה את הדרך של שאלה.',
     cols: ['חבר צוות', 'צוות', 'תפקיד', 'הנתונים שהוא רואה', 'מי רשאי לשאול', 'הערכה מקצועית'],
-    team: { management: 'הנהלה', accounting: 'חשבונאות', legal: 'משפטי' },
+    team: { management: 'הנהלה', analytics: 'אנליטיקה', accounting: 'חשבונאות', legal: 'משפטי' },
     job: {
+      analyst: 'ניתוח ביצועים: מכירות, סועדים וממוצע לחשבון (ביקום), שעות ועלות שכר מול מכירות (טאביט), עלות מזון ורכש וספקים (הספרים), מלאי וחוסרים, סניף מול סניף, תקופה מול תקופה, "למה השתנה"; מתייעץ/ת עם רו"ח בשאלות שיקול דעת על הספרים והמס',
       gm: 'שאלות רוחב וניהול: מכירות, כוח אדם, מלאי, בין החברות; עונה כשאף מומחה לא מתאים או כששאלה נוגעת לשני צוותים',
       bookkeeper: 'עבודת הספרים: תנועות בנק, שיקים, התאמות, כרטסות, חשבוניות, השוואת כרטסת, תשלומים',
       cpa: 'שיקול דעת חשבונאי ומיסויי: מע"מ, מקדמות מס הכנסה, ניכוי במקור, מבנה החברות, חובות בין החברות, תזרים',
       payroll: 'עובדים, שעות, שכר, מי עזב ומי חדש; דיני עבודה בישראל (טופס 101, שכר מינימום, שעות נוספות, הבראה, פנסיה, פיצויים)',
       lawyer: 'ארכיון התיקים (תיקים, דיונים, מסמכים) + הערכה משפטית כללית בהתמחות שהשאלה מבקשת: פלילי / מסחרי / מיסים',
     },
-    groups: { gm: 'כל החישובים שהמשתמש רשאי להריץ', bookkeeper: 'ספרים, בנק, כרטיסים, תשלומים', cpa: 'ספרים, בנק, כרטיסים', payroll: 'כוח אדם, ביצועים', lawyer: 'משפטי' },
+    groups: { gm: 'כל החישובים שהמשתמש רשאי להריץ', analyst: 'ביצועים, מלאי ורכש, כוח אדם, כרטיסים, בנק + שבעת חישובי הניתוח של הספרים (רווח והפסד, עלויות סניף, קופה מול ספרים, הוצאות, מזומן, חשבוניות ספקים, עדכניות הספרים)', bookkeeper: 'ספרים, בנק, כרטיסים, תשלומים', cpa: 'ספרים, בנק, כרטיסים', payroll: 'כוח אדם, ביצועים', lawyer: 'משפטי' },
     access: { any: 'כל משתמש', accounting: 'מנהל הרשת ומנהל/ת החשבונות', admin: 'מנהל הרשת', payroll: 'מי שיש לו הרשאת שכר (מנהל הרשת; מנהל סניף על הסניפים שלו)' },
     advice: { yes: 'כן', no: 'לא' },
     yours: 'לפי ההרשאות שלך אפשר לפנות ל: {list}. שאלה לחבר צוות שאינו זמין לך עונה המנכ"ל, והתג אומר למי היא הייתה.',
     flowTitle: 'איך שאלה עוברת בצוות:',
     flow: [
-      '1. ניתוב — מילות השאלה בוחרות את חבר הצוות (כללים קבועים, בלי מודל). פנייה מפורשת מנצחת: "רו"ח, …", "עו"ד, …", "חשב שכר, …". אם הכללים לא מכריעים, מודל קטן (Haiku) מכריע. שאלה שנוגעת לשני צוותים הולכת למנכ"ל.',
+      '1. ניתוב — מילות השאלה בוחרות את חבר הצוות (כללים קבועים, בלי מודל). פנייה מפורשת מנצחת: "רו"ח, …", "עו"ד, …", "חשב שכר, …", "אנליסט, …". מכירות, ביצועים, מלאי ורכש — לאנליסט/ית; שאלת ניתוח שנוגעת גם לספרים או למס ומבקשת שיקול דעת — האנליסט/ית מביא/ה את הנתונים ורו"ח כותב/ת את ההערכה (התייעצות). אם הכללים לא מכריעים, מודל קטן (Haiku) מכריע. שאלה שאף מומחה לא מחזיק הולכת למנכ"ל.',
       '2. נתונים (Sonnet) — חבר הצוות מתכנן אילו חישובים דרושים (רק מתוך רשימת החישובים שלו), המערכת מחשבת מהמקורות (API של האדמין, חשבשבת, הבנק, הארכיונים), והוא כותב את התשובה. המספרים נבדקים מול תוצאות החישובים; מספר שלא נמצא בהן מסומן כלא מאומת.',
-      '3. הערכה מקצועית — רק רו"ח, חשב/ת השכר ועו"ד: הסבר על מונח או נוהל נכתב ב-Sonnet; הערכה על המקרה שלנו (סיכון, המלצה) נכתבת ב-Opus, עד 40 ביום למשתמש. ההערכה מסתמכת על קובץ ידע של התפקיד (טיוטה שעדיין לא נבדקה על ידי רו"ח / עו"ד המשרד) ומסתיימת תמיד במשפט קבוע שהיא אינה תחליף לייעוץ המקצועי.',
+      '3. הערכה מקצועית — רק האנליסט/ית, רו"ח, חשב/ת השכר ועו"ד: הסבר על מונח או נוהל נכתב ב-Sonnet; הערכה על המקרה שלנו (סיכון, המלצה) נכתבת ב-Opus, עד 40 ביום למשתמש. ההערכה מסתמכת על קובץ ידע של התפקיד (טיוטה שעדיין לא נבדקה על ידי רו"ח / עו"ד המשרד) ומסתיימת תמיד במשפט קבוע שהיא אינה תחליף לייעוץ המקצועי.',
       '4. תשובה — הטקסט, הטבלאות והקבצים, ומתחת תג "ענה: …" עם האופן (נתונים / הסבר / נתונים + הערכה). ריחוף על התג מראה את המודלים והעלות של כל שלב.',
     ],
     models: 'המודלים: ניתוב — Haiku (רק כשהכללים לא מכריעים); נתונים — Sonnet; הערכה מקצועית — Opus (הסבר — Sonnet). העלות לפי חבר צוות נראית בכרטיס "הצוות" בעמוד סטטוס מערכת.',
     where: 'צ׳אט המנכ"ל (פריט התפריט מנכ"ל) מיועד לשאלות שחוצות תחומים; בשאר הצ׳אטים האזור הוא רק ברירת המחדל — המילים מחליטות.',
   },
   en: {
-    intro: "Joya's AI team: a GM, an accounting team (bookkeeper, CPA, payroll accountant) and a legal team (a lawyer — criminal, business, tax). The team is transparent: every question in every chat goes to the right member by its words (not by the menu), and the badge under each answer says who answered and how. The drawing below shows the way of a question.",
+    intro: "Joya's AI team: a GM, an analytics team (an analyst), an accounting team (CPA, bookkeeper, payroll accountant) and a legal team (a lawyer — criminal, business, tax). The team is transparent: every question in every chat goes to the right member by its words (not by the menu), and the badge under each answer says who answered and how. The drawing below shows the way of a question.",
     cols: ['Member', 'Team', 'Job', 'Data it sees', 'Who may ask', 'Professional assessment'],
-    team: { management: 'management', accounting: 'accounting', legal: 'legal' },
+    team: { management: 'management', analytics: 'analytics', accounting: 'accounting', legal: 'legal' },
     job: {
+      analyst: 'Performance analysis: sales, diners and average check (Beecomm), hours and labor cost against sales (Tabit), food cost, purchasing and suppliers (the books), stock and shortages, branch vs branch, period vs period, "why did it change"; consults the CPA on judgement questions about the books and tax',
       gm: 'Cross-area and management questions: sales, manpower, stock, inter-company; answers when no expert fits or a question touches two teams',
       bookkeeper: 'The work of the books: bank lines, cheques, reconciliations, ledger cards, invoices, statement compare, payments',
       cpa: 'Accounting and tax judgement: VAT, income-tax advances, withholding, company structure, inter-company debts, cash flow',
       payroll: 'Employees, hours, wages, leavers and newcomers; Israeli labor law (form 101, minimum wage, overtime, הבראה, pension, severance)',
       lawyer: 'The court archive (cases, hearings, papers) + a general legal assessment in the speciality the question asks for: criminal / business / tax',
     },
-    groups: { gm: 'every calculation the user may run', bookkeeper: 'books, bank, cards, payments', cpa: 'books, bank, cards', payroll: 'manpower, performance', lawyer: 'legal' },
+    groups: { gm: 'every calculation the user may run', analyst: 'performance, stock and purchasing, manpower, cards, bank + the seven analysis calcs of the books (P&L, branch costs, register vs books, spending, cash, supplier invoices, books freshness)', bookkeeper: 'books, bank, cards, payments', cpa: 'books, bank, cards', payroll: 'manpower, performance', lawyer: 'legal' },
     access: { any: 'every user', accounting: 'the chain admin and the accountant', admin: 'the chain admin', payroll: 'payroll access (the chain admin; a branch manager for their branches)' },
     advice: { yes: 'yes', no: 'no' },
     yours: 'With your access you can ask: {list}. A question to a member not available to you is answered by the GM, and the badge says who it was for.',
     flowTitle: 'How a question moves through the team:',
     flow: [
-      '1. Routing — the words of the question choose the member (fixed rules, no model). An explicit address wins: "CPA, …", "lawyer, …". When the rules cannot decide, a small model (Haiku) decides. A question that touches two teams goes to the GM.',
+      '1. Routing — the words of the question choose the member (fixed rules, no model). An explicit address wins: "CPA, …", "lawyer, …", "analyst, …". Sales, performance, stock and purchasing go to the analyst; an analysis question that also touches the books or tax and asks for a judgement gets the analyst\'s data and the CPA\'s assessment (a consultation). When the rules cannot decide, a small model (Haiku) decides. A question no expert owns goes to the GM.',
       '2. Data (Sonnet) — the member plans which calculations are needed (only from its own list), the system computes them from the sources (the admin API, Hashavshevet, the bank, the archives), and the member writes the answer. The numbers are checked against the results; a number not found there is marked unverified.',
-      '3. Professional assessment — only the CPA, the payroll accountant and the lawyer: an explanation of a term or procedure is written on Sonnet; an assessment of our own case (risk, recommendation) on Opus, up to 40 a day per user. It relies on the role\'s knowledge file (a draft not yet checked by the firm\'s CPA / lawyer) and always ends with the fixed line that it is not a substitute for professional advice.',
+      '3. Professional assessment — only the analyst, the CPA, the payroll accountant and the lawyer: an explanation of a term or procedure is written on Sonnet; an assessment of our own case (risk, recommendation) on Opus, up to 40 a day per user. It relies on the role\'s knowledge file (a draft not yet checked by the firm\'s CPA / lawyer) and always ends with the fixed line that it is not a substitute for professional advice.',
       '4. Answer — the text, tables and files, and under them the badge "Answered by: …" with the mode (data / explanation / data + assessment). Hovering the badge shows the models and the cost of each step.',
     ],
     models: 'The models: routing — Haiku (only when the rules cannot decide); data — Sonnet; professional assessment — Opus (explanation — Sonnet). The cost per member is in the "team" card on the System status page.',

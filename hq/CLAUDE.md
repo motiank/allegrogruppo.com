@@ -470,6 +470,26 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   a team question at once with the text and `meta.teamMap` (+ `meta.team` = GM, mode `team`), no model, not in the history or the usage card;
   the chat draws the team (`client/TeamMap.js`, SVG, full width); each member's prompt opens with its role and the shared prompt says to
   name it when asked. GM suggestion s6. Test `test/test_team_map.mjs`. Needs an hq build + `joya-runner` restart (prompt versions changed).
+  **The analytics team** (2026-12-04, owner: "an analytics team that can address performance questions about finance, manpower, inventory
+  and procurement; familiar with the Beecomm API, the shifts, the bank; can talk with the accountant team"): the member `analyst` (אנליסט/ית,
+  team `analytics`, every user): parts `analytics` (new, `runner/team/parts/analytics.js`: the sources it knows — Beecomm, Tabit, the bank file,
+  the books, the order lists — the KPI formulas and which calc gives each input, the books' lag and the VAT basis, the answer format: one
+  finding line, a KPI table, 2–4 bullets, a sources line with dates) + performance + bank + manpower; calc groups performance, stock,
+  manpower, cards, bank PLUS seven books' analysis calcs by name (`MEMBERS.analyst.calcs`: finance_status, pnl, branch_costs,
+  sales_vs_books, spending, cash_position, supplier_invoices — `calcsFor` adds named calcs); knowledge `analyst.md` (KPI definitions,
+  sector reference ranges marked לבדיקה, the sources' limits; a draft). Routing (`lib/teamRouter.js`): sales / performance / stock /
+  purchasing words, mixed manpower-performance questions and the analysis words (prices, margins, trends, KPIs, food / labor cost, per
+  branch, "why did it fall") → the analyst, also next to a books or bank word — unless the question is about the bookkeeper's own things
+  (`BOOKS_ONLY`: cheques, reconciliation, כרטסת, invoices, bank lines, transfers) which stay the bookkeeper's; PERFORMANCE and STOCK areas
+  default to the analyst; the GM keeps the GM area, addresses and the questions no expert owns. **Talking to the accountants**: an analysis
+  question that asks for a judgement about the books or tax gets `route.adviser = 'cpa'` — the analyst plans and writes the data, the
+  CPA's advisor prompt and knowledge write the assessment on it (`runner.js` `advRole`; only when the user may ask the CPA, else the
+  analyst's own); `meta.team.adviser` / `adviserBadge`, badge line "בהתייעצות עם רו"ח". The Haiku router knows the analyst and `adviser`.
+  The chat's object routes before the words (`contextKind`): a STAFFING_PLAN chat → payroll, an ORDER_LIST chat → the analyst (the eval's
+  `s-forecast` went to the analyst by its diners word and lost the plan's forecast calc). Replay (2026-12-04, 307 questions): 100% by
+  rules, 98% agreement; the analyst takes 61 of the stored questions (the GM none). Eval of the analyst's fixtures the same day: `g-*`
+  45/45, `p-*` 25/25, `s-*` 33/33, `h-*` 6/6, `o-*` 7/7 (one fix on the way: "why did income fall" → sales_summary once on the later
+  period, nothing else — the analytics part says so now). Tests `test/test_team_router.mjs`, `test_team_map.mjs`.
 - Planner eval: see the books (2026-11-07) for the latest run. Unit 34, runner 12, smoke 63 + 1 known failure ("the raised quantity
   moves the next recommendation" — a weighted median of 8 lists cannot move on one raised list; test/design
   mismatch, not a bug).

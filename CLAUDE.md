@@ -486,6 +486,13 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   a question about the AI team ("מי בצוות ה-AI ואיך הוא עובד", "map the team", "who are you") is answered at once by the server from
   `hq/lib/teamMap.js` (no model): the members' table, the user's own members, the steps and the models, plus a drawing of the way of a
   question (`hq/client/TeamMap.js`). Each member's prompt names its role. No admin change.
+  **The analytics team** (2026-12-04, owner: "an analytics team that can address performance questions about finance, manpower, inventory
+  and procurement; familiar with the Beecomm API, the shifts, the bank; can talk with the accountant team"): the member אנליסט/ית (every
+  user) takes the sales, performance, stock and purchasing questions and the analysis words (margins, trends, KPIs, food / labor cost, per
+  branch) — with its own prompt part (the sources: Beecomm, Tabit, the bank file, the books, the order lists; the KPI formulas; the answer
+  format), the performance / bank / manpower parts, and seven books' analysis calcs; an analysis question that asks for a judgement about
+  the books or tax gets the CPA's assessment on the analyst's data ("בהתייעצות עם רו"ח"). Knowledge file `hq/runner/team/knowledge/analyst.md`
+  is a draft (sector reference ranges marked לבדיקה). Details `hq/CLAUDE.md` → "The analytics team". No admin change.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

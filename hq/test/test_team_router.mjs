@@ -62,13 +62,30 @@ test('court words go to the lawyer with the speciality by the words', () => {
   assert.notEqual(r('עוד סכום בסך 1434 מחודש אוגוסט 2026', { area: 'ACCOUNTING' }).role, 'lawyer');
 });
 
-test('performance, stock and mixed manpower-performance questions are the GM\'s', () => {
-  assert.equal(r('מה הצפי להכנסות השבוע מכרטיסי אשראי', {}).role, 'bookkeeper'); // the card companies → the bank side
-  assert.equal(r('מהן ההכנסות של רעננה ברמה יומית בחודש זה', {}).role, 'gm');
-  assert.equal(r('ביצועי מלצרים החודש', { area: 'PERFORMANCE' }).role, 'gm');
-  assert.equal(r('אילו משמרות היו הכי עמוסות בשבוע שעבר?', {}).role, 'gm');
-  assert.equal(r('תכין רשימת הזמנה לירקות', {}).role, 'gm');
+test('performance, stock, purchasing and mixed manpower-performance questions are the analyst\'s (2026-12-04)', () => {
+  assert.equal(r('מהן ההכנסות של רעננה ברמה יומית בחודש זה', {}).role, 'analyst');
+  assert.equal(r('ביצועי מלצרים החודש', { area: 'PERFORMANCE' }).role, 'analyst');
+  assert.equal(r('אילו משמרות היו הכי עמוסות בשבוע שעבר?', {}).role, 'analyst');
+  assert.equal(r('תכין רשימת הזמנה לירקות', {}).role, 'analyst');
   assert.equal(r('מהן ההכנסות של רעננה החודש', {}).mode, 'data');
+  assert.deepEqual(r('מה עלות השכר באחוזים מהמכירות בנובמבר לפי סניף', {}).teams, ['analytics']);
+  assert.equal(r('תן לי את זה בטבלה', { area: 'STOCK' }).role, 'analyst');
+  assert.equal(r('אנליסט, למה ירדו המכירות בחיפה?', { area: 'BANK' }).by, 'address');
+  // the books next to a sales word: the analyst has the books' analysis calcs; the bookkeeper's own things stay the bookkeeper's
+  assert.equal(r('השווה את המכירות בקופה להכנסות בספרים בנובמבר', {}).role, 'analyst');
+  assert.equal(r('מה הצפי להכנסות השבוע מכרטיסי אשראי', {}).role, 'analyst'); // the card income is a performance question (cards group)
+  assert.equal(r('אילו שיקים של ספקי המזון נפרעו החודש', {}).role, 'bookkeeper');
+  assert.equal(r('חשבוניות ספקים של נובמבר מול המכירות', {}).role, 'bookkeeper');
+  assert.equal(r('תנועות הבנק של נובמבר עם ההכנסות', {}).role, 'bookkeeper');
+  // a judgement about the books or tax on top of the analysis: the CPA advises on the analyst's data
+  const c = r('האם כדאי להעלות מחירים לפי הרווח והפסד של הסניפים?', {});
+  assert.equal(c.role, 'analyst');
+  assert.equal(c.mode, 'both');
+  assert.equal(c.adviser, 'cpa');
+  const own = r('מה כדאי לעשות עם המשמרות החלשות לפי המכירות?', {});
+  assert.equal(own.role, 'analyst');
+  assert.equal(own.adviser, null);
+  assert.equal(r('כמה מכרנו אתמול', {}).adviser, null);
 });
 
 test('an address at the start wins; a follow-up keeps the last member; the area is the default; nothing → null', () => {
@@ -86,15 +103,22 @@ test('an address at the start wins; a follow-up keeps the last member; the area 
   assert.equal(r('תן לי את זה בטבלה', {}), null);
   assert.equal(r('', { area: 'BANK' }), null);
   assert.equal(r('מצורפת כרטסת, בצע התאמה', { attachment: true }).by, 'attachment');
+  // the chat's object decides before the words: a staffing-plan chat is the payroll accountant's, an order-list chat the analyst's
+  assert.deepEqual([r('כמה סועדים צפויים ביום שישי בבוקר?', { contextKind: 'STAFFING_PLAN' }).role, r('כמה סועדים צפויים ביום שישי בבוקר?', { contextKind: 'STAFFING_PLAN' }).by], ['payroll', 'context']);
+  assert.equal(r('תוריד את העגבניות ל-5', { contextKind: 'ORDER_LIST' }).role, 'analyst');
+  assert.equal(r('כמה סועדים היו ביום שישי בבוקר?', { contextKind: 'AREA' }).role, 'analyst');
 });
 
 test('adviceOf and normalizeRoute (the model router\'s answer made safe)', () => {
   assert.deepEqual(adviceOf('כמה מכרנו אתמול'), { mode: 'data', depth: null });
   assert.deepEqual(adviceOf('מה זה מע"מ תשומות'), { mode: 'advice', depth: 'explain' });
   assert.deepEqual(adviceOf('מה הסיכון אם לא נשלם בזמן'), { mode: 'both', depth: 'assess' });
-  assert.deepEqual(normalizeRoute({ role: 'lawyer', mode: 'both', depth: 'assess', speciality: 'tax' }, 'x'), { role: 'lawyer', mode: 'both', depth: 'assess', speciality: 'tax', teams: ['legal'], by: 'model' });
+  assert.deepEqual(normalizeRoute({ role: 'lawyer', mode: 'both', depth: 'assess', speciality: 'tax' }, 'x'), { role: 'lawyer', mode: 'both', depth: 'assess', speciality: 'tax', adviser: null, teams: ['legal'], by: 'model' });
   assert.equal(normalizeRoute({ role: 'nobody', mode: 'advice' }, 'x').role, 'gm');
   assert.equal(normalizeRoute({ role: 'gm', mode: 'advice' }, 'x').mode, 'data'); // the GM has no opinion step
+  assert.equal(normalizeRoute({ role: 'analyst', mode: 'both', adviser: 'cpa' }, 'האם כדאי').adviser, 'cpa');
+  assert.equal(normalizeRoute({ role: 'analyst', mode: 'data', adviser: 'cpa' }, 'x').adviser, null);
+  assert.equal(normalizeRoute({ role: 'payroll', mode: 'both', adviser: 'cpa' }, 'x').adviser, null);
   assert.equal(normalizeRoute({ role: 'cpa', mode: 'weird' }, 'מה זה מקדמות').mode, 'advice');
   assert.equal(normalizeRoute(null), null);
 });
@@ -115,6 +139,11 @@ test('every calc of the catalogue has a group; a member sees only its groups plu
   assert.ok(bk.includes('bank_recon_report') && bk.includes('payments_summary') && bk.includes('payments_due') && bk.includes('bank_transactions'));
   assert.ok(!bk.includes('employees') && !bk.includes('order_list'));
   assert.equal(calcsFor('gm', cat).length, cat.length);
+  // the analyst: its groups plus the seven books' analysis calcs by name, nothing else of the books
+  const an = calcsFor('analyst', cat).map((c) => c.name);
+  for (const n of ['sales_summary', 'order_list', 'labor_summary', 'cards_vs_bank', 'bank_summary', 'pnl', 'branch_costs', 'sales_vs_books', 'spending', 'cash_position', 'supplier_invoices', 'finance_status']) assert.ok(an.includes(n), n);
+  for (const n of ['bank_recon_report', 'cheques', 'statement_compare', 'legal_case', 'payments_due', 'drive_invoices']) assert.ok(!an.includes(n), n);
+  assert.equal(new Set(an).size, an.length);
 });
 
 test('the GM\'s prompts are the old analyst\'s (every part), the members\' are smaller and hold their own parts only', () => {

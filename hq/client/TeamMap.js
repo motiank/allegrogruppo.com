@@ -15,7 +15,7 @@ const useStyles = createUseStyles((theme) => ({
 }));
 
 const W = 760;
-const TEAMS = ['management', 'accounting', 'legal'];
+const TEAMS = ['management', 'analytics', 'accounting', 'legal'];
 
 export default function TeamMap() {
   const theme = useTheme();
@@ -45,11 +45,16 @@ export default function TeamMap() {
 
   // the members: five boxes in a row, grouped by team; RTL puts the GM on the right
   const ids = dir === 'rtl' ? [...MEMBER_IDS].reverse() : MEMBER_IDS;
-  const gap = 10;
-  const bw = (W - 20 - gap * 4) / 5;
+  // a small gap inside a team, a wider one between teams (room for the consultation marker)
+  const gaps = ids.map((id, i) => (i === 0 ? 0 : MEMBERS[id].team === MEMBERS[ids[i - 1]].team ? 8 : 24));
+  const bw = (W - 20 - gaps.reduce((a, b) => a + b, 0)) / ids.length;
   const by = 170;
   const bh = 44;
-  const boxes = ids.map((id, i) => ({ id, m: MEMBERS[id], x: 10 + i * (bw + gap) }));
+  let cursor = 10;
+  const boxes = ids.map((id, i) => {
+    cursor += gaps[i] + (i ? bw : 0);
+    return { id, m: MEMBERS[id], x: cursor };
+  });
   const span = (team) => {
     const xs = boxes.filter((b) => b.m.team === team).map((b) => b.x);
     return { x: Math.min(...xs) - 4, w: Math.max(...xs) + bw + 4 - (Math.min(...xs) - 4) };
@@ -92,6 +97,21 @@ export default function TeamMap() {
         {boxes.map((b) => (
           <Box key={b.id} x={b.x} y={by} w={bw} h={bh} a={b.m.badge[l]} b={b.id === 'lawyer' ? t('joya.teamMap.lawyerSpecs') : undefined} stroke={b.m.advice ? blue : line} bold />
         ))}
+        {/* the consultation: the analyst's judgement questions about the books or tax get the CPA's assessment (the two boxes are neighbours) */}
+        {boxes.filter((b) => b.m.consults).map((b) => {
+          const to = boxes.find((x) => x.id === b.m.consults);
+          if (!to) return null;
+          const [x1, x2] = b.x < to.x ? [b.x + bw, to.x] : [b.x, to.x + bw];
+          const y = by + bh / 2;
+          return (
+            <g key={b.id}>
+              <line x1={x1} y1={y} x2={x2} y2={y} stroke={blue} strokeWidth={1.4} strokeDasharray="3 2" />
+              <text x={(x1 + x2) / 2} y={by + bh + 13} textAnchor="middle" fill={blue} fontSize={9}>
+                {t('joya.teamMap.consult')}
+              </text>
+            </g>
+          );
+        })}
         {/* the data step: every member */}
         {boxes.map((b) => (
           <Arrow key={b.id} x1={b.x + bw / 2} y1={by + bh} x2={b.x + bw / 2} y2={dataY - 2} />

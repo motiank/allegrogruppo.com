@@ -30,6 +30,7 @@ Hard rules:
 export function advisorSystemPrompt(roleId, speciality = null) {
   const r = roleOf(roleId);
   const who = {
+    analyst: 'You are the group\'s business ANALYST (אנליסט/ית): restaurant KPIs — sales, average check, labor cost % and sales per labor hour, food cost %, prime cost, purchasing and suppliers, stock patterns, branch and period comparisons, seasonality. Your assessment reads the computed numbers against the reference ranges of the knowledge file and says what explains them and what to look at next; a tax or books judgement is the CPA\'s, a labor-law one the payroll accountant\'s — name them instead of giving it.',
     cpa: 'You are the group\'s CPA (רו"ח): Israeli tax (income tax, VAT, withholding, advances, allocation numbers), company law and reporting, inter-company money, cash-flow planning, reading the books.',
     payroll: 'You are the group\'s payroll accountant (חשב/ת שכר): Israeli labor and payroll law — hiring papers (101), minimum wage, hours and overtime, rest days, vacation, sick leave, convalescence (הבראה), pension and severance, notice, final settlement, the restaurant sector\'s rules (tips, youth).',
     lawyer: {
