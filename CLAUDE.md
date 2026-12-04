@@ -454,8 +454,9 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   while the bank update writes the uploaded bank file (`bank_transactions`) and the Drive pictures. Now `mergeCheques` (`chequesAll.js`)
   takes three paid sources, `bankSource` on the row: `hashavshevet`, `bank_file` (the file's cheque lines, action 493 / "שיק", the
   company's `bank_accounts`) and `archive` (the scanned picture alone; its date = the bank day); the earliest day wins, Hashavshevet on
-  a tie; the books' `state` is untouched. So Joya's שקלפ page and chat show נפרע the moment the bank update ran. The שקלפ day card's
-  lists (cheques, standing orders, planned payments) are tables with the copy / Excel / Google Sheet icons. Tests
+  a tie; the books' `state` is untouched. So Joya's שקלפ page and chat show נפרע the moment the bank update ran. The שקלפ day card is in
+  three parts (owner, same day): cheques not paid yet, cheques paid, standing orders (and planned payments when there are any) — each a table
+  with the copy / Excel / Google Sheet icons and its own total, then the totals of the parts and the day's total (`f6f7d5a`). Tests
   `scripts/test_cheque_archive.js`, `test_finance_api.js` (`/cheques/all` now reads two pages: the archive passed 5,000 rows). Deployed
   2026-12-04 (`77816b1`: pull, hq build, `allegro-admin`, `joya-hq` + `joya-runner` restarted; on the droplet the 22 cheques due 3/12: 12 paid by
   the bank file, 1 by the picture alone, 9 not paid yet).
