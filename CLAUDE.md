@@ -460,6 +460,13 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   `scripts/test_cheque_archive.js`, `test_finance_api.js` (`/cheques/all` now reads two pages: the archive passed 5,000 rows). Deployed
   2026-12-04 (`77816b1`: pull, hq build, `allegro-admin`, `joya-hq` + `joya-runner` restarted; on the droplet the 22 cheques due 3/12: 12 paid by
   the bank file, 1 by the picture alone, 9 not paid yet).
+- **"Unexpected token u in JSON at position 0" in the chat** (2026-12-04, owner, the bank chat): request #437 was a file answer (a sheet not
+  shown in the chat) and one of its calcs failed — `bank_summary` from January 2025 asked the admin for the asked period PLUS a comparison
+  period of the same length (1,406 days) and `/bank/transactions/stored` refused ("date range is limited to 800 days"); a failed calc has no
+  `result`, the runner's `trimResults` (`hq/runner/runner.js`, keep = 10 for an unshown file) did `JSON.parse(JSON.stringify(undefined))`
+  and Node 18 threw that message, hiding the calc's own error. Fixed: a result-less calc is left as it is; `bank_summary` keeps the admin's
+  800-day window (the comparison period shrinks, `comparedWith.note`); a file of `bank_transactions` takes every row (the sheet had held only
+  the 30 shown). Deployed 2026-12-04 (`d03d219`: pull, `joya-hq` + `joya-runner` restarted, no build).
 - **The AI team in Joya HQ** (2026-12-03, owner: "extend the team: a GM, an accounting team — CPA, accountant, payroll accountant —
   experts in the Israeli rules, a legal team — criminal, business and tax law; best results and the most efficient token usage, use
   the models with care"): the one analyst became five members (`hq/runner/team/`), the question's words choose the member
