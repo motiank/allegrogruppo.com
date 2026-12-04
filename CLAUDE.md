@@ -498,6 +498,10 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   agent"): every chat request = CEO triage (Sonnet; a clarification is answered at once) → tasks per member in parallel (≤ 60 s each,
   the computes merged on the request) → the CEO's merge and at most one more round → the Writer. `hq/runner/team/ceo.js`, `writer.js`,
   `hq/runner/runner.js`; `JOYA_CEO_MODEL` (sonnet) replaces the Haiku router. Details `hq/CLAUDE.md` → "The CEO flow". No admin change.
+- **One chat in Joya HQ** (2026-12-05, owner: "remove all the sections and have only one: chat; a floating chat icon elsewhere; delete all
+  history of the other chats on production"): the main menu = צ׳אט (`/chat`, every user, area 8) + Tools; the old area routes redirect;
+  a floating chat button on every other page; the server accepts area 8 only. The 311 requests of areas 1–7 were exported to
+  `/root/joya-ai-requests-areas-1-7-2026-12-05.json` on the droplet and deleted (the 7 of the GM chat, now the chat, stayed). No admin change.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

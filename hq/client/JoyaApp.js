@@ -68,6 +68,8 @@ const useStyles = createUseStyles((theme) => ({
   subItem: { paddingInlineStart: '1.9rem', fontSize: '0.86rem' },
   sep: { height: 1, margin: '0.6rem 0', background: theme.border },
   bannerWrap: { margin: 0, padding: '0.6rem 0.9rem 0' },
+  // the floating chat button, on every page but the chat (owner 2026-12-05)
+  fab: { position: 'fixed', bottom: '1.1rem', insetInlineEnd: '1.1rem', width: 54, height: 54, borderRadius: '50%', background: theme.primary, color: '#fff', border: 'none', boxShadow: '0 4px 14px rgba(0,0,0,0.4)', cursor: 'pointer', zIndex: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, '&:hover': { background: theme.primaryHover } },
 }));
 
 // The main menu: the areas, each a chat (pages/Area.js) — Bank, Accounting and the GM for the chain admin (the accountant sees
@@ -78,18 +80,12 @@ const useStyles = createUseStyles((theme) => ({
 // (orders, staffing, payroll…) keep their routes, so links to them still work, but the menu does not list them.
 // Below the separator: "סטטוס מערכת" (the System page, chain admin) above "הגדרות" (everyone — the language choice lives there since
 // 2026-12-04, owner), then sign out.
+// 2026-12-05 (owner: "remove all the sections and have only one: chat; whenever we are not on the chat show a floating chat icon"):
+// the main menu is the one chat (/chat, every user — the CEO of the AI team reads every question); the Tools submenu stays.
 function navGroups(isAdmin, isAccountant) {
-  if (isAccountant) return [{ key: 'joya.nav.main', items: [['/accounting', 'joya.nav.accounting']] }];
+  if (isAccountant) return [{ key: 'joya.nav.main', items: [['/chat', 'joya.nav.chat']] }];
   return [
-    {
-      key: 'joya.nav.main',
-      items: [
-        ['/stock', 'joya.nav.stock'],
-        ['/people', 'joya.nav.manpower'],
-        ['/performance', 'joya.nav.performance'],
-        ...(isAdmin ? [['/gm', 'joya.nav.gm'], ['/bank', 'joya.nav.bank'], ['/accounting', 'joya.nav.accounting'], ['/legal', 'joya.nav.legal']] : []),
-      ],
-    },
+    { key: 'joya.nav.main', items: [['/chat', 'joya.nav.chat']] },
     ...(isAdmin
       ? [
           {
@@ -246,31 +242,36 @@ function Shell() {
           <DemoBanner />
         </div>
       )}
+      {where.pathname !== '/chat' && (
+        <button type="button" className={c.fab} onClick={() => go('/chat')} aria-label={t('joya.nav.chat')} title={t('joya.nav.chat')}>
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-4.5A8 8 0 1 1 21 12z" />
+          </svg>
+        </button>
+      )}
 
       <ShellDemoContext.Provider value={showDemo}>
       {isAccountant ? (
         <Routes>
-          <Route path="accounting" element={<Area area="accounting" />} />
+          <Route path="chat" element={<Area area="chat" />} />
           <Route path="settings" element={<Settings />} />
-          <Route path="*" element={<Navigate to="/accounting" replace />} />
+          <Route path="*" element={<Navigate to="/chat" replace />} />
         </Routes>
       ) : (
       <Routes>
-        <Route index element={<Navigate to="stock" replace />} />
-        <Route path="stock" element={<Area area="stock" />} />
-        <Route path="people" element={<Area area="people" />} />
-        <Route path="performance" element={<Area area="performance" />} />
-        <Route path="gm" element={me.isAdmin ? <Area area="gm" /> : <Navigate to="/" replace />} />
-        <Route path="bank" element={me.isAdmin ? <Area area="bank" /> : <Navigate to="/" replace />} />
+        <Route index element={<Navigate to="chat" replace />} />
+        <Route path="chat" element={<Area area="chat" />} />
+        {/* the old chat areas (2026-12-05): one chat now */}
+        {['stock', 'people', 'performance', 'gm', 'bank', 'accounting', 'legal'].map((p) => (
+          <Route key={p} path={p} element={<Navigate to="/chat" replace />} />
+        ))}
         <Route path="bank/lines" element={me.isAdmin ? <BankLines /> : <Navigate to="/" replace />} />
-        <Route path="accounting" element={me.isAdmin ? <Area area="accounting" /> : <Navigate to="/" replace />} />
         <Route path="accounting/bank-recon" element={me.isAdmin ? <BankRecon /> : <Navigate to="/" replace />} />
         <Route path="accounting/statement-recon" element={me.isAdmin ? <StatementRecon /> : <Navigate to="/" replace />} />
         <Route path="payments" element={me.isAdmin ? <Payments /> : <Navigate to="/" replace />} />
         <Route path="cheques" element={me.isAdmin ? <Cheques /> : <Navigate to="/" replace />} />
         <Route path="invoices" element={me.isAdmin ? <Invoices /> : <Navigate to="/" replace />} />
         <Route path="invoices/tracking" element={me.isAdmin ? <InvoiceTracking /> : <Navigate to="/" replace />} />
-        <Route path="legal" element={me.isAdmin ? <Area area="legal" /> : <Navigate to="/" replace />} />
         <Route path="legal/manage" element={me.isAdmin ? <Legal /> : <Navigate to="/" replace />} />
         <Route path="legal/:number" element={me.isAdmin ? <LegalCase /> : <Navigate to="/" replace />} />
         <Route path="system" element={me.isAdmin ? <System /> : <Navigate to="/" replace />} />

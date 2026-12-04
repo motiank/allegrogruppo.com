@@ -507,6 +507,16 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   off), `writerFor(members)`, no Haiku router. Badge: the member, or "מנכ"ל עם אנליסט/ית, רו"ח"; modes `clarify`; steps `ceo` / `merge`
   on the team card; the team map text and drawing show the flow. Live check of the triage 2026-12-05: 5 of 5 sensible (see
   `runner/README.md`). Tests `npm run test:runner` (34). Needs an hq build + `joya-hq` (compute) + `joya-runner` restart.
+- **One chat** (2026-12-05, owner: "remove all the sections and have only one: chat; whenever we are not on the chat show a floating chat
+  icon that moves us to chat; delete all history of the other chats on production"): the main menu is `/chat` (every user, the accountant
+  too) + the Tools submenu; `client/pages/Area.js` `AREAS = { chat: { id: 8 } }` (5 suggestions + 6 for the chain admin, `team.*.js`
+  `joya.area.chat.*`); the old routes /stock, /people, /performance, /gm, /bank, /accounting, /legal redirect to /chat; the Payments page
+  is the board alone (a payment is asked for in the chat); the chat takes an Excel / CSV statement (`ChatArea.js` `CHAT_AREA`). A floating
+  round button (`JoyaApp.js` `fab`, fixed, inline-end bottom) on every page but /chat. Server: `ai.js` `AREAS[8] = 'CHAT'`, `CHAT_AREA`;
+  `contextAllowed` accepts area 8 only (the calcs are filtered by access anyway; areas 1–7 answer "this chat area was closed"); the
+  names 1–7 stay for the team rules' `area` and the eval contexts; `lib/teamRouter.js` `AREA_DEFAULT.CHAT = gm`; the shared prompt knows
+  CHAT sets no default source. Production 2026-12-05: the 311 requests of areas 1–7 (Oct 26 – Dec 4) were exported to
+  `/root/joya-ai-requests-areas-1-7-2026-12-05.json` on the droplet and deleted; the 7 of area 8 stayed.
 - Planner eval: see the books (2026-11-07) for the latest run. Unit 34, runner 12, smoke 63 + 1 known failure ("the raised quantity
   moves the next recommendation" — a weighted median of 8 lists cannot move on one raised list; test/design
   mismatch, not a bug).

@@ -841,7 +841,11 @@ const shape = (r) => ({
 
 // the main-menu areas; a question asked in one is context AREA + the area's number
 // 8 = the GM chat (owner 2026-12-03): cross-area questions, chain admin only; the question goes to the GM member with every calc
-export const AREAS = { 1: 'STOCK', 2: 'MANPOWER', 3: 'PERFORMANCE', 4: 'BANK', 5: 'ACCOUNTING', 6: 'PAYMENTS', 7: 'LEGAL', 8: 'GM' };
+// 2026-12-05 (owner: "remove all the sections and have only one: chat"): the app has ONE chat, area 8 (CHAT, every user; the CEO of the
+// AI team reads every question). Areas 1–7 are closed (their history was deleted on production that day); their names stay for the
+// team rules' area values and the eval contexts.
+export const AREAS = { 1: 'STOCK', 2: 'MANPOWER', 3: 'PERFORMANCE', 4: 'BANK', 5: 'ACCOUNTING', 6: 'PAYMENTS', 7: 'LEGAL', 8: 'CHAT' };
+export const CHAT_AREA = 8;
 // the calculations of the accounting area — the only ones the accountant may run (supplier invoices: later, from an
 // uploaded Excel file — owner 2026-10-31)
 const ACCOUNTANT_CALCS = new Set(['team_rules', 'vat_report', 'cards_vs_bank', 'bank_summary', 'bank_transactions', 'payments_summary', 'card_income_week', 'sales_summary', 'sales_daily']);
@@ -917,12 +921,8 @@ async function applyRule(access, p) {
 async function contextAllowed(access, kind, id) {
   if (kind === 'AREA') {
     if (!AREAS[id]) throw err('BAD_REQUEST', 'unknown area');
-    if (AREAS[id] === 'BANK' && !access.isAdmin) throw err('FORBIDDEN', 'the bank area is for the chain admin only');
-    if (AREAS[id] === 'PAYMENTS' && !access.isAdmin) throw err('FORBIDDEN', 'the payments area is for the chain admin only');
-    if (AREAS[id] === 'LEGAL' && !access.isAdmin) throw err('FORBIDDEN', 'the legal area is for the chain admin only');
-    if (AREAS[id] === 'GM' && !access.isAdmin) throw err('FORBIDDEN', 'the GM chat is for the chain admin only');
-    if (AREAS[id] === 'ACCOUNTING' && !access.accounting) throw err('FORBIDDEN', 'the accounting area is for the chain admin and the accountant only');
-    if (access.role === 'ACCOUNTANT' && AREAS[id] !== 'ACCOUNTING') throw err('FORBIDDEN', 'the accountant sees the accounting area only');
+    // one chat for every user (its calcs are filtered by the user's access); the old areas are closed
+    if (Number(id) !== CHAT_AREA) throw err('BAD_REQUEST', 'this chat area was closed — ask in the chat');
     return null;
   }
   if (kind === 'ORDER_LIST') return repl.getList(access, id);

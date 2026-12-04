@@ -8,9 +8,7 @@ import { createUseStyles, useTheme } from 'react-jss';
 import { api, qs } from '../api.js';
 import { useT, Term } from '../i18n/index.js';
 import { useJoya } from '../context.js';
-import ChatArea from '../ChatArea.js';
 import { Page, Card, Btn, Badge, Select, Tabs, Loading, Empty, ErrorBox, useLoad, useAction, fmtILS, fmtDay, addDays, weekdayOf, statusTone } from '../ui.js';
-import { AREAS } from './Area.js';
 
 const useStyles = createUseStyles((theme) => ({
   board: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '0.75rem', marginBottom: '1rem', '@media (min-width: 1000px)': { gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)' } },
@@ -159,16 +157,11 @@ export function PaymentsBoard({ side = null, refreshKey = 0 }) {
   );
 }
 
+// the board alone since 2026-12-05 (owner: one chat for the app): a payment is asked for in the chat ("תשלם לאבי כהן 5,000 ₪ ב-15 בנובמבר")
 export default function Payments() {
-  const { t } = useT();
-  const j = useJoya();
-  const a = AREAS.payments;
-  const [refreshKey, setRefreshKey] = useState(0); // the board reloads after a chat change is applied
-  const suggestions = Array.from({ length: a.suggestions }, (_, i) => t(`joya.area.payments.s${i + 1}`));
   return (
     <Page>
-      <PaymentsBoard refreshKey={refreshKey} />
-      <ChatArea key="payments" contextId={a.id} locationId={j.locationId} title={t('joya.area.askTitle')} intro={t('joya.area.payments.intro')} suggestions={suggestions} onChanged={() => setRefreshKey((k) => k + 1)} />
+      <PaymentsBoard />
     </Page>
   );
 }

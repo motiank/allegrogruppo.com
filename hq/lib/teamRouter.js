@@ -52,7 +52,7 @@ const ADVICE = H(W`האם (מותר|חייב(ים)?|צריך|אפשר|כדאי|�
 const EXPLAIN_ONLY = H(W`^(מה זה|מהו|מהי|מה ההבדל בין|מה המשמעות של|תסביר( לי)?( מה זה)?|הסבר( לי)?|what is|what does .* mean|explain)(?![א-ת])`);
 const ASSESS = H(W`האם (מגיע|כדאי|חייב|צריך|מותר|אפשר|חוקי|נכון)|מה (הסיכון|הסיכונים|כדאי|עדיף|ההשלכות|עושים|לעשות)|איך (להתמודד|מתמודדים|כדאי|צריך)|תמליץ|המלצה|מה לעשות|שלנו(?![א-ת])|אצלנו|במקרה שלנו|should (i|we)|risk|recommend|what to do|our case|in our`);
 
-const AREA_DEFAULT = { ACCOUNTING: 'bookkeeper', BANK: 'bookkeeper', PAYMENTS: 'bookkeeper', MANPOWER: 'payroll', LEGAL: 'lawyer', PERFORMANCE: 'analyst', STOCK: 'analyst', GM: 'gm' };
+const AREA_DEFAULT = { ACCOUNTING: 'bookkeeper', BANK: 'bookkeeper', PAYMENTS: 'bookkeeper', MANPOWER: 'payroll', LEGAL: 'lawyer', PERFORMANCE: 'analyst', STOCK: 'analyst', GM: 'gm', CHAT: 'gm' };
 
 export const ROLE_IDS = ['gm', 'analyst', 'bookkeeper', 'cpa', 'payroll', 'lawyer'];
 

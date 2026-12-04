@@ -820,6 +820,11 @@ one more round — and hands everything to the **Writer**, a new agent that writ
 assessments under their titles, one line on anything that failed). The badge says the member, or "מנכ"ל עם …" when several worked;
 hovering it shows every step (CEO, plan per member, assessment, merge, write) with its model and cost. Details `runner/README.md`.
 
+**One chat** (2026-12-05, owner): the sections are gone — the main menu has one item, **צ׳אט** (`/chat`, every user), and the Tools
+submenu. Every question goes there; the CEO decides who handles it. On every other page a floating round chat button (bottom corner)
+leads back to the chat. The old area links redirect to the chat. The history of the old area chats was deleted on production the same
+day (a JSON export of the rows is kept on the server).
+
 ### Legal (משפטי) — the owners' court cases
 
 Main-menu area for the chain admin (owner 2026-11-18). The data is the legal archive in Google Drive — court papers from

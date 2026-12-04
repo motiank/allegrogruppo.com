@@ -1,16 +1,22 @@
 // The AI team (owner 2026-12-03): the GM chat (menu area), the "who answered" badge under every answer, the team card on
 // the System page.
 export default {
-  'joya.nav.gm': 'GM',
-  'joya.area.gm.title': 'GM',
-  'joya.area.gm.intro':
-    "The GM's chat: questions that cross areas — sales, manpower, the books, the bank and the court cases together. Every question in every chat goes to the right team member (bookkeeper, CPA, payroll accountant, lawyer); here the GM answers with every calculation. You can address a member by name: \"CPA, …\", \"lawyer, …\".",
-  'joya.area.gm.s1': 'How is the business doing this month — income, labor cost and the bank balance?',
-  'joya.area.gm.s2': 'Cash flow for the next three months',
-  'joya.area.gm.s3': 'Who left and who is new last month?',
-  'joya.area.gm.s4': 'How much do the companies owe each other?',
-  'joya.area.gm.s5': 'What needs attention this week — old cheques, invoices not booked, hearings ahead?',
-  'joya.area.gm.s6': 'Who is on the AI team and how does it work?',
+  'joya.nav.chat': 'Chat',
+  'joya.area.chat.title': 'Chat',
+  'joya.area.chat.intro':
+    'One chat for every question: sales, manpower, stock and purchasing, the bank, the books, payments and the court cases. The CEO of the AI team reads every question, asks a clarification when something is missing, and gives the right members their tasks (analyst, bookkeeper, CPA, payroll accountant, lawyer); the Writer composes one answer. You can address a member by name: "CPA, …", "lawyer, …". Click the field to see suggested questions.',
+  'joya.area.chat.s1': 'How much did we sell this week vs last week, per branch?',
+  'joya.area.chat.s2': 'Which shifts were the busiest last week?',
+  'joya.area.chat.s3': 'Who left and who is new last month?',
+  'joya.area.chat.s4': 'Prepare an order list for vegetables',
+  'joya.area.chat.s5': 'Who is on the AI team and how does it work?',
+  'joya.area.chat.s6': 'How is the business doing this month — income, labor cost and the bank balance?',
+  'joya.area.chat.s7': 'Cash flow for the next three months',
+  'joya.area.chat.s8': 'Cheques payable',
+  'joya.area.chat.s9': 'Detailed bank reconciliation report for 2026',
+  'joya.area.chat.s10': 'How much do the companies owe each other?',
+  'joya.area.chat.s11': 'What needs attention this week — old cheques, invoices not booked, hearings ahead?',
+  'joya.ask.rule.area.CHAT': 'the chat',
   'joya.ask.rule.area.GM': 'GM',
   // the badge under an answer
   'joya.ask.team.by': 'Answered by: {who}',

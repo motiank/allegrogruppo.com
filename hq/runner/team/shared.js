@@ -131,6 +131,7 @@ export const PLAN_GENERAL = `- Which source. The menu area (request.area) sets t
   follow-up without a name goes back to the scope).
 - request.area, when present, is the main-menu area the question was asked in: STOCK (stock and
   purchasing), MANPOWER, PERFORMANCE, BANK, ACCOUNTING, PAYMENTS or LEGAL. It sets the default source (see "Which source").
+  CHAT (since 2026-12-05 the app's one chat) sets no default: the question's words and the task decide the source.
 - Change formats are in context.changeFormats. Use lineId values from context.object.lines. Use the
   roles' "code" values and shift codes from context.shifts. "Add a waiter starting at noon" (no day
   named) on a plan → ask is ambiguous: if one day is in focus in the question use it, else plan no ops

@@ -13,7 +13,7 @@ import HistoryField, { useQuestionHistory } from './HistoryField.js';
 import { useJoya } from './context.js';
 import { useWindowDrop, DropOverlay, useUploads, UploadCard } from './FileDrop.js';
 
-const ACCOUNTING_AREA = 5; // src/services/ai.js AREAS
+const CHAT_AREA = 8; // src/services/ai.js AREAS — the app's one chat (2026-12-05); an Excel / CSV statement is attached there
 
 const useStyles = createUseStyles((theme) => ({
   // the full window width (owner 2026-11-28); the intro block stays centred in it
@@ -285,7 +285,7 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
   // (a supplier's / customer's statement to compare with the books, owner 2026-11-10): a PDF anywhere, or an Excel / CSV
   // in the accounting chat, is attached to the next question (POST /ai/ask-file).
   const [attached, setAttached] = useState(null);
-  const forQuestion = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf' || (contextId === ACCOUNTING_AREA && /\.(xlsx|csv)$/i.test(f.name));
+  const forQuestion = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf' || (contextId === CHAT_AREA && /\.(xlsx|csv)$/i.test(f.name));
   const takeFiles = async (files) => {
     const q = await addFiles(files, { forQuestion });
     if (q) setAttached(q);

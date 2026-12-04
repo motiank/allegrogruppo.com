@@ -76,7 +76,7 @@ const T = {
       '4. הכותב/ת (Sonnet) — מקבל/ת את הבקשה, הערות המנכ"ל, כל התוצאות וההערכות, וכותב/ת תשובה אחת ברורה ופשוטה: קודם מה ששאלתם, בלי חזרות, כל מספר מהתוצאות, ההערכות תחת הכותרת שלהן. המספרים נבדקים מול התוצאות; מספר שלא נמצא בהן מסומן כלא מאומת. מתחת לתשובה תג "ענה: …" (חבר הצוות, או "מנכ"ל עם …" כשכמה עבדו) והאופן; ריחוף על התג מראה את המודלים והעלות של כל שלב.',
     ],
     models: 'המודלים: המנכ"ל — Sonnet (בלי חשיבה ארוכה); משימות וכתיבה — Sonnet; הערכה מקצועית — Opus (הסבר — Sonnet). העלות לפי חבר צוות ולפי שלב נראית בכרטיס "הצוות" בעמוד סטטוס מערכת.',
-    where: 'צ׳אט המנכ"ל (פריט התפריט מנכ"ל) מיועד לשאלות שחוצות תחומים; בשאר הצ׳אטים האזור הוא רק רמז — הבקשה עצמה מחליטה.',
+    where: 'יש צ׳אט אחד לכל השאלות (פריט התפריט צ׳אט); מכל עמוד אחר הכפתור הצף מוביל אליו. הבקשה עצמה מחליטה מי מטפל.',
   },
   en: {
     intro: "Joya's AI team: a GM, an analytics team (an analyst), an accounting team (CPA, bookkeeper, payroll accountant) and a legal team (a lawyer — criminal, business, tax). The team is transparent: every question in every chat goes to the right member by its words (not by the menu), and the badge under each answer says who answered and how. The drawing below shows the way of a question.",
@@ -102,7 +102,7 @@ const T = {
       '4. The Writer (Sonnet) — gets the request, the CEO\'s notes, every result and assessment, and writes one clear and simple answer: first what you asked, no repetition, every number from the results, the assessments under their titles. The numbers are checked against the results; a number not found there is marked unverified. Under the answer the badge "Answered by: …" (the member, or "CEO with …" when several worked) and the mode; hovering it shows the models and the cost of each step.',
     ],
     models: 'The models: the CEO — Sonnet (no long thinking); tasks and writing — Sonnet; professional assessment — Opus (explanation — Sonnet). The cost per member and per step is in the "team" card on the System status page.',
-    where: 'The GM chat (menu item GM) is for cross-area questions; in the other chats the area is only a hint — the request itself decides.',
+    where: 'There is one chat for every question (menu item Chat); the floating button on every other page leads to it. The request itself decides who handles it.',
   },
 };
 
