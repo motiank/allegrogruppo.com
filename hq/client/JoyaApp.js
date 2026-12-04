@@ -63,14 +63,18 @@ const useStyles = createUseStyles((theme) => ({
   group: { padding: '0.7rem 1rem 0.25rem', fontSize: '0.68rem', color: theme.textSecondary, textTransform: 'uppercase', letterSpacing: '0.04em' },
   item: { display: 'block', width: '100%', padding: '0.55rem 1rem', background: 'none', border: 0, color: theme.text, fontSize: '0.9rem', textAlign: 'start', cursor: 'pointer', fontFamily: 'inherit', '&:hover': { background: 'rgba(255,255,255,0.05)' } },
   itemOn: { color: theme.primary, fontWeight: 650 },
+  subHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.4rem', fontWeight: 650, borderTop: `1px solid ${theme.border}`, paddingTop: '0.7rem' },
+  chev: { fontSize: '0.8rem', color: theme.textSecondary },
+  subItem: { paddingInlineStart: '1.9rem', fontSize: '0.86rem' },
   sep: { height: 1, margin: '0.6rem 0', background: theme.border },
   bannerWrap: { margin: 0, padding: '0.6rem 0.9rem 0' },
 }));
 
-// The main menu: the areas, each a chat (pages/Area.js); Bank and Payments (pages/Payments.js: the board of planned bank
-// transfers + its chat) only for the chain admin, Accounting for the chain admin and the accountant (who sees nothing else), System
-// (pages/System.js: how fresh every data source is — owner 2026-11-18) for the chain admin, Legal (pages/Legal.js: the owners' court cases — owner 2026-11-18) and the invoice archive in Drive (pages/Invoices.js — owner 2026-12-03) for the chain admin. The detailed bank reconciliation report (pages/BankRecon.js) is not in the menu:
-// the chat answers it and its buttons open the page. The detailed pages
+// The main menu: the areas, each a chat (pages/Area.js) — Bank, Accounting and the GM for the chain admin (the accountant sees
+// Accounting only). Under it the "Tools" submenu (owner 2026-12-04: "a sub menu: tools; move all the pages we've built so far,
+// not part of the sections like bank, bookkeeping"): every page of its own — the bank lines, the detailed bank reconciliation,
+// the statement reconciliation, the payments board, the שקלפ, the invoice archive, the supplier invoice tracking, the legal
+// archive and the System page — chain admin only, folded unless the open page is one of them. The detailed pages
 // (orders, staffing, payroll…) keep their routes, so links to them still work, but the menu does not list them.
 function navGroups(isAdmin, isAccountant) {
   if (isAccountant) return [{ key: 'joya.nav.main', items: [['/accounting', 'joya.nav.accounting']] }];
@@ -81,10 +85,35 @@ function navGroups(isAdmin, isAccountant) {
         ['/stock', 'joya.nav.stock'],
         ['/people', 'joya.nav.manpower'],
         ['/performance', 'joya.nav.performance'],
-        ...(isAdmin ? [['/gm', 'joya.nav.gm'], ['/bank', 'joya.nav.bank'], ['/bank/lines', 'joya.nav.bankLines'], ['/accounting', 'joya.nav.accounting'], ['/payments', 'joya.nav.payments'], ['/cheques', 'joya.nav.cheques'], ['/invoices', 'joya.nav.invoices'], ['/legal', 'joya.nav.legal'], ['/system', 'joya.nav.system']] : []),
+        ...(isAdmin ? [['/gm', 'joya.nav.gm'], ['/bank', 'joya.nav.bank'], ['/accounting', 'joya.nav.accounting']] : []),
       ],
     },
+    ...(isAdmin
+      ? [
+          {
+            key: 'joya.nav.tools',
+            sub: true,
+            items: [
+              ['/bank/lines', 'joya.nav.bankLines'],
+              ['/accounting/bank-recon', 'joya.bankRecon.title'],
+              ['/accounting/statement-recon', 'joya.sr.title'],
+              ['/payments', 'joya.nav.payments'],
+              ['/cheques', 'joya.nav.cheques'],
+              ['/invoices', 'joya.nav.invoices'],
+              ['/invoices/tracking', 'joya.it.title'],
+              ['/legal', 'joya.nav.legal'],
+              ['/system', 'joya.nav.system'],
+            ],
+          },
+        ]
+      : []),
   ];
+}
+/** The menu item the path belongs to: the longest item path that is the path or a parent of it (so /bank/lines is not "בנק"). */
+function activeItem(groups, pathname) {
+  let best = null;
+  for (const g of groups) for (const [path] of g.items) if ((pathname === path || pathname.startsWith(`${path}/`)) && (!best || path.length > best.length)) best = path;
+  return best;
 }
 
 function Shell() {
@@ -95,6 +124,7 @@ function Shell() {
   const navigate = useNavigate();
   const where = useLocation();
   const [open, setOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(null); // null = folded unless the open page is a tool
   const signOut = () => fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }).then(() => window.location.assign('/'));
 
   useEffect(() => setOpen(false), [where.pathname]);
@@ -126,6 +156,8 @@ function Shell() {
   // the section (a main-menu area) is named only here, in the middle of the top bar
   const section = Object.keys(AREAS).find((a) => where.pathname === `/${a}` || where.pathname.startsWith(`/${a}/`)) || null;
   const go = (path) => navigate(path);
+  const groups = navGroups(me.isAdmin, isAccountant);
+  const active = activeItem(groups, where.pathname);
   const showDemo = j.anyDemo(j.scope);
 
   return (
@@ -169,16 +201,29 @@ function Shell() {
       {open && <div className={c.backdrop} onClick={() => setOpen(false)} />}
       {open && (
         <nav className={c.drawer} dir={dir} aria-label={t('joya.nav.label')}>
-          {navGroups(me.isAdmin, isAccountant).map((g) => (
-            <div key={g.key}>
-              <div className={c.group}>{t(g.key)}</div>
-              {g.items.map(([path, key]) => (
-                <button key={path} className={`${c.item} ${where.pathname.startsWith(path) ? c.itemOn : ''}`} onClick={() => go(path)}>
-                  {t(key)}
-                </button>
-              ))}
-            </div>
-          ))}
+          {groups.map((g) => {
+            const inGroup = g.items.some(([path]) => path === active);
+            const folded = g.sub && !(toolsOpen ?? inGroup);
+            return (
+              <div key={g.key}>
+                {g.sub ? (
+                  <button type="button" className={`${c.item} ${c.subHead} ${inGroup ? c.itemOn : ''}`} onClick={() => setToolsOpen(folded)} aria-expanded={!folded}>
+                    <span>{t(g.key)}</span>
+                    <span className={c.chev} aria-hidden="true">{folded ? '▸' : '▾'}</span>
+                  </button>
+                ) : (
+                  <div className={c.group}>{t(g.key)}</div>
+                )}
+                {folded
+                  ? null
+                  : g.items.map(([path, key]) => (
+                      <button key={path} className={`${c.item} ${g.sub ? c.subItem : ''} ${path === active ? c.itemOn : ''}`} onClick={() => go(path)}>
+                        {t(key)}
+                      </button>
+                    ))}
+              </div>
+            );
+          })}
           {me.isAdmin && (
             <>
               <div className={c.sep} />

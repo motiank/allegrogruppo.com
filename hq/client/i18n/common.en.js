@@ -57,6 +57,7 @@ export default {
 
   'joya.nav.label': 'Joya Headquarter navigation',
   'joya.nav.main': 'Main menu',
+  'joya.nav.tools': 'Tools',
   'joya.nav.stock': 'Stock and purchasing',
   'joya.nav.manpower': 'Manpower',
   'joya.nav.performance': 'Performance',

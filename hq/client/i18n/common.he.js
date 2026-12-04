@@ -58,6 +58,7 @@ export default {
 
   'joya.nav.label': 'ניווט במטה ג׳ויה',
   'joya.nav.main': 'תפריט ראשי',
+  'joya.nav.tools': 'כלים',
   'joya.nav.stock': 'מלאי ורכש',
   'joya.nav.manpower': 'כח אדם',
   'joya.nav.performance': 'ביצועים',
