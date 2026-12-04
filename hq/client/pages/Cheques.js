@@ -46,7 +46,9 @@ const useStyles = createUseStyles((theme) => ({
   dft: { padding: '0.4rem 0.3rem', borderTop: `1px solid ${theme.border}`, fontWeight: 650 },
   dpayee: { overflowWrap: 'anywhere', width: '100%' },
   amt: { fontWeight: 650, whiteSpace: 'nowrap' },
-  total: { display: 'flex', justifyContent: 'space-between', marginTop: '0.6rem', paddingTop: '0.5rem', borderTop: `1px solid ${theme.border}`, fontWeight: 650 },
+  parts: { marginTop: '0.8rem', paddingTop: '0.4rem', borderTop: `2px solid ${theme.border}`, fontSize: '0.84rem', color: theme.textSecondary },
+  part: { display: 'flex', justifyContent: 'space-between', padding: '0.15rem 0' },
+  total: { display: 'flex', justifyContent: 'space-between', marginTop: '0.3rem', paddingTop: '0.4rem', borderTop: `1px solid ${theme.border}`, fontWeight: 700, fontSize: '0.95rem' },
   balLine: { marginTop: '0.4rem', fontSize: '0.84rem', display: 'flex', justifyContent: 'space-between' },
   hint: { fontSize: '0.74rem', color: theme.textSecondary, lineHeight: 1.5, margin: '0.6rem 0 0' },
   known: { fontSize: '0.8rem', lineHeight: 1.7, margin: 0, paddingInlineStart: '1.1rem' },
@@ -94,32 +96,37 @@ function DayCard({ d, c, t, title }) {
       </tr>
     </tfoot>
   );
+  const unpaid = cheques.filter((x) => !x.paid);
+  const paid = cheques.filter((x) => x.paid);
+  // owner 2026-12-04: three parts — the cheques not paid yet, the cheques paid, the standing orders — each with its own total
+  const ChequeTable = ({ rows, label }) => (
+    <>
+      <div className={c.sec}>{label} ({rows.length}) · {fmtILS(sumOf(rows))}</div>
+      <TableWithTools title={`${title} · ${label}`}>
+        <table className={c.dtable}>
+          <Head no={t('joya.chq.chequeNo')} />
+          <tbody>
+            {rows.map((x, i) => (
+              <tr key={`${x.reference}-${i}`}>
+                <td className={c.dtd}><Term>{x.reference ?? '—'}</Term></td>
+                <td className={`${c.dtd} ${c.dpayee}`} dir="auto">{x.payee || '—'}{x.imageId ? <> <ChequeThumb row={x} icon /></> : null}</td>
+                <td className={`${c.dtd} ${c.num} ${c.amt}`}>{fmtILS(x.amount)}</td>
+                <td className={c.dtd}>
+                  {x.paid ? <Badge tone="ok">{t('joya.chq.paid')}</Badge> : <Badge tone="info">{t('joya.chq.unpaid')}</Badge>}
+                  {x.source === 'priority' ? <> <Badge tone="muted">{t('joya.chq.priority')}</Badge></> : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <Foot label={label} sum={sumOf(rows)} />
+        </table>
+      </TableWithTools>
+    </>
+  );
   return (
     <>
-      {cheques.length ? (
-        <>
-          <div className={c.sec}>{t('joya.chq.cheques')} ({cheques.length}) · {fmtILS(sumOf(cheques))}</div>
-          <TableWithTools title={`${title} · ${t('joya.chq.cheques')}`}>
-            <table className={c.dtable}>
-              <Head no={t('joya.chq.chequeNo')} />
-              <tbody>
-                {cheques.map((x, i) => (
-                  <tr key={`${x.reference}-${i}`}>
-                    <td className={c.dtd}><Term>{x.reference ?? '—'}</Term></td>
-                    <td className={`${c.dtd} ${c.dpayee}`} dir="auto">{x.payee || '—'}{x.imageId ? <> <ChequeThumb row={x} icon /></> : null}</td>
-                    <td className={`${c.dtd} ${c.num} ${c.amt}`}>{fmtILS(x.amount)}</td>
-                    <td className={c.dtd}>
-                      {x.paid ? <Badge tone="ok">{t('joya.chq.paid')}</Badge> : null}
-                      {x.source === 'priority' ? <Badge tone="muted">{t('joya.chq.priority')}</Badge> : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <Foot label={t('joya.chq.cheques')} sum={sumOf(cheques)} />
-            </table>
-          </TableWithTools>
-        </>
-      ) : null}
+      {unpaid.length ? <ChequeTable rows={unpaid} label={t('joya.chq.unpaidCheques')} /> : null}
+      {paid.length ? <ChequeTable rows={paid} label={t('joya.chq.paidCheques')} /> : null}
       {bank.length ? (
         <>
           <div className={c.sec}>{t('joya.chq.bankPayments')} ({bank.length}) · {fmtILS(sumOf(bank))}</div>
@@ -162,6 +169,12 @@ function DayCard({ d, c, t, title }) {
           </TableWithTools>
         </>
       ) : null}
+      <div className={c.parts}>
+        {unpaid.length ? <div className={c.part}><span>{t('joya.chq.unpaidCheques')} ({unpaid.length})</span><span>{fmtILS(sumOf(unpaid))}</span></div> : null}
+        {paid.length ? <div className={c.part}><span>{t('joya.chq.paidCheques')} ({paid.length})</span><span>{fmtILS(sumOf(paid))}</span></div> : null}
+        {bank.length ? <div className={c.part}><span>{t('joya.chq.bankPayments')} ({bank.length})</span><span>{fmtILS(sumOf(bank))}</span></div> : null}
+        {planned.length ? <div className={c.part}><span>{t('joya.chq.planned')} ({planned.length})</span><span>{fmtILS(sumOf(planned))}</span></div> : null}
+      </div>
       <div className={c.total}>
         <span>{t('joya.chq.dayTotal')}</span>
         <span>{fmtILS(sumOf(cheques) + sumOf(d.payments || []))}</span>
