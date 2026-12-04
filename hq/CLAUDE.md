@@ -285,9 +285,9 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
 - **Legal** (משפטי, owner 2026-11-18: "a main menu item: legal; complete browsing and download of any file; the AI should address
   questions like what was the story with <name>, what was the verdict, the last decision, when is the next hearing"): main-menu area
   for the **chain admin only** (AREA 7 `LEGAL`; menu, routes and calcs). Data = the owners' court cases in the legal archive in Drive,
-  through the admin's Legal API (`../legal_api_readme.md`; `source.legal()` / `source.legalFile()`); Joya keeps nothing. Page `/legal`
-  (`client/pages/Legal.js`): tabs שאלות (the area's chat) / תיקים (search by a name in any spelling, a number or words; open / closed;
-  whose archive) / דיונים (hearings ahead); `/legal/:number` = one case: story, verdict, last decision, hearings and every paper with
+  through the admin's Legal API (`../legal_api_readme.md`; `source.legal()` / `source.legalFile()`); Joya keeps nothing. Page `/legal` = the
+  section's plain chat (`pages/Area.js`, owner 2026-12-04); `/legal/manage` = "ניהול משפטי" under Tools (`client/pages/Legal.js`): tabs
+  תיקים (search by a name in any spelling, a number or words; open / closed; whose archive) / דיונים (hearings ahead); `/legal/:number` = one case: story, verdict, last decision, hearings and every paper with
   Open / Download (`/api/joya/legal/files/:driveId[?download=1]`, proxied — no Drive access needed). Calcs (`src/services/legal.js`,
   `LEGAL_CALCS` in `ai.js`): `legal_case` (ONE case by `q` = a name or `number`: history, parties, verdict, lastDecision, nextHearing,
   key papers), `legal_cases` (the list), `legal_hearings`, `legal_documents`, `legal_document` (a paper's full text, by `documentId` or
