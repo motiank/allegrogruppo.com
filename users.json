@@ -1,26 +1,5 @@
 [
   {
-    "user_id": 1,
-    "id": 1,
-    "email": "eatalia",
-    "password": "1635",
-    "authKey": "c089988d45acbe1b43a53b693590d76a",
-    "role": "admin",
-    "status": "active"
-  },
-  {
-    "user_id": 2,
-    "id": 2,
-    "email": "michael",
-    "password": "ran24",
-    "authKey": "7908651cbdab90cdbb74ef7cbdfccad2",
-    "role": "restMngr",
-    "restaurants": [
-      "5ff419934676f0fddabaef3a"
-    ],
-    "status": "active"
-  },
-  {
     "user_id": 3,
     "id": 3,
     "email": "moria",
@@ -29,18 +8,6 @@
     "role": "admin",
     "restaurants": [
       "*"
-    ],
-    "status": "active"
-  },
-  {
-    "user_id": 4,
-    "id": 4,
-    "email": "matan",
-    "password": "mtnrch",
-    "authKey": "f0208f21d7045708a46626940ff4ee7d",
-    "role": "restMngr",
-    "restaurants": [
-      "6012624f0d491ef6429e127c"
     ],
     "status": "active"
   },
