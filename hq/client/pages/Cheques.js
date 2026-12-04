@@ -40,9 +40,11 @@ const useStyles = createUseStyles((theme) => ({
   dim: { color: theme.textSecondary },
   // the day's card (in the dialog)
   sec: { fontSize: '0.76rem', color: theme.textSecondary, fontWeight: 650, margin: '0.7rem 0 0.2rem', '&:first-child': { marginTop: 0 } },
-  line: { display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.4rem 0', borderTop: `1px dashed ${theme.border}`, fontSize: '0.88rem', flexWrap: 'wrap' },
-  no: { minWidth: 64, color: theme.textSecondary, fontSize: '0.8rem' },
-  payee: { flex: 1, minWidth: 120, overflowWrap: 'anywhere' },
+  dtable: { width: '100%', borderCollapse: 'collapse', fontSize: '0.86rem', fontVariantNumeric: 'tabular-nums' },
+  dth: { textAlign: 'start', fontWeight: 650, color: theme.textSecondary, fontSize: '0.72rem', padding: '0.25rem 0.3rem', borderBottom: `1px solid ${theme.border}`, whiteSpace: 'nowrap' },
+  dtd: { padding: '0.4rem 0.3rem', borderTop: `1px dashed ${theme.border}`, verticalAlign: 'middle' },
+  dft: { padding: '0.4rem 0.3rem', borderTop: `1px solid ${theme.border}`, fontWeight: 650 },
+  dpayee: { overflowWrap: 'anywhere', width: '100%' },
   amt: { fontWeight: 650, whiteSpace: 'nowrap' },
   total: { display: 'flex', justifyContent: 'space-between', marginTop: '0.6rem', paddingTop: '0.5rem', borderTop: `1px solid ${theme.border}`, fontWeight: 650 },
   balLine: { marginTop: '0.4rem', fontSize: '0.84rem', display: 'flex', justifyContent: 'space-between' },
@@ -68,49 +70,96 @@ const dayMonth = (ymd) => `${Number(ymd.slice(8, 10))}.${Number(ymd.slice(5, 7))
 const isBank = (p) => p.kind === 'standing_order';
 const sumOf = (xs) => xs.reduce((s, x) => s + (Number(x.amount) || 0), 0);
 
-function DayCard({ d, c, t }) {
+function DayCard({ d, c, t, title }) {
   const cheques = d.cheques || [];
   const bank = (d.payments || []).filter(isBank);
   const planned = (d.payments || []).filter((p) => !isBank(p));
+  // every list is a small table with the three icons on top (copy / Excel / Google Sheet), like any table in Joya
+  const Head = ({ no }) => (
+    <thead>
+      <tr>
+        <th className={c.dth}>{no}</th>
+        <th className={c.dth}>{t('joya.chq.payee')}</th>
+        <th className={`${c.dth} ${c.num}`}>{t('joya.chq.amount')}</th>
+        <th className={c.dth}>{t('joya.chq.status')}</th>
+      </tr>
+    </thead>
+  );
+  const Foot = ({ label, sum }) => (
+    <tfoot>
+      <tr>
+        <td className={c.dft} colSpan={2}>{label}</td>
+        <td className={`${c.dft} ${c.num}`}>{fmtILS(sum)}</td>
+        <td className={c.dft} />
+      </tr>
+    </tfoot>
+  );
   return (
     <>
       {cheques.length ? (
         <>
           <div className={c.sec}>{t('joya.chq.cheques')} ({cheques.length}) · {fmtILS(sumOf(cheques))}</div>
-          {cheques.map((x, i) => (
-            <div key={`${x.reference}-${i}`} className={c.line}>
-              <span className={c.no}><Term>{x.reference ?? '—'}</Term></span>
-              <span className={c.payee} dir="auto">{x.payee || '—'}{x.imageId ? <> <ChequeThumb row={x} icon /></> : null}</span>
-              <span className={c.amt}>{fmtILS(x.amount)}</span>
-              {x.paid ? <Badge tone="ok">{t('joya.chq.paid')}</Badge> : null}
-              {x.source === 'priority' ? <Badge tone="muted">{t('joya.chq.priority')}</Badge> : null}
-            </div>
-          ))}
+          <TableWithTools title={`${title} · ${t('joya.chq.cheques')}`}>
+            <table className={c.dtable}>
+              <Head no={t('joya.chq.chequeNo')} />
+              <tbody>
+                {cheques.map((x, i) => (
+                  <tr key={`${x.reference}-${i}`}>
+                    <td className={c.dtd}><Term>{x.reference ?? '—'}</Term></td>
+                    <td className={`${c.dtd} ${c.dpayee}`} dir="auto">{x.payee || '—'}{x.imageId ? <> <ChequeThumb row={x} icon /></> : null}</td>
+                    <td className={`${c.dtd} ${c.num} ${c.amt}`}>{fmtILS(x.amount)}</td>
+                    <td className={c.dtd}>
+                      {x.paid ? <Badge tone="ok">{t('joya.chq.paid')}</Badge> : null}
+                      {x.source === 'priority' ? <Badge tone="muted">{t('joya.chq.priority')}</Badge> : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <Foot label={t('joya.chq.cheques')} sum={sumOf(cheques)} />
+            </table>
+          </TableWithTools>
         </>
       ) : null}
       {bank.length ? (
         <>
           <div className={c.sec}>{t('joya.chq.bankPayments')} ({bank.length}) · {fmtILS(sumOf(bank))}</div>
-          {bank.map((x, i) => (
-            <div key={`b${i}`} className={c.line}>
-              <span className={c.no}>{x.reference != null ? <Term>{x.reference}</Term> : ''}</span>
-              <span className={c.payee} dir="auto">{x.payee || '—'}</span>
-              <span className={c.amt}>{fmtILS(x.amount)}</span>
-              {x.paid ? <Badge tone="ok">{t('joya.chq.paid')}</Badge> : x.late ? <Badge tone="warn">{t('joya.chq.late')}</Badge> : <Badge tone="info">{t('joya.chq.expected')}</Badge>}
-            </div>
-          ))}
+          <TableWithTools title={`${title} · ${t('joya.chq.bankPayments')}`}>
+            <table className={c.dtable}>
+              <Head no={t('joya.chq.reference')} />
+              <tbody>
+                {bank.map((x, i) => (
+                  <tr key={`b${i}`}>
+                    <td className={c.dtd}>{x.reference != null ? <Term>{x.reference}</Term> : ''}</td>
+                    <td className={`${c.dtd} ${c.dpayee}`} dir="auto">{x.payee || '—'}</td>
+                    <td className={`${c.dtd} ${c.num} ${c.amt}`}>{fmtILS(x.amount)}</td>
+                    <td className={c.dtd}>{x.paid ? <Badge tone="ok">{t('joya.chq.paid')}</Badge> : x.late ? <Badge tone="warn">{t('joya.chq.late')}</Badge> : <Badge tone="info">{t('joya.chq.expected')}</Badge>}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <Foot label={t('joya.chq.bankPayments')} sum={sumOf(bank)} />
+            </table>
+          </TableWithTools>
         </>
       ) : null}
       {planned.length ? (
         <>
           <div className={c.sec}>{t('joya.chq.planned')} ({planned.length}) · {fmtILS(sumOf(planned))}</div>
-          {planned.map((x, i) => (
-            <div key={`p${x.id ?? i}`} className={c.line}>
-              <span className={c.no}>{x.id ? <Term>#{x.id}</Term> : t('joya.chq.transfer')}</span>
-              <span className={c.payee} dir="auto">{x.payee || '—'}{x.window ? ` (${x.window})` : ''}</span>
-              <span className={c.amt}>{fmtILS(x.amount)}</span>
-            </div>
-          ))}
+          <TableWithTools title={`${title} · ${t('joya.chq.planned')}`}>
+            <table className={c.dtable}>
+              <Head no={t('joya.chq.payment')} />
+              <tbody>
+                {planned.map((x, i) => (
+                  <tr key={`p${x.id ?? i}`}>
+                    <td className={c.dtd}>{x.id ? <Term>#{x.id}</Term> : t('joya.chq.transfer')}</td>
+                    <td className={`${c.dtd} ${c.dpayee}`} dir="auto">{x.payee || '—'}{x.window ? ` (${x.window})` : ''}</td>
+                    <td className={`${c.dtd} ${c.num} ${c.amt}`}>{fmtILS(x.amount)}</td>
+                    <td className={c.dtd}><Badge tone="info">{t('joya.chq.plannedShort')}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+              <Foot label={t('joya.chq.planned')} sum={sumOf(planned)} />
+            </table>
+          </TableWithTools>
         </>
       ) : null}
       <div className={c.total}>
@@ -300,7 +349,7 @@ export default function Cheques() {
       ) : null}
       {open ? (
         <Modal title={<span><Term>{fmtDay(open.dueDate)}</Term> · {open.dueDate === today ? t('joya.chq.today') : weekday(open.dueDate, lang, 'long')}</span>} onClose={() => setOpenDay(null)}>
-          <DayCard d={open} c={c} t={t} />
+          <DayCard d={open} c={c} t={t} title={`${t('joya.chq.title')} · ${fmtDay(open.dueDate)}`} />
         </Modal>
       ) : null}
     </Page>
