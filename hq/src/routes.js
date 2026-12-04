@@ -547,7 +547,7 @@ r.get(
 r.get(
   '/joya/payroll/files/:kind.xlsx',
   h(async (req, res) => {
-    const { buffer, fileName } = await ai.payrollFile(req.joya, req.query.locationId, req.query.month, req.params.kind);
+    const { buffer, fileName } = await ai.payrollFile(req.joya, req.query.locationId, req.query.month, req.params.kind, { built: req.query.built === '1' });
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`);
     res.send(buffer);

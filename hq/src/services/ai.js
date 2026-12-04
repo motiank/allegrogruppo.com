@@ -56,14 +56,54 @@ function locs(access, p) {
   if (!allowed.length) throw err('FORBIDDEN', 'no access to the requested location(s)');
   return allowed;
 }
-// The payroll files of a saved month per location (owner 2026-11-04: "payslip excel download", "export to Micpal"):
-// the month (asked, else the last saved one) and links to /api/joya/payroll/files/… — the files are made by the
-// Allegro admin from the saved payroll (Local API /payroll/tlush.xlsx, /payroll/import.xlsx), nothing is kept here.
+// The payroll files per location. Since 2026-12-05 (owner: "when payroll's Excel is requested, go through the process of the admin
+// — update from Tabit, create the payroll data and export it by this format — with the shift error list") the default BUILDS the
+// month the way the Shifts page does, without saving: the admin reads the month from Tabit Shift again (chain admin; others build
+// from the stored reports), extracts the shifts, keeps the saved advances, builds every employee's payslip lines, and reports the
+// shift issues (a clock entry or exit missing), the exceptions, the hour-cap warnings, the employees that cannot be exported and the
+// new ones. The files (/api/joya/payroll/files/…?built=1) are made again from the stored reports when clicked. saved: true = the old
+// behaviour — the files of the last SAVED payroll month (Local API /payroll/tlush.xlsx, /payroll/import.xlsx). Nothing is kept here.
 async function payrollFiles(access, p) {
   if (!access.payroll) throw err('FORBIDDEN', 'payroll files need payroll access');
   if (p.month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(p.month))) throw err('BAD_REQUEST', 'month must be YYYY-MM');
   const names = new Map((await listLocations(access)).map((l) => [String(l.id), l.name]));
   const files = [];
+  if (!p.saved) {
+    // the payroll month: the one asked, else the month before today's (a payroll is made after its month ends)
+    const t = todayLocal();
+    const prev = new Date(Date.UTC(Number(t.slice(0, 4)), Number(t.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7);
+    const month = p.month ? String(p.month) : prev;
+    const headers = { 'X-Joya-User': access.username, ...(access.isAdmin ? { 'X-Joya-Admin': '1' } : {}) };
+    for (const id of locs(access, p)) {
+      const link = (kind) => `/api/joya/payroll/files/${kind}.xlsx?locationId=${encodeURIComponent(id)}&month=${month}&built=1`;
+      try {
+        const b = await source.payrollBuild(id, month, { refresh: !!access.isAdmin, headers });
+        const issues = b.issues || {};
+        files.push({
+          locationId: id,
+          location: names.get(String(id)) ?? id,
+          month,
+          built: true,
+          refreshedFromTabit: !!b.refreshed,
+          tabitReportLoadedAt: b.fetchedAt ?? null,
+          payrollSoft: b.payrollSoft,
+          totals: b.totals,
+          employees: (b.employees || []).map((e) => ({ name: e.name, employeeNumber: e.employeeNumber, exportable: e.exportable, reasons: e.reasons, gross: e.gross, net: e.net })),
+          shiftIssues: (issues.shifts || []).map((i) => ({ employee: i.employee, date: i.date, role: i.role, entry: i.entry || null, exit: i.exit || null, missing: i.missing })),
+          exceptions: issues.exceptions || [],
+          hourCapWarnings: issues.hourCaps || [],
+          notExportable: issues.unexportable || [],
+          newEmployees: issues.newEmployees || [],
+          savedEmployeesNotInTabit: issues.notInTabit || [],
+          downloads: { tlush: link('tlush'), import: link('import') },
+          note: 'built now from Tabit Shift, as the Shifts page does, NOT saved in the admin: the page is where a payroll is checked, corrected (advances, typed values) and saved',
+        });
+      } catch (e) {
+        files.push({ locationId: id, location: names.get(String(id)) ?? id, month, built: false, error: e.message, downloads: null });
+      }
+    }
+    return { source: 'Allegro admin, the payroll built from Tabit Shift (Local API /payroll/build, /payroll/build.xlsx)', period: { month }, files };
+  }
   for (const id of locs(access, p)) {
     const months = await source.payrollMonths(id);
     const m = p.month ? months.find((x) => x.month === String(p.month)) : months.find((x) => x.withTlush > 0);
@@ -83,14 +123,14 @@ async function payrollFiles(access, p) {
   return { source: 'Allegro admin, saved payroll (Local API /payroll/months, /payroll/tlush.xlsx, /payroll/import.xlsx)', period: p.month ? { month: p.month } : undefined, files };
 }
 
-/** One payroll file for the download route: { buffer, fileName }. */
-export async function payrollFile(access, locationId, month, kind) {
+/** One payroll file for the download route: { buffer, fileName }. built = the month built from the Tabit reports (not the saved one). */
+export async function payrollFile(access, locationId, month, kind, { built = false } = {}) {
   if (!access.payroll) throw err('FORBIDDEN', 'payroll files need payroll access');
   if (!['tlush', 'import'].includes(kind)) throw err('NOT_FOUND', 'unknown file');
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))) throw err('BAD_REQUEST', 'month must be YYYY-MM');
   assertLocation(access, String(locationId));
-  const f = await source.payrollFile(locationId, month, kind);
-  await audit(access.username, 'PAYROLL_FILE_DOWNLOADED', 'payroll_file', null, String(locationId), { month, kind });
+  const f = built ? await source.payrollBuildFile(locationId, month, kind) : await source.payrollFile(locationId, month, kind);
+  await audit(access.username, 'PAYROLL_FILE_DOWNLOADED', 'payroll_file', null, String(locationId), { month, kind, built });
   return f;
 }
 
@@ -589,9 +629,9 @@ export const CALCS = {
     run: (a, p) => employeeNumber(a, p),
   },
   payroll_files: {
-    params: '{ locationIds?, month?: "YYYY-MM" (default: the last saved payroll month of each location) }',
+    params: '{ locationIds?, month?: "YYYY-MM" (default: the month before today\'s), saved?: true (the files of the last SAVED payroll month instead of a fresh build) }',
     about:
-      'the payroll files to download, per location: the payslip Excel (tlush, the Shifts page export) and the Micpal / Shiklulit import file, of a SAVED payroll month (as of its last save), with the month, the employees saved and the saved months. The chat shows the download buttons under the answer. Users with payroll access only',
+      'the payroll of a month BUILT NOW the way the admin\'s Shifts page does — the month read again from Tabit Shift, the shifts extracted, every employee\'s payslip lines — with the files to download (the payslip Excel = tlush, the Micpal / Shiklulit import file), the totals, each employee (exportable or why not), and the SHIFT ISSUES: shifts with a missing clock entry or exit (employee, date, role, entry, exit, what is missing), exceptions, hour-cap warnings, employees without a payroll number or wage, new employees. Not saved in the admin. saved: true = the files of the last saved month as of its save. The chat shows the download buttons under the answer. Users with payroll access only',
     run: (a, p) => payrollFiles(a, p),
   },
   payroll_issues: { params: '{ locationIds?, period?: "YYYY-MM", status? }', about: 'payroll preparation issues', run: async (a, p) => ({ source: 'joya_payroll_issues', issues: await payroll.listIssues(a, { locationIds: locs(a, p), period: p.period, status: p.status }) }) },

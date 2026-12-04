@@ -18,6 +18,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { useTheme } from "../context/ThemeContext";
+import { computeBreaks } from "../../../shared/payrollBreaks.js";
 import {
   RESTAURANT_GROUPS,
   filterRestaurantGroups,
@@ -172,30 +173,8 @@ const isDummyEmpNumber = (n) =>
 // configured hourly wage is the special marker -1.
 const MIN_HOURLY_WAGE = Number(import.meta.env.VITE_MIN_HOURLY_WAGE) || 35.4;
 
-// Total break hours for an employee: 0.5h for each day whose total paid hours
-// (h100+h125+h150) exceed 7, EXCLUDING hours worked in an hourly-min
-// (tip-based) role — those never count toward the 7h threshold and are never
-// charged a break (see isHourlyMinWage). `isHourlyMin(role)` is omitted when
-// the caller has no empData (e.g. no wage config resolvable yet), which
-// preserves the old no-exclusion behavior for those cases. Always recomputed
-// client-side from daily_breakdown — the server's `breaks` field is not sent
-// to the client. Mirrors the deduction in payroll_summary.js
-// extractEmployees().
-const computeBreaks = (emp, isHourlyMin) => {
-  const bd = emp && emp.daily_breakdown;
-  if (!bd || typeof bd !== "object") return 0;
-  let total = 0;
-  for (const entries of Object.values(bd)) {
-    let dayTotal = 0;
-    for (const e of entries || []) {
-      if (e.role && isHourlyMin && isHourlyMin(e.role)) continue;
-      dayTotal +=
-        (Number(e.h100) || 0) + (Number(e.h125) || 0) + (Number(e.h150) || 0);
-    }
-    if (dayTotal > 7) total += 0.5;
-  }
-  return total;
-};
+// Total break hours for an employee (0.5h per day over 7 paid hours, hourly-min roles excluded): shared/payrollBreaks.js —
+// the same function the server's automatic payroll build uses (2026-12-05), so the page and Joya's file agree.
 
 // Per-role break hours for an employee: same 0.5h/day rule, but attributed to
 // the role with the most hours that day (the employee works one role per day,

@@ -505,6 +505,14 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   `/root/joya-ai-requests-areas-1-7-2026-12-05.json` on the droplet and deleted (the 7 of the GM chat, now the chat, stayed). No admin change.
   **Super admin** (same day, owner): `users.json` admin `superAdmin: true` (moti); only the super admin changes the team rules / the CEO's
   behaviour (`hq/src/access.js`, `ai.js` `checkRule`, the CEO prompt). Users removed the same day: eatalia, michael, matan.
+- **Joya builds the payroll Excel the admin's way** (2026-12-05, owner: "when payroll's Excel is requested go through the process of the
+  admin — update from Tabit, create the payroll data and export it by this format — with the shift error list"): Local Data API
+  `POST /payroll/build?branch=&month=[&refresh=1]` + `GET /payroll/build.xlsx` (`admin/server/modules/payroll.js` `buildMonthPayroll`:
+  the Shifts page's process without saving — Tabit refresh for admins, extraction, saved advances, meals from the shared break rule
+  `shared/payrollBreaks.js` (the page imports it too), the calculated השלמה אמיתית, every employee's payslip lines; the shift issues,
+  exceptions, hour caps, unexportable and new employees) → Joya calc `payroll_files` builds by default and lists the shift issues
+  (`saved: true` = the saved month's files). `local_api_readme.md` → "payroll/build". Verified against the owner's export of רמת החיל
+  2026-11. Deploy: root build, `allegro-admin`, hq build, `joya-hq` + `joya-runner`.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

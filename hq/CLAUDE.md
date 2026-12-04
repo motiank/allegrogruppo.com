@@ -524,6 +524,17 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   super admin can change how the HQ works"); the runner's context `user.superAdmin`, the shared prompt plans a `rule` only for them, the
   CEO's system prompt (per access, `+super` in the model key) accepts a behaviour instruction from the super admin as a gm task and tells
   anyone else that only the super admin may change the team's behaviour. Everything else an admin can do is unchanged.
+- **The payroll Excel is built the admin's way** (2026-12-05, owner: "when payroll's Excel is requested go through the process of the
+  admin — update from Tabit, create the payroll data and export it by this format — with the shift error list"): calc `payroll_files`
+  now BUILDS the month by default (`ai.js` `payrollFiles` → `source.payrollBuild` → Local API `POST /payroll/build`, refresh from Tabit
+  for the chain admin; month = the one asked, else the month before today's): per location the totals, every employee (exportable or
+  the reasons), `shiftIssues` (employee, date, role, entry, exit, missing), `hourCapWarnings`, `exceptions`, `notExportable`,
+  `newEmployees`, and the download links with `built=1` (`/joya/payroll/files/:kind.xlsx` → `source.payrollBuildFile` → `GET
+  /payroll/build.xlsx`, made again from the stored reports when clicked; nothing kept in Joya). `saved: true` = the old saved-month
+  files. Writer rules in `runner/team/parts/manpower.js` (the shift issues table always). Admin side: `payroll.js` `buildMonthPayroll`,
+  `builtPayrollSummary`, `builtPayrollFile`; the page's break rule moved to `shared/payrollBreaks.js` (used by both). Checked against
+  the owner's own export of רמת החיל 2026-11 (same sheets, people and lines). Deploy: root build (Shifts.js), `allegro-admin`, hq
+  build, `joya-hq` + `joya-runner`.
 - Planner eval: see the books (2026-11-07) for the latest run. Unit 34, runner 12, smoke 63 + 1 known failure ("the raised quantity
   moves the next recommendation" — a weighted median of 8 lists cannot move on one raised list; test/design
   mismatch, not a bug).

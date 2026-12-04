@@ -6,7 +6,7 @@ import { addTransferEvents, listBankEvents, isTransferLine } from "./bankEvents.
 import { partyOfDetails, PAYEE_SOURCE_BANK_FILE } from "./bankFileNames.js";
 import { normalizeRoles, effectiveHourlyRate } from "../../../shared/wage.js";
 import { norm, nameKey } from "../uploads/workbook.js";
-import { tabitMonthPayroll, savedPayrollFile } from "./payroll.js";
+import { tabitMonthPayroll, savedPayrollFile, buildMonthPayroll, builtPayrollSummary, builtPayrollFile } from "./payroll.js";
 import { parseFiles, recognizeUploads, importUploads } from "./files.js";
 import { dataFreshness } from "./dataFreshness.js";
 import * as bankSync from "./bankSync.js";
@@ -522,6 +522,8 @@ const ENDPOINTS = [
   "GET /payroll/months?branch=",
   "GET /payroll?month=YYYY-MM|updatedSince=[&branch=a,b][&employeeId=]",
   "GET /payroll/labor-cost?branch=&month=YYYY-MM",
+  "POST /payroll/build?branch=&month=YYYY-MM[&refresh=1] (the Shifts page's process without saving: Tabit refresh (admin), extraction, export rows, the shift issues)",
+  "GET /payroll/build.xlsx?branch=&month=YYYY-MM&kind=tlush|import (file of the build, from the stored Tabit reports)",
   "GET /payroll/tlush.xlsx?branch=&month=YYYY-MM (file)",
   "GET /payroll/import.xlsx?branch=&month=YYYY-MM (file: Micpal / Shiklulit)",
   "GET /labor/daily?from=&to=[&branch=a,b]",
@@ -1409,6 +1411,53 @@ const Router = () => {
       }
     });
   }
+
+  // The Shifts page's process for a month WITHOUT saving (owner 2026-12-05, Joya's payroll files): refresh=1 reads the month from
+  // Tabit Shift again first (admin only — it writes tabit_shift_reports), then the extraction, the saved advances, the export rows.
+  // JSON: the employees (no components), the totals and the issue lists (shifts with a missing entry/exit, exceptions, hour caps,
+  // employees not exportable, new employees, saved employees not in Tabit). The files: GET /payroll/build.xlsx (no refresh).
+  const buildOf = async (req, { refresh }) => {
+    const branch = await requireBranch(req);
+    const month = String(req.query.month || "").trim();
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw badRequest("month must be YYYY-MM");
+    if (refresh) adminOnly(req);
+    let build;
+    try {
+      build = await buildMonthPayroll(branch, month, { refresh, by: req.get("X-Joya-User") || null });
+    } catch (err) {
+      if (err.status && err.code) throw new ApiError(err.status, err.code, err.message);
+      throw err;
+    }
+    if (!build) throw new ApiError(404, "no_report", `no Tabit Shift report of ${month} for this branch`);
+    return { build, label: (await loadBranches()).find((b) => b.id === branch)?.name };
+  };
+  router.post("/payroll/build", async (req, res) => {
+    try {
+      const refresh = ["1", "true"].includes(String(req.query.refresh || ""));
+      const { build } = await buildOf(req, { refresh });
+      res.json({ data: builtPayrollSummary(build) });
+    } catch (err) {
+      syncError(req, res, err);
+    }
+  });
+  router.get("/payroll/build.xlsx", async (req, res) => {
+    try {
+      const kind = String(req.query.kind || "tlush");
+      if (!["tlush", "import"].includes(kind)) throw badRequest("kind must be tlush or import");
+      const { build, label } = await buildOf(req, { refresh: false });
+      const file = await builtPayrollFile(build, kind, label);
+      res.set({
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+        "X-Employees": String(file.employees),
+        "X-Without-Number": String(file.withoutNumber),
+        ...(kind === "import" ? { "X-Payroll-Soft": file.payrollSoft, "X-Alerts": String(file.alerts), "X-Excluded-Rates": String(file.excludedRates) } : {}),
+      });
+      res.send(file.buf);
+    } catch (err) {
+      syncError(req, res, err);
+    }
+  });
 
   // Daily revenue vs. labor cost (labor_cost is entered from the payroll screen).
   get("/payroll/labor-cost", async (req) => {

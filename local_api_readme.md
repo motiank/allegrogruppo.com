@@ -128,6 +128,7 @@ ssh -L 3021:localhost:3021 user@server   # then call http://localhost:3021/local
 | `GET /payroll?month=\|updatedSince=[&branch=][&employeeId=]` | Saved payroll + payslip components (tlush) | `payroll` |
 | `GET /payroll/labor-cost?branch=&month=` | Daily revenue vs. the stored labor cost | `bcom_cash` |
 | `GET /payroll/tlush.xlsx?branch=&month=` / `GET /payroll/import.xlsx?branch=&month=` | Files of a saved month: the payslip Excel / the Micpal or Shiklulit import file | `payroll` (tlush) |
+| `POST /payroll/build?branch=&month=[&refresh=1]` / `GET /payroll/build.xlsx?branch=&month=&kind=tlush\|import` | The Shifts page's process for a month WITHOUT saving: Tabit refresh (admin), extraction, every employee's payslip lines, the shift issues; the files of that build | `tabit_shift_reports`, `employees`, `payroll` (advances) |
 | `GET /labor/daily?from=&to=[&branch=]` | Per branch per day: revenue, hours, payslip gross, labor % | `payroll` + `employees` + `bcom_cash` |
 | `GET /labor/daily/employees?from=&to=[&branch=][&employeeId=]` | The same per employee per day | `payroll` + `employees` |
 | `GET /beecomm/daily?from=&to=[&branch=]` | Daily sales totals (stored) | `bcom_cash` |
@@ -533,6 +534,28 @@ Daily revenue (Beecomm) against labor cost (entered on the payroll screen), the 
 `meta.totals` = `{ revenue, laborCost, laborPct }` for the month. `laborCost` is `null` on days without an entry. `laborPct` is `laborCost / revenue × 100`.
 
 This is the **stored** figure only, and it has gaps (see below). For the restaurant's daily gross use `/labor/daily`.
+
+### `POST /payroll/build?branch=<id>&month=YYYY-MM[&refresh=1]` and `GET /payroll/build.xlsx?branch=<id>&month=YYYY-MM&kind=tlush|import`
+
+The Shifts page's whole process for one branch-month, run by the server WITHOUT saving (owner 2026-12-05: Joya's payroll files
+"go through the process of the admin — update from Tabit, create the payroll data and export it by this format — with the shift
+error list"): `payroll.js` `buildMonthPayroll`.
+
+- `refresh=1` (admin only — `X-Joya-Admin: 1`): the month is read from Tabit Shift again first (`fetchTabitShift`, writes
+  `tabit_shift_reports`), as the page's "Update from Tabit". Without it the stored reports are used.
+- Then exactly what the page does: the extraction (`extractEmployeesFromTabitReports`), the saved advances kept
+  (`keepSavedAdvance`), the break hours → meals (`shared/payrollBreaks.js`, the page's rule), the calculated השלמה אמיתית
+  (`realCompletion.js`), every employee classified for export (`classifyForExport`: contractor / no_number / no_wage) with its
+  payslip lines (`buildTlush`). A value typed by hand on the page (an advance, a real completion) is NOT known here.
+- JSON: `data = { branch, month, payrollSoft, refreshed, reports, fetchedAt, employees: [{ name, employeeNumber, exportable, reasons,
+  components, gross, net }], totals: { employees, exportable, withoutNumber, unexportable, gross, net }, issues: { shifts: [{ employee,
+  date, slot, role, entry, exit, missing }], exceptions: [{ name, issue }], hourCaps: [{ name, label, from, to }], unexportable: [{ name,
+  reasons }], newEmployees: [names], notInTabit: [...] } }`. `404 no_report` when the month has no Tabit report; `502 tabit_failed`
+  when the refresh failed.
+- `build.xlsx`: the same files as the Export button and the saved-month endpoints below (`builtPayrollFile`), made from the stored
+  reports (no refresh), with the same headers. Checked 2026-12-05 against the page's own export of רמת החיל 2026-11: the same two
+  sheets, the same 19 + 10 employees, the same lines (meals and השלמה אמיתית included); the amounts differed only where Tabit's data
+  had changed since the page's export.
 
 ### `GET /payroll/tlush.xlsx?branch=<id>&month=YYYY-MM` and `GET /payroll/import.xlsx?branch=<id>&month=YYYY-MM`
 

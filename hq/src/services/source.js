@@ -20,7 +20,7 @@
 // What Joya keeps is its own: decisions, edits, rules, notes, corrections (keyed by the ids above),
 // and the roleAliases config (Allegro role name → Joya role code). Dated data is fetched per branch and
 // calendar month, so the 5-minute memory cache serves every question about the same month.
-import { get, getFile, postFile } from '../../lib/allegro.js';
+import { get, getFile, postFile, postJson } from '../../lib/allegro.js';
 import { getConfig, todayLocal } from '../db.js';
 import { addDays } from '../lib/recommend.js';
 import log from '../../lib/log.js';
@@ -424,6 +424,20 @@ export async function payrollMonths(locationId) {
 /** A saved month's file: kind 'tlush' = the payslip Excel, 'import' = the Micpal / Shiklulit import file. */
 export function payrollFile(locationId, month, kind) {
   return getFile(`/payroll/${kind}.xlsx`, { branch: String(locationId), month });
+}
+
+/**
+ * The Shifts page's process for a month, run by the admin WITHOUT saving (owner 2026-12-05: "update from Tabit, create the payroll
+ * data and export it", with the shift issues): refresh = read the month from Tabit Shift again first (admin only). → the Local
+ * API's summary: employees, totals, issues { shifts, exceptions, hourCaps, unexportable, newEmployees, notInTabit }.
+ */
+export async function payrollBuild(locationId, month, { refresh = false, headers = {} } = {}) {
+  return (await postJson('/payroll/build', { params: { branch: String(locationId), month, ...(refresh ? { refresh: 1 } : {}) }, headers })).data;
+}
+
+/** The files of a built month (from the stored Tabit reports, no refresh): kind 'tlush' | 'import'. */
+export function payrollBuildFile(locationId, month, kind) {
+  return getFile('/payroll/build.xlsx', { branch: String(locationId), month, kind });
 }
 
 /** Monthly hours per employee after the payroll rules (breaks, overtime buckets). */

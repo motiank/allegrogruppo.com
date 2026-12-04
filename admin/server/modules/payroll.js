@@ -10,6 +10,7 @@ import ShikImportXL, {
 } from "./ShikImportXL.js";
 import { buildTlush, tlushToShikRows, tlushToMicRows } from "./tlush.js";
 import { realCompletionFromReports } from "./realCompletion.js";
+import { computeBreaks } from "../../../shared/payrollBreaks.js";
 import { fetchTabitShift } from "./files.js";
 import {
   normalizeRoleWage,
@@ -1304,6 +1305,154 @@ async function extractResponse(rest, result) {
     totalExtracted: employees.length,
     alreadyExisting: employees.length - newOnly.length,
   };
+}
+
+// The Shifts page's whole process for one branch-month, WITHOUT saving (owner 2026-12-05: "when payroll's Excel is requested go
+// through the process of the admin — update from Tabit, create the payroll data and export it by this format — with the shift
+// error list"): refresh = read the month from Tabit Shift again (as the page's "Update from Tabit"; writes tabit_shift_reports),
+// then the extraction (the shift issues, the exceptions, the hour-cap warnings), the saved advances kept (keepSavedAdvance, as the
+// page does), every employee classified for export (contractor / no number / no wage → reasons) with its tlush. null when the
+// month has no Tabit report. Used by the Local API /payroll/build (Joya's payroll files).
+export async function buildMonthPayroll(rest, month, { refresh = false, by = null } = {}) {
+  let refreshed = null;
+  if (refresh) {
+    const [r] = await fetchTabitShift({ months: [month], rests: [rest], by });
+    if (!r || r.status === "FAILED") throw Object.assign(new Error(r?.error || "Tabit Shift fetch failed"), { status: 502, code: "tabit_failed" });
+    if (r.result?.reportsError) throw Object.assign(new Error(r.result.reportsError), { status: 502, code: "tabit_failed" });
+    refreshed = { status: r.status, employees: r.result?.employees ?? null, shifts: r.result?.shifts ?? null };
+  }
+  const [rows] = await executeSql(
+    "SELECT app_id, report, fetched_at FROM tabit_shift_reports WHERE rest = :rest AND month = :month ORDER BY app_id",
+    { rest, month },
+  );
+  if (!rows || rows.length === 0) return null;
+  const reports = rows.map((r) => ({ app: r.app_id, report: JSON.parse(r.report) }));
+  const empByName = await loadEmpByName(rest);
+  const result = extractEmployeesFromTabitReports(reports, month, {
+    isHourlyMinRole: isHourlyMinRoleFor(empByName),
+  });
+  const out = await extractResponse(rest, result);
+  let notInTabit = [];
+  try {
+    notInTabit = (await keepSavedAdvance(rest, month, out.allEmployees)) || [];
+  } catch (err) {
+    console.error("payroll/build keepSavedAdvance:", err.message);
+  }
+  const { ctx, payrollSoft } = await loadExportCtx(rest, month);
+  const workMonth = Number(month.split("-")[1]);
+  // as the page does before its export: the break hours (→ the meals component) from the daily breakdown, and the
+  // השלמה אמיתית calculated from the reports (a value typed by hand on the page is not known here)
+  const isHourlyMin = isHourlyMinRoleFor(empByName);
+  const MIN = Number(process.env.MIN_HOURLY_WAGE) || 35.4;
+  const wageFor = (name, role) => {
+    const e = empByName.get(String(name || "").trim());
+    if (!e) return null;
+    const re = e.rolesByName?.[role];
+    const type = (re && re.new_wage_type) || e.new_wage_type || "";
+    if (type.startsWith("global_")) return null;
+    const raw = re && re.wage != null && re.wage !== "" ? Number(re.wage) : e.wage != null ? Number(e.wage) : null;
+    if (raw == null || !Number.isFinite(raw)) return null;
+    return raw === -1 ? MIN : raw;
+  };
+  let realByName = {};
+  try {
+    realByName = Object.fromEntries(realCompletionFromReports(reports, month, wageFor));
+  } catch (err) {
+    console.error("payroll/build real completion:", err.message);
+  }
+  const classified = out.allEmployees
+    .map((emp) => ({ ...emp, breaks: computeBreaks(emp, (role) => isHourlyMin(emp.name, role)) }))
+    .map((emp) => classifyForExport(emp, ctx, payrollSoft, workMonth, null))
+    .filter((c) => !c.dummy)
+    .map((c) => {
+      const real = realByName[String(c.name || "").trim()]?.total;
+      if (c.tlush && real != null && Number.isFinite(Number(real))) c.tlush.realCompletion = Number(real);
+      return c;
+    });
+  return {
+    rest,
+    month,
+    payrollSoft,
+    refreshed,
+    reports: rows.length,
+    fetchedAt: rows.reduce((m, r) => (!m || r.fetched_at < m ? r.fetched_at : m), null),
+    classified,
+    shiftIssues: out.shiftIssues || [],
+    exceptions: out.exceptions || [],
+    hourCapWarnings: out.hourCapWarnings || [],
+    newEmployees: (out.employees || []).map((e) => e.name),
+    notInTabit: Array.isArray(notInTabit) ? notInTabit : [],
+  };
+}
+
+const tlushTotals = (t) => {
+  let gross = 0;
+  let net = 0;
+  for (const c of Array.isArray(t?.components) ? t.components : []) {
+    const pay = (Number(c.quantity) || 0) * (Number(c.wage) || 0);
+    if (c.netGross === "net") net += pay;
+    else gross += pay;
+  }
+  return { gross: Math.round(gross * 100) / 100, net: Math.round(net * 100) / 100 };
+};
+
+/** A built month as JSON for the Local API: one row per employee (no components), the totals, the issue lists. */
+export function builtPayrollSummary(build) {
+  const employees = build.classified.map((c) => {
+    const t = c.tlush ? tlushTotals(c.tlush) : { gross: 0, net: 0 };
+    return {
+      name: c.name,
+      employeeNumber: c.employeeNumber,
+      exportable: c.exportable,
+      reasons: c.reasons,
+      components: c.tlush?.components?.length || 0,
+      gross: t.gross,
+      net: t.net,
+      hours: Math.round((Number(c.row?.totalHours ?? c.row?.hours) || 0) * 100) / 100 || undefined,
+    };
+  });
+  const withTlush = employees.filter((e) => e.components > 0);
+  return {
+    branch: build.rest,
+    month: build.month,
+    payrollSoft: build.payrollSoft,
+    refreshed: build.refreshed,
+    reports: build.reports,
+    fetchedAt: build.fetchedAt,
+    employees,
+    totals: {
+      employees: withTlush.length,
+      exportable: employees.filter((e) => e.exportable).length,
+      withoutNumber: withTlush.filter((e) => !e.employeeNumber).length,
+      unexportable: employees.filter((e) => !e.exportable).length,
+      gross: Math.round(withTlush.reduce((s, e) => s + e.gross, 0) * 100) / 100,
+      net: Math.round(withTlush.reduce((s, e) => s + e.net, 0) * 100) / 100,
+    },
+    issues: {
+      shifts: build.shiftIssues,
+      exceptions: build.exceptions,
+      hourCaps: build.hourCapWarnings,
+      unexportable: employees.filter((e) => !e.exportable).map((e) => ({ name: e.name, reasons: e.reasons })),
+      newEmployees: build.newEmployees,
+      notInTabit: build.notInTabit,
+    },
+  };
+}
+
+/** The files of a built month, exactly as savedPayrollFile makes them for a saved one: kind 'tlush' | 'import'. */
+export async function builtPayrollFile(build, kind, restLabel) {
+  const tlushes = build.classified.filter((c) => c.tlush && Array.isArray(c.tlush.components) && c.tlush.components.length).map((c) => c.tlush);
+  const withNumber = tlushes.filter((t) => t.employeeNumber != null && String(t.employeeNumber).trim() !== "");
+  const label = String(restLabel || build.rest);
+  const safeRest = label.replace(/[^\w֐-׿.-]+/g, "_");
+  if (kind === "tlush") {
+    const wb = new ExcelJS.Workbook();
+    fillTlushSheet(wb.addWorksheet("עם מספר מיקפל"), withNumber);
+    fillTlushSheet(wb.addWorksheet("ללא מספר מיקפל"), tlushes.filter((t) => !withNumber.includes(t)));
+    return { buf: Buffer.from(await wb.xlsx.writeBuffer()), filename: `tlush_${safeRest || "export"}_${build.month}.xlsx`, employees: tlushes.length, withoutNumber: tlushes.length - withNumber.length };
+  }
+  const file = await renderImportFile(build.classified, { rest: build.rest, month: build.month, restLabel: label, payrollSoft: build.payrollSoft });
+  return { buf: Buffer.from(file.buf), filename: file.filename, payrollSoft: build.payrollSoft, employees: file.exported, withoutNumber: tlushes.length - withNumber.length, alerts: file.alerts.length, excludedRates: file.excludedRates.length };
 }
 
 // One branch-month's payroll as the Shifts page builds a new one from the stored Tabit Shift reports

@@ -98,6 +98,19 @@ export async function getFile(path, params = {}) {
   return { buffer: Buffer.from(await res.arrayBuffer()), fileName: m ? decodeURIComponent(m[1]) : 'file.xlsx', headers: Object.fromEntries(res.headers) };
 }
 
+/** POST (a JSON body, or none) with query params and the user's X-Joya-* headers → { data, meta }. Never cached. */
+export async function postJson(path, { params = {}, body = null, headers = {}, timeoutMs = 240_000 } = {}) {
+  let res;
+  try {
+    res = await fetch(urlOf(path, params), { method: 'POST', body: body ? JSON.stringify(body) : undefined, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers }, signal: AbortSignal.timeout(Math.max(timeout(), timeoutMs)) });
+  } catch (e) {
+    throw upstream(`not reachable (${e.cause?.code || e.name})`);
+  }
+  const b = await res.json().catch(() => null);
+  if (!res.ok) throw upstream(`${res.status} ${b?.error?.message || res.statusText}`, b?.error?.code === 'no_report' ? 'NOT_FOUND' : res.status === 400 ? 'BAD_REQUEST' : res.status === 403 ? 'FORBIDDEN' : res.status === 404 ? 'NOT_SUPPORTED' : 'UPSTREAM');
+  return { data: b?.data, meta: b?.meta || {} };
+}
+
 /** POST a JSON body and get a file back (the bank reconciliation exports) → { buffer, fileName, headers }. Never cached. */
 export async function postFile(path, body) {
   let res;

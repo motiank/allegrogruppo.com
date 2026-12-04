@@ -31,9 +31,12 @@ export const plan = `- "Why do we need N <role> on <day> <shift>?" in a STAFFING
     period (the wage and the rate per role of each person). It is enough alone.
     "This month" is only the default: a period named in the question wins ("בחודש האחרון", "בחודש שעבר", "last
     month" = the whole month before; a named month = that month).
-  · "קובץ תלושים", "תלוש", "payslip Excel", and "ייצוא למיכפל", "קובץ למיכפל", "export to Micpal / Shiklulit" →
-    payroll_files (locationIds; month only when a month is named — "this month" or no month = leave month out: the
-    last SAVED payroll month is used, because a month is saved only after it ends). It is enough alone.
+  · "קובץ תלושים", "תלוש", "תלושים", "שכר של <חודש> לאקסל", "payslip Excel", and "ייצוא למיכפל", "קובץ למיכפל", "export to
+    Micpal / Shiklulit" → payroll_files (locationIds; month only when a month is named — "this month" or no month = leave
+    month out: the month before today's is built, because a payroll is made after its month ends). Since 2026-12-05 it
+    BUILDS the month from Tabit Shift as the admin's Shifts page does (update from Tabit, the payroll data, the files) and
+    brings the shift issues; "השכר השמור", "הקובץ ששמרנו", "the saved payroll" → saved: true. It is enough alone — never add
+    payroll_issues, clock_rows or attendance_report to it.
 - Employees, their names, roles and wages ("who works in …", "what is X's hourly wage", "average wage of a waiter",
   "who earns above N", "list the cooks", "שכר", "שכר שעתי", "עובדים", "תעריף") → employees (locationIds; q = part of a
   name when one person is named; role = the role name in Hebrew when one role is named; active "all" only when
@@ -115,8 +118,19 @@ export const write = `- A week forecast (staffing_forecast_week): one line per d
   complete false (hoursWithoutWagePct over 2%) → the cost and its % are NOT the real labor cost: say so first, with
   hoursWithoutWagePct, and never present the % as the restaurant's labor %. Employer cost (pension, social security) is not included.
   cost null = no payroll for the period: say so, give no labor cost.
-- Payroll files (payroll_files): the chat shows the download buttons (payslip Excel + the Micpal / Shiklulit file)
-  under the answer by itself — never write a link or a URL. Per restaurant one line: the month (month), the employees
+- Payroll files (payroll_files), a BUILT month (built true): the chat shows the download buttons (payslip Excel + the
+  Micpal / Shiklulit file) under the answer by itself — never write a link or a URL. Per restaurant: (1) one line — the
+  month, that it was built now from Tabit Shift (refreshedFromTabit; the report's date tabitReportLoadedAt) like the
+  Shifts page does and is NOT saved in the admin, the employees in the file (totals.employees), with a number
+  (totals.exportable) and without (totals.withoutNumber), the gross and net totals (totals.gross, totals.net, ₪);
+  (2) the SHIFT ISSUES table — always, even when empty ("אין משמרות חסרות"): columns עובד, תאריך, תפקיד, כניסה, יציאה,
+  חסר (missing: entry = כניסה, exit = יציאה), one row per shiftIssues entry, then hourCapWarnings (name, label, from →
+  to) and exceptions (name, issue) as short lines; (3) the employees not exportable (notExportable: name + the reasons in
+  words — no_number = אין מספר עובד במיכפל, no_wage = אין שכר מוגדר, contractor = קבלן, incomplete = משמרות לא הושלמו)
+  and newEmployees (new in Tabit, not in the admin yet); (4) a line that the Micpal file holds only the employees with
+  a number and the payslip file has the others on its second sheet, and that advances or values typed by hand on the
+  page are not in this build. An error entry (built false, error) → one line per restaurant with the reason.
+  A SAVED month (saved: true, built absent): per restaurant one line: the month (month), the employees
   saved (employees, withPayslip = with a payslip) and when it was saved (savedAt, date only). Say that the files are
   as of the last save of the payroll on the admin's Shifts page, that the Micpal file has only the employees with a
   Micpal number and the payslip file has the others on a second sheet. A month was asked and is not the newest
