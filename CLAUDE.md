@@ -482,6 +482,10 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   explanation (Sonnet) from draft knowledge files the firm's CPA and lawyer must check, a badge under every answer, a GM chat
   (menu item מנכ"ל) and a team-usage card on the System page. No admin change. Details `hq/CLAUDE.md` → "The AI team",
   `hq/runner/README.md`. Deploy: pull, hq build, `joya-hq` + `joya-runner` restarted; the runner's `claude` login needs Opus and Haiku.
+  **The team describes itself** (2026-12-04, owner: "transparent — if I'm asking to map the team it should answer, and even use graphics"):
+  a question about the AI team ("מי בצוות ה-AI ואיך הוא עובד", "map the team", "who are you") is answered at once by the server from
+  `hq/lib/teamMap.js` (no model): the members' table, the user's own members, the steps and the models, plus a drawing of the way of a
+  question (`hq/client/TeamMap.js`). Each member's prompt names its role. No admin change.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

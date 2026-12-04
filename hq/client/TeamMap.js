@@ -1,0 +1,110 @@
+// The drawing of the AI team under the team's answer about itself (meta.teamMap; owner 2026-12-04: "transparent — if I'm asking to map
+// the team it should answer, and even use graphics"). One SVG that scales to the chat's width (viewBox, no horizontal scroll): the
+// question → routing by the words → the five members in their teams → the data step (Sonnet) and the assessment step (Opus) → the
+// answer with its badge. The member facts are lib/teamMap.js MEMBERS; the words are i18n keys joya.teamMap.*.
+import React from 'react';
+import { createUseStyles, useTheme } from 'react-jss';
+import { useT } from './i18n/index.js';
+import { MEMBERS, MEMBER_IDS } from '../lib/teamMap.js';
+
+const useStyles = createUseStyles((theme) => ({
+  wrap: { marginTop: '0.6rem', border: `1px solid ${theme.border}`, borderRadius: 8, padding: '0.5rem 0.6rem', background: theme.surface },
+  title: { fontSize: '0.8rem', fontWeight: 650, marginBottom: '0.3rem' },
+  svg: { display: 'block', width: '100%', height: 'auto', fontFamily: 'inherit' },
+  legend: { fontSize: '0.7rem', color: theme.textSecondary, marginTop: '0.3rem' },
+}));
+
+const W = 760;
+const TEAMS = ['management', 'accounting', 'legal'];
+
+export default function TeamMap() {
+  const theme = useTheme();
+  const c = useStyles(theme);
+  const { t, lang, dir } = useT();
+  const l = lang === 'en' ? 'en' : 'he';
+  const ink = theme.text;
+  const soft = theme.textSecondary;
+  const line = theme.border;
+  const blue = theme.primary;
+  const fill = theme.background;
+  // a box with one or two centred lines of text
+  const Box = ({ x, y, w, h, a, b, stroke = line, dash = false, bold = false }) => (
+    <g>
+      <rect x={x} y={y} width={w} height={h} rx={8} fill={fill} stroke={stroke} strokeWidth={stroke === blue ? 1.8 : 1.1} strokeDasharray={dash ? '4 3' : undefined} />
+      <text x={x + w / 2} y={b ? y + h / 2 - 3 : y + h / 2 + 4} textAnchor="middle" fill={ink} fontSize={12} fontWeight={bold ? 650 : 500}>
+        {a}
+      </text>
+      {b ? (
+        <text x={x + w / 2} y={y + h / 2 + 13} textAnchor="middle" fill={soft} fontSize={10}>
+          {b}
+        </text>
+      ) : null}
+    </g>
+  );
+  const Arrow = ({ x1, y1, x2, y2 }) => <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={soft} strokeWidth={1.2} markerEnd="url(#teamArrow)" />;
+
+  // the members: five boxes in a row, grouped by team; RTL puts the GM on the right
+  const ids = dir === 'rtl' ? [...MEMBER_IDS].reverse() : MEMBER_IDS;
+  const gap = 10;
+  const bw = (W - 20 - gap * 4) / 5;
+  const by = 170;
+  const bh = 44;
+  const boxes = ids.map((id, i) => ({ id, m: MEMBERS[id], x: 10 + i * (bw + gap) }));
+  const span = (team) => {
+    const xs = boxes.filter((b) => b.m.team === team).map((b) => b.x);
+    return { x: Math.min(...xs) - 4, w: Math.max(...xs) + bw + 4 - (Math.min(...xs) - 4) };
+  };
+  const experts = boxes.filter((b) => b.m.advice);
+  const ex = { x: Math.min(...experts.map((b) => b.x)), w: Math.max(...experts.map((b) => b.x)) + bw - Math.min(...experts.map((b) => b.x)) };
+  const dataY = 262;
+  const adviceY = 318;
+  const answerY = 376;
+
+  return (
+    <div className={c.wrap} dir={dir}>
+      <div className={c.title}>{t('joya.teamMap.title')}</div>
+      <svg className={c.svg} viewBox={`0 0 ${W} ${answerY + 50}`} role="img" aria-label={t('joya.teamMap.title')}>
+        <defs>
+          <marker id="teamArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill={soft} />
+          </marker>
+        </defs>
+        {/* the question */}
+        <Box x={W / 2 - 110} y={8} w={220} h={34} a={t('joya.teamMap.question')} bold />
+        <Arrow x1={W / 2} y1={42} x2={W / 2} y2={62} />
+        {/* routing */}
+        <Box x={W / 2 - 160} y={64} w={320} h={44} a={t('joya.teamMap.route')} b={t('joya.teamMap.routeSub')} dash />
+        {boxes.map((b) => (
+          <Arrow key={b.id} x1={W / 2} y1={108} x2={b.x + bw / 2} y2={by - 30} />
+        ))}
+        {/* the teams */}
+        {TEAMS.map((team) => {
+          const s = span(team);
+          return (
+            <g key={team}>
+              <rect x={s.x} y={by - 28} width={s.w} height={bh + 36} rx={10} fill="none" stroke={line} strokeDasharray="3 3" />
+              <text x={s.x + s.w / 2} y={by - 12} textAnchor="middle" fill={soft} fontSize={10}>
+                {t(`joya.teamMap.team.${team}`)}
+              </text>
+            </g>
+          );
+        })}
+        {boxes.map((b) => (
+          <Box key={b.id} x={b.x} y={by} w={bw} h={bh} a={b.m.badge[l]} b={b.id === 'lawyer' ? t('joya.teamMap.lawyerSpecs') : undefined} stroke={b.m.advice ? blue : line} bold />
+        ))}
+        {/* the data step: every member */}
+        {boxes.map((b) => (
+          <Arrow key={b.id} x1={b.x + bw / 2} y1={by + bh} x2={b.x + bw / 2} y2={dataY - 2} />
+        ))}
+        <Box x={10} y={dataY} w={W - 20} h={44} a={t('joya.teamMap.data')} b={t('joya.teamMap.dataSub')} />
+        {/* the assessment step: the experts only */}
+        <Arrow x1={ex.x + ex.w / 2} y1={dataY + 44} x2={ex.x + ex.w / 2} y2={adviceY - 2} />
+        <Box x={ex.x} y={adviceY} w={ex.w} h={44} a={t('joya.teamMap.advice')} b={t('joya.teamMap.adviceSub')} stroke={blue} />
+        {/* the answer */}
+        <Arrow x1={W / 2} y1={adviceY + 44} x2={W / 2} y2={answerY - 2} />
+        <Box x={W / 2 - 150} y={answerY} w={300} h={36} a={t('joya.teamMap.answer')} bold />
+      </svg>
+      <div className={c.legend}>{t('joya.teamMap.legend')}</div>
+    </div>
+  );
+}

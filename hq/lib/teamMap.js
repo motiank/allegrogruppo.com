@@ -1,0 +1,111 @@
+// The AI team describes itself (owner 2026-12-04: "I want the AI team to be transparent — if I'm asking to map the team it should
+// answer, and even use graphics to describe how it works"). Pure: no DB, no AI. The server (src/services/ai.js ask) answers a
+// question about the team AT ONCE from this file — the text below (built from the same member facts the runner's roster uses) and
+// meta.teamMap = true, which the chat turns into a drawing (client/TeamMap.js). No model call, no cost. Used by the server, the
+// runner's roster (runner/team/roster.js spreads MEMBERS into ROLES) and the tests.
+
+/** The public facts of every member — one source for the roster, the map text and the drawing. */
+export const MEMBERS = {
+  gm: { id: 'gm', team: 'management', badge: { he: 'מנכ"ל', en: 'GM' }, groups: null, access: 'any', advice: false },
+  bookkeeper: { id: 'bookkeeper', team: 'accounting', badge: { he: 'מנהל/ת חשבונות', en: 'Bookkeeper' }, groups: ['finance', 'bank', 'cards', 'payments'], access: 'accounting', advice: false },
+  cpa: { id: 'cpa', team: 'accounting', badge: { he: 'רו"ח', en: 'CPA' }, groups: ['finance', 'bank', 'cards'], access: 'admin', advice: true },
+  payroll: { id: 'payroll', team: 'accounting', badge: { he: 'חשב/ת שכר', en: 'Payroll accountant' }, groups: ['manpower', 'performance'], access: 'payroll', advice: true },
+  lawyer: {
+    id: 'lawyer',
+    team: 'legal',
+    badge: { he: 'עו"ד', en: 'Lawyer' },
+    specialityBadge: { criminal: { he: 'פלילי', en: 'criminal' }, business: { he: 'מסחרי', en: 'business' }, tax: { he: 'מיסים', en: 'tax' } },
+    groups: ['legal'],
+    access: 'admin',
+    advice: true,
+  },
+};
+export const MEMBER_IDS = Object.keys(MEMBERS);
+
+/** May this user ask this member? (the runner falls back to the GM when not) */
+export function memberAllowed(id, access = {}) {
+  const r = MEMBERS[id] || MEMBERS.gm;
+  if (r.access === 'any') return true;
+  if (r.access === 'admin') return !!access.isAdmin;
+  if (r.access === 'payroll') return !!(access.isAdmin || access.payroll);
+  if (r.access === 'accounting') return !!(access.isAdmin || access.accounting || access.role === 'ACCOUNTANT');
+  return false;
+}
+
+// words that say the question is about THIS team (the AI), not the restaurant's staff
+const AI_WORD = /(^|[^א-ת])(AI|בינה מלאכותית|הבינה|סוכנ(ים|י|ן)|בוט(ים)?|מודל(ים)?|ג['׳’]?ויה|הצוות שלך|הצוות שלכם|הצוות של המערכת|חברי הצוות שלך)(?![א-ת])|\b(ai|agents?|bots?|models?|joya|your team|the system)\b/i;
+const TEAM_Q =
+  /מי (אתה|אתם|את)(?![א-ת])|מי עונה|מי ענה לי|מי (ב|מרכיב את |חברי )?ה?צוות|מפת ה?צוות|מבנה ה?צוות|איך ה?צוות (שלך |שלכם )?(עובד|בנוי|פועל)|איך (אתה|אתם|המערכת|זה) (עובד|עובדת|פועל|פועלת|בנוי)|מה (אתה|אתם) (יודע|יודעים|יכול|יכולים)|איזה (סוכנים|מודל|מודלים|חברי צוות)|(ת|ה)?(מפה|תמפה|תאר|תסביר|הצג|תראה)( לי)? את ה?צוות|who (are you|answers?|is on the team|is in the team|answered)|map (of )?the team|team (structure|map)|how (does|do) (the team|you|it|the system) work|which (agents?|models?)|what can you do|the ai team|ai agents|how are you (built|organi[sz]ed)/i;
+// the restaurant's own team: staff, shifts, hours — not this
+const STAFF = /מטבח|משמרת|משמרות|סניף|עובד(ים|ות)?(?![א-ת])|שעות|אתמול|היום|השבוע|החודש|מלצר|טבח|ברמן|kitchen|shifts?|branch|yesterday|hours|waiters?|cooks?/i;
+
+/** Is this a question about the AI team itself (who answers, how it works)? */
+export function isTeamQuestion(question) {
+  const s = String(question || '').trim();
+  if (!s || !TEAM_Q.test(s)) return false;
+  if (AI_WORD.test(s)) return true;
+  return !STAFF.test(s);
+}
+
+const T = {
+  he: {
+    intro: 'צוות ה-AI של ג\'ויה: מנכ"ל, צוות חשבונאות (מנהל/ת חשבונות, רו"ח, חשב/ת שכר) וצוות משפטי (עו"ד — פלילי, מסחרי, מיסים). הצוות שקוף: כל שאלה בכל צ׳אט מגיעה לחבר הצוות המתאים לפי המילים שבה (לא לפי התפריט), והתג שמתחת לכל תשובה אומר מי ענה ובאיזה אופן. התרשים שלמטה מראה את הדרך של שאלה.',
+    cols: ['חבר צוות', 'צוות', 'תפקיד', 'הנתונים שהוא רואה', 'מי רשאי לשאול', 'הערכה מקצועית'],
+    team: { management: 'הנהלה', accounting: 'חשבונאות', legal: 'משפטי' },
+    job: {
+      gm: 'שאלות רוחב וניהול: מכירות, כוח אדם, מלאי, בין החברות; עונה כשאף מומחה לא מתאים או כששאלה נוגעת לשני צוותים',
+      bookkeeper: 'עבודת הספרים: תנועות בנק, שיקים, התאמות, כרטסות, חשבוניות, השוואת כרטסת, תשלומים',
+      cpa: 'שיקול דעת חשבונאי ומיסויי: מע"מ, מקדמות מס הכנסה, ניכוי במקור, מבנה החברות, חובות בין החברות, תזרים',
+      payroll: 'עובדים, שעות, שכר, מי עזב ומי חדש; דיני עבודה בישראל (טופס 101, שכר מינימום, שעות נוספות, הבראה, פנסיה, פיצויים)',
+      lawyer: 'ארכיון התיקים (תיקים, דיונים, מסמכים) + הערכה משפטית כללית בהתמחות שהשאלה מבקשת: פלילי / מסחרי / מיסים',
+    },
+    groups: { gm: 'כל החישובים שהמשתמש רשאי להריץ', bookkeeper: 'ספרים, בנק, כרטיסים, תשלומים', cpa: 'ספרים, בנק, כרטיסים', payroll: 'כוח אדם, ביצועים', lawyer: 'משפטי' },
+    access: { any: 'כל משתמש', accounting: 'מנהל הרשת ומנהל/ת החשבונות', admin: 'מנהל הרשת', payroll: 'מי שיש לו הרשאת שכר (מנהל הרשת; מנהל סניף על הסניפים שלו)' },
+    advice: { yes: 'כן', no: 'לא' },
+    yours: 'לפי ההרשאות שלך אפשר לפנות ל: {list}. שאלה לחבר צוות שאינו זמין לך עונה המנכ"ל, והתג אומר למי היא הייתה.',
+    flowTitle: 'איך שאלה עוברת בצוות:',
+    flow: [
+      '1. ניתוב — מילות השאלה בוחרות את חבר הצוות (כללים קבועים, בלי מודל). פנייה מפורשת מנצחת: "רו"ח, …", "עו"ד, …", "חשב שכר, …". אם הכללים לא מכריעים, מודל קטן (Haiku) מכריע. שאלה שנוגעת לשני צוותים הולכת למנכ"ל.',
+      '2. נתונים (Sonnet) — חבר הצוות מתכנן אילו חישובים דרושים (רק מתוך רשימת החישובים שלו), המערכת מחשבת מהמקורות (API של האדמין, חשבשבת, הבנק, הארכיונים), והוא כותב את התשובה. המספרים נבדקים מול תוצאות החישובים; מספר שלא נמצא בהן מסומן כלא מאומת.',
+      '3. הערכה מקצועית — רק רו"ח, חשב/ת השכר ועו"ד: הסבר על מונח או נוהל נכתב ב-Sonnet; הערכה על המקרה שלנו (סיכון, המלצה) נכתבת ב-Opus, עד 40 ביום למשתמש. ההערכה מסתמכת על קובץ ידע של התפקיד (טיוטה שעדיין לא נבדקה על ידי רו"ח / עו"ד המשרד) ומסתיימת תמיד במשפט קבוע שהיא אינה תחליף לייעוץ המקצועי.',
+      '4. תשובה — הטקסט, הטבלאות והקבצים, ומתחת תג "ענה: …" עם האופן (נתונים / הסבר / נתונים + הערכה). ריחוף על התג מראה את המודלים והעלות של כל שלב.',
+    ],
+    models: 'המודלים: ניתוב — Haiku (רק כשהכללים לא מכריעים); נתונים — Sonnet; הערכה מקצועית — Opus (הסבר — Sonnet). העלות לפי חבר צוות נראית בכרטיס "הצוות" בעמוד סטטוס מערכת.',
+    where: 'צ׳אט המנכ"ל (פריט התפריט מנכ"ל) מיועד לשאלות שחוצות תחומים; בשאר הצ׳אטים האזור הוא רק ברירת המחדל — המילים מחליטות.',
+  },
+  en: {
+    intro: "Joya's AI team: a GM, an accounting team (bookkeeper, CPA, payroll accountant) and a legal team (a lawyer — criminal, business, tax). The team is transparent: every question in every chat goes to the right member by its words (not by the menu), and the badge under each answer says who answered and how. The drawing below shows the way of a question.",
+    cols: ['Member', 'Team', 'Job', 'Data it sees', 'Who may ask', 'Professional assessment'],
+    team: { management: 'management', accounting: 'accounting', legal: 'legal' },
+    job: {
+      gm: 'Cross-area and management questions: sales, manpower, stock, inter-company; answers when no expert fits or a question touches two teams',
+      bookkeeper: 'The work of the books: bank lines, cheques, reconciliations, ledger cards, invoices, statement compare, payments',
+      cpa: 'Accounting and tax judgement: VAT, income-tax advances, withholding, company structure, inter-company debts, cash flow',
+      payroll: 'Employees, hours, wages, leavers and newcomers; Israeli labor law (form 101, minimum wage, overtime, הבראה, pension, severance)',
+      lawyer: 'The court archive (cases, hearings, papers) + a general legal assessment in the speciality the question asks for: criminal / business / tax',
+    },
+    groups: { gm: 'every calculation the user may run', bookkeeper: 'books, bank, cards, payments', cpa: 'books, bank, cards', payroll: 'manpower, performance', lawyer: 'legal' },
+    access: { any: 'every user', accounting: 'the chain admin and the accountant', admin: 'the chain admin', payroll: 'payroll access (the chain admin; a branch manager for their branches)' },
+    advice: { yes: 'yes', no: 'no' },
+    yours: 'With your access you can ask: {list}. A question to a member not available to you is answered by the GM, and the badge says who it was for.',
+    flowTitle: 'How a question moves through the team:',
+    flow: [
+      '1. Routing — the words of the question choose the member (fixed rules, no model). An explicit address wins: "CPA, …", "lawyer, …". When the rules cannot decide, a small model (Haiku) decides. A question that touches two teams goes to the GM.',
+      '2. Data (Sonnet) — the member plans which calculations are needed (only from its own list), the system computes them from the sources (the admin API, Hashavshevet, the bank, the archives), and the member writes the answer. The numbers are checked against the results; a number not found there is marked unverified.',
+      '3. Professional assessment — only the CPA, the payroll accountant and the lawyer: an explanation of a term or procedure is written on Sonnet; an assessment of our own case (risk, recommendation) on Opus, up to 40 a day per user. It relies on the role\'s knowledge file (a draft not yet checked by the firm\'s CPA / lawyer) and always ends with the fixed line that it is not a substitute for professional advice.',
+      '4. Answer — the text, tables and files, and under them the badge "Answered by: …" with the mode (data / explanation / data + assessment). Hovering the badge shows the models and the cost of each step.',
+    ],
+    models: 'The models: routing — Haiku (only when the rules cannot decide); data — Sonnet; professional assessment — Opus (explanation — Sonnet). The cost per member is in the "team" card on the System status page.',
+    where: 'The GM chat (menu item GM) is for cross-area questions; in the other chats the area is only the default — the words decide.',
+  },
+};
+
+/** The team's answer about itself, as the chat shows it (text + one Markdown table). access: the asking user's rights. */
+export function teamMapAnswer(lang = 'he', access = {}) {
+  const l = lang === 'en' ? 'en' : 'he';
+  const s = T[l];
+  const row = (m) => [m.badge[l] + (m.specialityBadge ? ` (${Object.values(m.specialityBadge).map((x) => x[l]).join(' / ')})` : ''), s.team[m.team], s.job[m.id], s.groups[m.id], s.access[m.access], s.advice[m.advice ? 'yes' : 'no']];
+  const table = [s.cols, s.cols.map(() => '---'), ...MEMBER_IDS.map((id) => row(MEMBERS[id]))].map((r) => `| ${r.join(' | ')} |`).join('\n');
+  const mine = MEMBER_IDS.filter((id) => memberAllowed(id, access)).map((id) => MEMBERS[id].badge[l]);
+  return [s.intro, '', table, '', s.yours.replace('{list}', mine.join(', ')), '', s.flowTitle, ...s.flow, '', s.models, s.where].join('\n');
+}

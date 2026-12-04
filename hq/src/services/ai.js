@@ -30,6 +30,7 @@ import { recentSameWeekday } from './demand.js';
 import { addDays } from '../lib/recommend.js';
 import { listRoles, listShifts, listLocations } from './master.js';
 import { pageChoice } from '../../lib/pageChoice.js';
+import { isTeamQuestion, teamMapAnswer } from '../../lib/teamMap.js';
 import { groupOf } from '../../lib/calcGroups.js';
 import log from '../../lib/log.js';
 import { changeWindows, lastFullMonth, personKey, diffWorkers, numberOf, crossMap } from '../../lib/staffChanges.js';
@@ -954,6 +955,10 @@ export async function ask(access, { question, locationId = null, companyKey = nu
     choice = pageChoice(question, { companyKey: coKey, today: todayLocal() });
     if (choice) meta = { ...(meta || {}), choice };
   }
+  // a question about the AI team itself ("מי בצוות ה-AI", "map the team", "who are you"; owner 2026-12-04: a transparent team) is answered
+  // at once from lib/teamMap.js — the text and meta.teamMap (the chat draws the team); meta.team names the GM, mode 'team'. No model.
+  const teamMap = !choice && !attachment && isTeamQuestion(question);
+  if (teamMap) meta = { ...(meta || {}), teamMap: true, team: { role: 'gm', mode: 'team', by: 'rules' } };
   const id = (
     await q(`INSERT INTO joya_ai_requests (username, location_id, context_kind, context_id, question, lang, meta_json) VALUES (:u, :l, :k, :c, :qq, :lang, :m)`, {
       m: meta ? JSON.stringify(meta) : null,
@@ -966,6 +971,7 @@ export async function ask(access, { question, locationId = null, companyKey = nu
     })
   ).insertId;
   if (choice) await q(`UPDATE joya_ai_requests SET status='ANSWERED', answer_text='', answered_at=NOW() WHERE id=:id`, { id });
+  if (teamMap) await q(`UPDATE joya_ai_requests SET status='ANSWERED', answer_text=:a, answered_at=NOW() WHERE id=:id`, { id, a: teamMapAnswer(lang, access) });
   await pruneChat(access.username, contextKind, contextId);
   return getRequest(access, id);
 }
@@ -1117,7 +1123,7 @@ async function chatHistory(access, r) {
   const rows = await q(
     `SELECT question, calcs_json, answer_text, created_at, JSON_EXTRACT(meta_json, '$.team.role') AS team_role FROM joya_ai_requests
       WHERE username=:u AND context_kind=:k AND id < :id AND status='ANSWERED'
-        AND (meta_json IS NULL OR JSON_EXTRACT(meta_json, '$.choice') IS NULL)
+        AND (meta_json IS NULL OR (JSON_EXTRACT(meta_json, '$.choice') IS NULL AND JSON_EXTRACT(meta_json, '$.teamMap') IS NULL))
         AND created_at >= NOW() - INTERVAL ${HISTORY_HOURS} HOUR
         ${r.context_id != null ? 'AND context_id=:c' : 'AND context_id IS NULL'}
         ${r.context_kind === 'GENERAL' ? (r.location_id != null ? 'AND location_id=:l' : 'AND location_id IS NULL') : ''}
@@ -1144,7 +1150,7 @@ async function chatHistory(access, r) {
 export async function teamUsage(access, { days = 30 } = {}) {
   if (!access.isAdmin) throw err('FORBIDDEN', 'the team usage is for the chain admin only');
   const d = Math.min(365, Math.max(1, Number(days) || 30));
-  const rows = await q(`SELECT meta_json, status, context_kind, context_id FROM joya_ai_requests WHERE created_at >= NOW() - INTERVAL ${d} DAY AND status IN ('ANSWERED','FAILED') AND (meta_json IS NULL OR JSON_EXTRACT(meta_json, '$.choice') IS NULL)`);
+  const rows = await q(`SELECT meta_json, status, context_kind, context_id FROM joya_ai_requests WHERE created_at >= NOW() - INTERVAL ${d} DAY AND status IN ('ANSWERED','FAILED') AND (meta_json IS NULL OR (JSON_EXTRACT(meta_json, '$.choice') IS NULL AND JSON_EXTRACT(meta_json, '$.teamMap') IS NULL))`);
   const byRole = {};
   const byModel = {};
   let total = { questions: 0, costUsd: 0, ms: 0, advice: 0, unverified: 0, failed: 0 };

@@ -15,6 +15,7 @@ import * as performance from './parts/performance.js';
 import * as legal from './parts/legal.js';
 import * as payments from './parts/payments.js';
 import { calcsOfGroups } from '../../lib/calcGroups.js';
+import { MEMBERS, memberAllowed } from '../../lib/teamMap.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -28,55 +29,30 @@ export const SPECIALITIES = ['criminal', 'business', 'tax'];
  * access: 'any' = every user; 'payroll' = payroll access (admin, restMngr on their branches); 'accounting' = the
  * accounting area's users (admin and the accountant); 'admin' = the chain admin only.
  * groups: the calc groups the planner sees (null = every calc the user may run). advice: the member can give an opinion.
+ * The public facts (badge, team, groups, access, advice) live in lib/teamMap.js — the same file writes the team's answer about
+ * itself (owner 2026-12-04: a transparent team) — and are spread in here; this file adds the prompt parts and the knowledge.
  */
 export const ROLES = {
-  gm: {
-    id: 'gm',
-    badge: { he: 'מנכ"ל', en: 'GM' },
-    parts: PART_ORDER,
-    groups: null,
-    access: 'any',
-    advice: false,
-  },
-  bookkeeper: {
-    id: 'bookkeeper',
-    badge: { he: 'מנהל/ת חשבונות', en: 'Bookkeeper' },
-    parts: ['finance', 'bank', 'payments'],
-    groups: ['finance', 'bank', 'cards', 'payments'],
-    access: 'accounting',
-    advice: false,
-  },
+  gm: { ...MEMBERS.gm, parts: PART_ORDER },
+  bookkeeper: { ...MEMBERS.bookkeeper, parts: ['finance', 'bank', 'payments'] },
   cpa: {
-    id: 'cpa',
-    badge: { he: 'רו"ח', en: 'CPA' },
+    ...MEMBERS.cpa,
     parts: ['finance', 'bank'],
-    groups: ['finance', 'bank', 'cards'],
-    access: 'admin',
-    advice: true,
     knowledge: 'cpa.md',
     title: { he: 'הערכת רו"ח', en: "The CPA's assessment" },
     closing: { he: 'הערכה כללית על בסיס הנתונים במערכת — אינה תחליף לייעוץ של רו"ח המשרד.', en: "A general assessment from the system's data — not a substitute for the firm's CPA." },
   },
   payroll: {
-    id: 'payroll',
-    badge: { he: 'חשב/ת שכר', en: 'Payroll accountant' },
+    ...MEMBERS.payroll,
     // + performance: the busiest shifts, sales per labor hour, the waiters' performance belong to manpower planning too
     parts: ['manpower', 'performance'],
-    groups: ['manpower', 'performance'],
-    access: 'payroll',
-    advice: true,
     knowledge: 'payroll.md',
     title: { he: 'הערכת חשב/ת השכר', en: "The payroll accountant's assessment" },
     closing: { he: 'הערכה כללית לפי דיני העבודה בישראל — אינה תחליף לייעוץ של חשב/ת השכר או עו"ד לדיני עבודה.', en: 'A general assessment under Israeli labor law — not a substitute for the payroll accountant or a labor lawyer.' },
   },
   lawyer: {
-    id: 'lawyer',
-    badge: { he: 'עו"ד', en: 'Lawyer' },
-    specialityBadge: { criminal: { he: 'פלילי', en: 'criminal' }, business: { he: 'מסחרי', en: 'business' }, tax: { he: 'מיסים', en: 'tax' } },
+    ...MEMBERS.lawyer,
     parts: ['legal'],
-    groups: ['legal'],
-    access: 'admin',
-    advice: true,
     knowledge: (speciality) => `lawyer-${SPECIALITIES.includes(speciality) ? speciality : 'business'}.md`,
     title: { he: 'הערכה משפטית כללית', en: 'General legal assessment' },
     closing: { he: 'הערכה משפטית כללית, לא חוות דעת — אינה תחליף לעו"ד המשפחה. עובדות התיק מהמסמכים בארכיון בלבד.', en: "A general legal assessment, not a legal opinion — not a substitute for the family's lawyer. The case facts come only from the papers in the archive." },
@@ -86,14 +62,7 @@ export const ROLES = {
 export const roleOf = (id) => ROLES[id] || ROLES.gm;
 
 /** May this user ask this member? (the runner falls back to the GM when not) */
-export function roleAllowed(roleId, access = {}) {
-  const r = roleOf(roleId);
-  if (r.access === 'any') return true;
-  if (r.access === 'admin') return !!access.isAdmin;
-  if (r.access === 'payroll') return !!(access.isAdmin || access.payroll);
-  if (r.access === 'accounting') return !!(access.isAdmin || access.accounting || access.role === 'ACCOUNTANT');
-  return false;
-}
+export const roleAllowed = (roleId, access = {}) => memberAllowed(roleOf(roleId).id, access);
 
 const cache = new Map();
 /** The PLAN and WRITE prompts of a member (built once), and their version = hash of the pair. */
@@ -104,8 +73,9 @@ export function promptsFor(roleId) {
   // params of two recon questions with the bank part first)
   const parts = r.parts.filter((p) => PARTS[p]).map((p) => PARTS[p]);
   const block = (list) => list.filter(Boolean).join('\n');
-  const plan = `${SHARED}\n${PLAN_HEAD}\n${block([PLAN_GENERAL, ...parts.map((p) => p.plan), PLAN_TAIL])}`;
-  const write = `${SHARED}\n${WRITE_HEAD}\n${block([...parts.map((p) => p.write), WRITE_TAIL])}`;
+  const who = `You are the team's ${r.badge.en} ("${r.badge.he}"; role id ${r.id}).`;
+  const plan = `${SHARED}\n${who}\n${PLAN_HEAD}\n${block([PLAN_GENERAL, ...parts.map((p) => p.plan), PLAN_TAIL])}`;
+  const write = `${SHARED}\n${who}\n${WRITE_HEAD}\n${block([...parts.map((p) => p.write), WRITE_TAIL])}`;
   const version = `joya-hq-1+${createHash('sha256').update(plan).update(write).digest('hex').slice(0, 8)}`;
   const out = { role: r.id, plan, write, version };
   cache.set(r.id, out);

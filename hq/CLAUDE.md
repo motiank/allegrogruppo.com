@@ -465,6 +465,11 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   the members' prompts: 182/186, then the 4 misses re-run — 3 were the bookkeeper losing filter params with the bank part BEFORE the
   books part (fixed: a member's parts come in its own order, the books first), 1 flaky; `f-*` 45/45, `di-*` 4/4, `x-*` 6/6 after.
   Needs an hq client build on deploy; the runner's `claude` login must have Opus and Haiku. `runner/README.md` → "The AI team".
+  **The team describes itself** (2026-12-04, owner: "transparent — if I'm asking to map the team it should answer, and even use graphics"):
+  `lib/teamMap.js` (pure; `MEMBERS` = the public facts the roster spreads into `ROLES`, `isTeamQuestion`, `teamMapAnswer`) → `ai.js` `ask` answers
+  a team question at once with the text and `meta.teamMap` (+ `meta.team` = GM, mode `team`), no model, not in the history or the usage card;
+  the chat draws the team (`client/TeamMap.js`, SVG, full width); each member's prompt opens with its role and the shared prompt says to
+  name it when asked. GM suggestion s6. Test `test/test_team_map.mjs`. Needs an hq build + `joya-runner` restart (prompt versions changed).
 - Planner eval: see the books (2026-11-07) for the latest run. Unit 34, runner 12, smoke 63 + 1 known failure ("the raised quantity
   moves the next recommendation" — a weighted median of 8 lists cannot move on one raised list; test/design
   mismatch, not a bug).

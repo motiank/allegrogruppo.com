@@ -786,6 +786,18 @@ with the member's fixed line that it is not a substitute for the human professio
 only; the payroll accountant anyone with payroll access; a member the user may not ask falls back to the GM. The System page shows
 the team's usage (questions, cost, seconds per member and per model step). Details: `runner/README.md` → "The AI team".
 
+**The team describes itself** (2026-12-04, owner: "I want the AI team to be transparent — if I'm asking to map the team it should
+answer, and even use graphics to describe how it works"): a question about the team ("מי בצוות ה-AI ואיך הוא עובד", "מפת הצוות",
+"מי אתה", "map the team", "who answers") is answered at once by the server, with no model: `hq/lib/teamMap.js` (pure) holds the
+public facts of every member (`MEMBERS` — the roster spreads them, so there is one source), `isTeamQuestion` (the restaurant's own
+team — shifts, hours, kitchen — is not it) and `teamMapAnswer(lang, access)` = the text with the members' table, the user's own
+members, the four steps and the models; `meta.teamMap` makes the chat draw the team (`client/TeamMap.js`, one SVG that scales to
+the chat's width: question → routing → the five members in their teams → data step → assessment step → answer; blue frame = gives an
+assessment); the badge says "מפת הצוות — תשובה קבועה, בלי מודל". Every member's prompt now opens with its role, and the shared
+prompt tells a member to say who it is when asked and to point to the map question. The GM chat has the suggestion "מי בצוות
+ה-AI ואיך הוא עובד?". Such rows are left out of the chat history the model reads and of the team-usage card. Test
+`test/test_team_map.mjs`.
+
 ### Legal (משפטי) — the owners' court cases
 
 Main-menu area for the chain admin (owner 2026-11-18). The data is the legal archive in Google Drive — court papers from

@@ -14,6 +14,7 @@ import HistoryField, { useQuestionHistory } from './HistoryField.js';
 import { useJoya } from './context.js';
 import { splitAnswer, cellNumber, cellTone, floorMoney } from '../lib/answerTables.js';
 import ChequeCards from './ChequeCards.js';
+import TeamMap from './TeamMap.js';
 
 const useStyles = createUseStyles((theme) => ({
   box: { border: `1px solid ${theme.border}`, borderRadius: 10, padding: '0.7rem 0.85rem', background: theme.surface, marginBottom: '0.7rem' },
@@ -530,6 +531,7 @@ export function Answer({ r, onChanged, onAskHere = null, head = true }) {
       <InvoiceFiles r={r} classes={classes} />
       <InvoiceTrackingPage r={r} classes={classes} />
       <ChequeCards r={r} />
+          {r.meta?.teamMap ? <TeamMap /> : null}
           <TeamBadge r={r} classes={classes} />
           {unverified.length ? (
             <div className={classes.warn}>

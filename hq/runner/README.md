@@ -88,3 +88,9 @@ the eval, the runner test and the smoke test keep working. Edit the prompt text 
 `hq-analyst.js`. The eval routes every fixture first and plans with the member's prompt (`--role=gm` forces the full one; a fixture may
 expect `route: { role, mode, speciality }`). Tests: `npm run test:runner` (the team cases with a fake team), `node --test
 test/test_team_router.mjs` (the rules, the roster, the advisor).
+
+**The team describes itself** (2026-12-04, owner). A question about the team itself ("מי בצוות ה-AI ואיך הוא עובד", "map the team",
+"who are you") never reaches the runner: the server answers it from `hq/lib/teamMap.js` (the same `MEMBERS` this roster spreads
+into `ROLES`, so the map, the badge and the access rules cannot drift apart) and the chat draws the team (`client/TeamMap.js`).
+Every member's prompt opens with its role ("You are the team's CPA…"), and `team/shared.js` tells a member to say who it is when
+asked and to point to the map question — so a follow-up inside a live session stays transparent too.

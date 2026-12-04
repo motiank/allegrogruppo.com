@@ -20,7 +20,7 @@ export const AREAS = {
   // the legal area (chain admin): its page is pages/Legal.js (this chat, the case list, the hearings)
   legal: { id: 7, suggestions: 6 },
   // the GM chat (chain admin, owner 2026-12-03): cross-area questions — the GM member of the AI team answers with every calc
-  gm: { id: 8, suggestions: 5 },
+  gm: { id: 8, suggestions: 6 },
 };
 
 export default function Area({ area }) {
