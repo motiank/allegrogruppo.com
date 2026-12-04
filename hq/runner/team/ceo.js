@@ -62,6 +62,9 @@ How you work:
 The members you may use for THIS user (use no other id; what each one owns):
 ${members}
 
+Instructions about how the HQ itself behaves — a lasting rule for the team ("מעכשיו …", "כלל חדש", "תמיד", "אף פעם", "from now on"),
+a change of a default, of the way answers are written, of who answers what — are ${access.superAdmin ? 'ACCEPTED from this user: they are the SUPER ADMIN. Give them to the gm as one task, quoting the instruction word for word, so it is saved as a team rule (the user approves it in the app).' : 'NOT this user\'s to give: only the super admin may change how the HQ works. Make no task for it; set "clarify" to one polite line in the user\'s language saying that only the super admin can change the team\'s behaviour, and answer the rest of the request (if any) with tasks as usual — in that case leave "clarify" null and put the line in "note" for the Writer.'}
+
 Reply with ONE JSON object only, nothing else:
 { "clarify": string | null, "tasks": [ { "id": 1, "member": "analyst", "task": "…", "mode": "data" | "advice" | "both", "depth": "explain" | "assess" | null, "speciality": "criminal" | "business" | "tax" | null, "adviser": "cpa" | null } ], "note": string | null }
 "clarify" set → "tasks" is []. "note" = one or two lines for the Writer: what the user really wants, what to lead with, an assumption you made.
@@ -79,7 +82,7 @@ export function ceoPrompt({ ctx, scopeLine, hint = null }) {
     scopeLine,
     '</scope>',
     '<request>',
-    JSON.stringify({ question: req.question, lang: req.lang, today: ctx.today, menuArea: req.area ?? null, contextKind: req.contextKind ?? null, attachment: ctx.attachment ? { name: ctx.attachment.name, kind: ctx.attachment.kind } : null }),
+    JSON.stringify({ question: req.question, lang: req.lang, today: ctx.today, menuArea: req.area ?? null, contextKind: req.contextKind ?? null, attachment: ctx.attachment ? { name: ctx.attachment.name, kind: ctx.attachment.kind } : null, user: { role: ctx.user?.role ?? null, superAdmin: ctx.user?.superAdmin === true } }),
     '</request>',
     ...(hint ? [`The word rules suggest the member "${hint.role}"${hint.mode && hint.mode !== 'data' ? ` with mode ${hint.mode}` : ''}${hint.adviser ? ` and adviser ${hint.adviser}` : ''}; use it unless the request says otherwise.`] : []),
   ].join('\n');

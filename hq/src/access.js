@@ -1,7 +1,9 @@
 // Who may see what in Joya Headquarter.
 //
 // Login: the Allegro admin users (src/auth/session.js). Joya access comes from the Allegro user:
-//   role admin        → CHAIN_ADMIN: every location, settings, rules, users; payroll
+//   role admin        → CHAIN_ADMIN: every location, settings, users; payroll
+//   + "superAdmin": true → the SUPER ADMIN (owner 2026-12-05): the only one who instructs the CEO to change how the HQ behaves
+//                       (the team rules "מעכשיו …", defaults, how to answer); a plain admin asks and gets "only the super admin"
 //   role restMngr     → LOCATION_MANAGER of the user's `restaurants` (Allegro branch ids, "*" = all); payroll
 //   role accountant   → ACCOUNTANT of the user's `restaurants`: only the accounting area (הנהלת חשבונות) and its
 //                       calculations (sales, payments, the bank of those companies); no payroll (owner 2026-10-31)
@@ -38,7 +40,7 @@ export function accessFor(user, known) {
     payroll = false;
   } else return null;
   const isAdmin = role === 'CHAIN_ADMIN';
-  return { username: user.username, role, isAdmin, locationIds: ids, payroll, accounting: isAdmin || role === 'ACCOUNTANT' };
+  return { username: user.username, role, isAdmin, superAdmin: isAdmin && user.superAdmin === true, locationIds: ids, payroll, accounting: isAdmin || role === 'ACCOUNTANT' };
 }
 
 export async function loadAccess(username) {

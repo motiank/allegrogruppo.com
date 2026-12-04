@@ -38,7 +38,8 @@ const sameEmail = (a, b) => String(a || '').trim().toLowerCase() === String(b ||
 export function allegroUser(email) {
   const u = loadUsers().find((x) => sameEmail(x.email, email));
   if (!u || u.status !== 'active') return null;
-  return { username: u.email, role: u.role, restaurants: Array.isArray(u.restaurants) ? u.restaurants : [] };
+  // superAdmin (owner 2026-12-05): an admin who may change how the HQ behaves (the team rules, the CEO's instructions)
+  return { username: u.email, role: u.role, restaurants: Array.isArray(u.restaurants) ? u.restaurants : [], superAdmin: u.superAdmin === true };
 }
 
 /** The user for an e-mail + password, or null. */

@@ -25,8 +25,8 @@ export async function listUsers() {
   return loadUsers()
     .filter((u) => u.email)
     .map((u) => {
-      const a = u.status === 'active' ? accessFor({ username: u.email, role: u.role, restaurants: Array.isArray(u.restaurants) ? u.restaurants : [] }, known) : null;
-      return { username: u.email, allegroRole: u.role, allegroActive: u.status === 'active', role: a?.role ?? null, locationIds: a && !a.isAdmin ? a.locationIds : [], payroll: !!a?.payroll };
+      const a = u.status === 'active' ? accessFor({ username: u.email, role: u.role, restaurants: Array.isArray(u.restaurants) ? u.restaurants : [], superAdmin: u.superAdmin === true }, known) : null;
+      return { username: u.email, allegroRole: u.role, allegroActive: u.status === 'active', role: a?.role ?? null, superAdmin: !!a?.superAdmin, locationIds: a && !a.isAdmin ? a.locationIds : [], payroll: !!a?.payroll };
     })
     .sort((a, b) => (a.role || 'Z').localeCompare(b.role || 'Z') || a.username.localeCompare(b.username));
 }

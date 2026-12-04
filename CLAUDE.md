@@ -25,7 +25,8 @@ first time it appears.
 - JavaScript only, ES modules, JSX inside `.js` files (Vite + esbuild). No TypeScript, no Babel.
 - **The root `.env` points at the PRODUCTION MySQL** (`allegro` DB on DigitalOcean). Any write to it is a production
   change — ask the owner first. Joya HQ develops against a local MySQL through `hq/.env.local`.
-- Users and their rights live only in the root **`users.json`** (JSON files, not the DB — owner's decision).
+- Users and their rights live only in the root **`users.json`** (JSON files, not the DB — owner's decision). An admin with
+  `"superAdmin": true` is the super admin (2026-12-05: moti): the only one who may instruct the Joya CEO to change the HQ's behaviour.
 - Admin client changes go live only after the root `npm run build` (→ `dist/`); the server serves the prebuilt files.
 - Payroll calculation changes must stay in sync between the UI (`admin/client/pages/Shifts.js`) and the export path
   (`payroll.js`, `tlush.js`, the Micpal/Shiklulit import files). Ask before implementing such a change.
@@ -502,6 +503,8 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   history of the other chats on production"): the main menu = צ׳אט (`/chat`, every user, area 8) + Tools; the old area routes redirect;
   a floating chat button on every other page; the server accepts area 8 only. The 311 requests of areas 1–7 were exported to
   `/root/joya-ai-requests-areas-1-7-2026-12-05.json` on the droplet and deleted (the 7 of the GM chat, now the chat, stayed). No admin change.
+  **Super admin** (same day, owner): `users.json` admin `superAdmin: true` (moti); only the super admin changes the team rules / the CEO's
+  behaviour (`hq/src/access.js`, `ai.js` `checkRule`, the CEO prompt). Users removed the same day: eatalia, michael, matan.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

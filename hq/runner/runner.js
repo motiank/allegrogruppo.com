@@ -159,7 +159,7 @@ export function cleanPlan(plan) {
 }
 
 /** The user's access as the roster needs it (ctx.user = { role, payroll }). */
-const accessOf = (ctx) => ({ role: ctx.user?.role ?? null, isAdmin: ctx.user?.role === 'CHAIN_ADMIN', payroll: !!ctx.user?.payroll, accounting: ctx.user?.role === 'CHAIN_ADMIN' || ctx.user?.role === 'ACCOUNTANT' });
+const accessOf = (ctx) => ({ role: ctx.user?.role ?? null, isAdmin: ctx.user?.role === 'CHAIN_ADMIN', superAdmin: ctx.user?.role === 'CHAIN_ADMIN' && ctx.user?.superAdmin === true, payroll: !!ctx.user?.payroll, accounting: ctx.user?.role === 'CHAIN_ADMIN' || ctx.user?.role === 'ACCOUNTANT' });
 
 /**
  * Which team member answers (runner/team): the pure rules first (lib/teamRouter.js), then the model router when the

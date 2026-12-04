@@ -871,8 +871,10 @@ export async function teamRules(area = null) {
 }
 
 /** The planner's rule change → a checked proposal. Only the chain admin may change the team's rules. */
+// the team rules = how the HQ behaves: the super admin's alone (owner 2026-12-05); a plain admin gets this message in the answer
+const SUPER_ONLY = 'only the super admin can change how the HQ works (the team rules)';
 async function checkRule(access, rule, requestArea) {
-  if (!access.isAdmin) throw err('FORBIDDEN', 'only the chain admin can add or change the team rules');
+  if (!access.superAdmin) throw err('FORBIDDEN', SUPER_ONLY);
   const op = rule?.op;
   if (!['add', 'edit', 'remove'].includes(op)) throw err('BAD_REQUEST', 'unknown rule change');
   const all = await teamRules();
@@ -907,7 +909,7 @@ export function changeRules(list, p, by, at = new Date().toISOString()) {
 }
 
 async function applyRule(access, p) {
-  if (!access.isAdmin) throw err('FORBIDDEN', 'only the chain admin can add or change the team rules');
+  if (!access.superAdmin) throw err('FORBIDDEN', SUPER_ONLY);
   let saved = null;
   await updateConfig(TEAM_RULES, [], access.username, (list) => {
     const out = changeRules(list, p, access.username);
@@ -1236,7 +1238,7 @@ export async function buildContext(access, r) {
       ...(scope ? { scope } : {}),
       ...(r.context_kind === 'AREA' ? { area: AREAS[r.context_id] } : {}),
     },
-    user: { role: access.role, payroll: access.payroll },
+    user: { role: access.role, payroll: access.payroll, superAdmin: !!access.superAdmin },
     today,
     locations: locations.map((l) => ({ id: l.id, name: l.name, company: l.company?.label ?? null, companyKey: l.company?.key ?? null, active: l.active, isDemo: l.isDemo })),
     shifts: shifts.map((s) => ({ locationId: s.locationId, code: s.code, name: s.name, days: s.days, start: s.start, end: s.end })),

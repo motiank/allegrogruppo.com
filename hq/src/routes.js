@@ -101,6 +101,7 @@ r.get(
       username: a.username,
       role: a.role,
       isAdmin: a.isAdmin,
+      superAdmin: !!a.superAdmin,
       payroll: a.payroll,
       locations,
       demo: Object.fromEntries(locations.map((l) => [l.id, l.isDemo])),

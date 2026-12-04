@@ -52,6 +52,7 @@ export default {
   'joya.history': 'History',
   'joya.whoWhen': '{who} · {when}',
 
+  'joya.role.SUPER_ADMIN': 'Super admin (instructs the CEO)',
   'joya.role.CHAIN_ADMIN': 'Chain management',
   'joya.role.LOCATION_MANAGER': 'Restaurant manager',
 

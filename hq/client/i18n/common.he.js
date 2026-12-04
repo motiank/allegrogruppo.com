@@ -54,6 +54,7 @@ export default {
   'joya.whoWhen': '{who} · {when}',
 
   'joya.role.CHAIN_ADMIN': 'הנהלת רשת',
+  'joya.role.SUPER_ADMIN': 'סופר-אדמין (מנחה את המנכ"ל)',
   'joya.role.LOCATION_MANAGER': 'מנהל/ת סניף',
 
   'joya.nav.label': 'ניווט במטה ג׳ויה',

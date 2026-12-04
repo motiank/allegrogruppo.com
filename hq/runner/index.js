@@ -84,7 +84,7 @@ const models = (role) => {
 };
 const ceos = new Map();
 const ceo = (access) => {
-  const sig = MEMBER_IDS.filter((m) => memberAllowed(m, access)).join('+');
+  const sig = MEMBER_IDS.filter((m) => memberAllowed(m, access)).join('+') + (access.superAdmin ? '+super' : '');
   if (!ceos.has(sig)) ceos.set(sig, new TriageModel({ model: cfg.ceoModel, workDir: path.join(cfg.stateDir, `ceo-${sig}`), systemPrompt: ceoSystemPrompt(access), timeoutMs: 60_000 }));
   return ceos.get(sig);
 };

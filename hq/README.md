@@ -825,6 +825,10 @@ submenu. Every question goes there; the CEO decides who handles it. On every oth
 leads back to the chat. The old area links redirect to the chat. The history of the old area chats was deleted on production the same
 day (a JSON export of the rows is kept on the server).
 
+**The super admin** (2026-12-05, owner): an admin marked `"superAdmin": true` in the admin's users file. Only the super admin can
+instruct the CEO to change how the HQ behaves — a lasting team rule ("מעכשיו …"), a default, the way answers are written. Another admin
+who tries gets one line that only the super admin can change the team's behaviour; the rest of their question is answered as usual.
+
 ### Legal (משפטי) — the owners' court cases
 
 Main-menu area for the chain admin (owner 2026-11-18). The data is the legal archive in Google Drive — court papers from

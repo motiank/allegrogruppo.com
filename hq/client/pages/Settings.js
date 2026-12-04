@@ -45,7 +45,7 @@ function Users({ c }) {
         <Card
           key={u.username}
           title={<Term>{u.username}</Term>}
-          right={u.role ? <Badge tone={u.role === 'CHAIN_ADMIN' ? 'info' : 'muted'}>{t(`joya.role.${u.role}`)}</Badge> : <Badge>{t('joya.set.noAccess')}</Badge>}
+          right={u.role ? <Badge tone={u.role === 'CHAIN_ADMIN' ? 'info' : 'muted'}>{u.superAdmin ? t('joya.role.SUPER_ADMIN') : t(`joya.role.${u.role}`)}</Badge> : <Badge>{t('joya.set.noAccess')}</Badge>}
         >
           <Row label={t('joya.set.allegroRole')}>
             <Term>{u.allegroRole || '—'}</Term>

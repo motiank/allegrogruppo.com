@@ -517,6 +517,13 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   names 1–7 stay for the team rules' `area` and the eval contexts; `lib/teamRouter.js` `AREA_DEFAULT.CHAT = gm`; the shared prompt knows
   CHAT sets no default source. Production 2026-12-05: the 311 requests of areas 1–7 (Oct 26 – Dec 4) were exported to
   `/root/joya-ai-requests-areas-1-7-2026-12-05.json` on the droplet and deleted; the 7 of area 8 stayed.
+- **The super admin** (2026-12-05, owner: "add moti as a super admin — an admin that can instruct the CEO to change the behaviour of the
+  HQ"): a root `users.json` admin with `"superAdmin": true` (moti, id 8). `src/auth/session.js` `allegroUser` passes the flag,
+  `src/access.js` `accessFor` → `access.superAdmin` (admin only), `/joya/me` `superAdmin`, the users list `superAdmin` (Settings → Users
+  badge "סופר-אדמין"). Only the super admin changes how the HQ behaves: `ai.js` `checkRule` / `applyRule` refuse everyone else ("only the
+  super admin can change how the HQ works"); the runner's context `user.superAdmin`, the shared prompt plans a `rule` only for them, the
+  CEO's system prompt (per access, `+super` in the model key) accepts a behaviour instruction from the super admin as a gm task and tells
+  anyone else that only the super admin may change the team's behaviour. Everything else an admin can do is unchanged.
 - Planner eval: see the books (2026-11-07) for the latest run. Unit 34, runner 12, smoke 63 + 1 known failure ("the raised quantity
   moves the next recommendation" — a weighted median of 8 lists cannot move on one raised list; test/design
   mismatch, not a bug).
