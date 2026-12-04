@@ -10,6 +10,7 @@ const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.pa
 const sum = (rows, k) => rows.reduce((a, r) => a + (r[k] || 0), 0);
 // how far back to look for the balance before the period (the account may have quiet days)
 const OPENING_LOOKBACK_DAYS = 45;
+const STORED_MAX_DAYS = 800; // the admin's MAX_STORED_DAYS for /bank/transactions/stored
 const BY_DAY_MAX = 62;
 const SOURCE = 'bank files uploaded in Allegro (/bank/transactions/stored); as fresh as the last upload';
 
@@ -36,11 +37,14 @@ function byPeriod(days, by, from, to) {
 export async function bankSummary(companies, from, to, group = null) {
   const by = GROUPS.includes(group) ? group : null;
   const len = daysBetween(from, to) + 1;
-  const pFrom = addDays(from, -len);
+  // the previous period is as long as the asked one, but the admin serves at most STORED_MAX_DAYS in one request: a long
+  // period gets a shorter comparison (owner 2026-12-04: "from January 2025" failed with "date range is limited to 800 days")
+  const lookback = Math.max(Math.min(Math.max(len, OPENING_LOOKBACK_DAYS), STORED_MAX_DAYS - len), 0);
+  const pFrom = addDays(from, -Math.min(len, lookback));
   const out = [];
   let reason = null;
   for (const co of companies) {
-    const days = await sourceBank(co.key, addDays(from, -Math.max(len, OPENING_LOOKBACK_DAYS)), to, { group: 'day' });
+    const days = await sourceBank(co.key, addDays(from, -lookback), to, { group: 'day' });
     if (!days.available) {
       reason = days.reason;
       out.push({ company: co.label, companyKey: co.key, available: false });
@@ -87,7 +91,7 @@ export async function bankSummary(companies, from, to, group = null) {
   }
   return {
     period: { from, to },
-    comparedWith: { from: pFrom, to: addDays(from, -1) },
+    comparedWith: { from: pFrom, to: addDays(from, -1), ...(lookback < len ? { note: `the previous period is shorter than the asked one: the bank data is served ${STORED_MAX_DAYS} days at a time` } : {}) },
     source: SOURCE,
     note: 'moneyIn = credits (זכות), moneyOut = debits (חובה); a balance is the account balance at the end of that day; days with no transactions have no row',
     ...(reason ? { missing: reason } : {}),
@@ -100,8 +104,9 @@ export async function bankSummary(companies, from, to, group = null) {
  * לאומי), side = credit (in) | debit (out). The biggest first (or the newest, order 'date'), at most limit rows,
  * with the count and sums of all that match.
  */
-export async function bankTransactions(companies, from, to, { q = null, side = null, order = 'amount', limit = 30 } = {}) {
-  const max = Math.min(Math.max(Number(limit) || 30, 1), 100);
+export async function bankTransactions(companies, from, to, { q = null, side = null, order = 'amount', limit = 30, exportAll = false } = {}) {
+  // a file answer (export) takes every row — the sheet got only the 30 shown (owner 2026-12-04)
+  const max = exportAll ? Number.MAX_SAFE_INTEGER : Math.min(Math.max(Number(limit) || 30, 1), 100);
   const out = [];
   let reason = null;
   for (const co of companies) {

@@ -15,6 +15,9 @@ const MAX_RESULT_CHARS = 60_000;
 // keep = rows per list when the result is big (60); a file answer that is not shown in the chat keeps only 10
 function trimResults(results, keep = 60) {
   return results.map((r) => {
+    // a calc that failed has no result (only `error`): nothing to trim — JSON.stringify(undefined) is undefined and
+    // JSON.parse of that threw "Unexpected token u" and hid the calc's own error (owner 2026-12-04)
+    if (r.result === undefined) return r;
     const s = JSON.stringify(r.result ?? null);
     if (s.length <= MAX_RESULT_CHARS && keep >= 60) return r;
     return { ...r, result: JSON.parse(JSON.stringify(r.result, (k, v) => (Array.isArray(v) && v.length > keep ? [...v.slice(0, keep), `… ${v.length - keep} more rows (all of them are in the file)`] : v))) };

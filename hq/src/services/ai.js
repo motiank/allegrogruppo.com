@@ -482,7 +482,7 @@ export const CALCS = {
   bank_transactions: {
     params: '{ companyKeys?, from, to, q?: "text in the action or details, e.g. WOLT, מקס, ביטוח לאומי", side?: "credit" | "debit", order?: "amount" | "date", limit? }',
     about: 'single bank transactions (biggest or newest first) with their count and sums; filter by text and money in/out. Chain admin only',
-    run: async (a, p) => bank.bankTransactions(await bankCompanies(a, p), ...range(p), { q: p.q, side: p.side, order: p.order, limit: p.limit }),
+    run: async (a, p) => bank.bankTransactions(await bankCompanies(a, p), ...range(p), { q: p.q, side: p.side, order: p.order, limit: p.limit, exportAll: p.export === true }),
   },
   sales_by_dish: { params: '{ locationIds?, from, to, limit? }', about: 'units and revenue per dish vs the previous period', run: (a, p) => analytics.salesByDish(locs(a, p), ...range(p), p.limit) },
   sales_anomalies: { params: '{ locationIds?, from, to }', about: 'days with unusual revenue vs the same weekday of the 8 weeks before, and missing days', run: (a, p) => analytics.anomalies(locs(a, p), ...range(p)) },
