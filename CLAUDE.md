@@ -467,6 +467,11 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   and Node 18 threw that message, hiding the calc's own error. Fixed: a result-less calc is left as it is; `bank_summary` keeps the admin's
   800-day window (the comparison period shrinks, `comparedWith.note`); a file of `bank_transactions` takes every row (the sheet had held only
   the 30 shown). Deployed 2026-12-04 (`d03d219`: pull, `joya-hq` + `joya-runner` restarted, no build).
+- **"Tools" submenu in Joya's main menu** (2026-12-04, owner: "a sub menu: tools; move all the pages we've built so far; not part of the
+  sections like bank, bookkeeping"): the main menu keeps the chat areas (מלאי ורכש, כח אדם, ביצועים; admin: מנכ"ל, בנק, הנהלת חשבונות);
+  "כלים" (chain admin, `navGroups` in `hq/client/JoyaApp.js`, folded unless the open page is one of them) holds תנועות בנק, דוח התאמת בנק
+  מפורט, התאמת כרטסת, תשלומים, שיקים לפרעון, ארכיון חשבוניות, מעקב חשבוניות ספקים, משפטי, מערכת. The highlighted item is the longest
+  matching path (`activeItem`), so /bank/lines no longer lights "בנק" too. Deployed 2026-12-04 (`473d43e`: pull, hq build, `joya-hq` restarted).
 - **The AI team in Joya HQ** (2026-12-03, owner: "extend the team: a GM, an accounting team — CPA, accountant, payroll accountant —
   experts in the Israeli rules, a legal team — criminal, business and tax law; best results and the most efficient token usage, use
   the models with care"): the one analyst became five members (`hq/runner/team/`), the question's words choose the member
