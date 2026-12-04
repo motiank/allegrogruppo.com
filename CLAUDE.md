@@ -456,7 +456,9 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   company's `bank_accounts`) and `archive` (the scanned picture alone; its date = the bank day); the earliest day wins, Hashavshevet on
   a tie; the books' `state` is untouched. So Joya's שקלפ page and chat show נפרע the moment the bank update ran. The שקלפ day card's
   lists (cheques, standing orders, planned payments) are tables with the copy / Excel / Google Sheet icons. Tests
-  `scripts/test_cheque_archive.js`, `test_finance_api.js` (`/cheques/all` now reads two pages: the archive passed 5,000 rows).
+  `scripts/test_cheque_archive.js`, `test_finance_api.js` (`/cheques/all` now reads two pages: the archive passed 5,000 rows). Deployed
+  2026-12-04 (`77816b1`: pull, hq build, `allegro-admin`, `joya-hq` + `joya-runner` restarted; on the droplet the 22 cheques due 3/12: 12 paid by
+  the bank file, 1 by the picture alone, 9 not paid yet).
 - **The AI team in Joya HQ** (2026-12-03, owner: "extend the team: a GM, an accounting team — CPA, accountant, payroll accountant —
   experts in the Israeli rules, a legal team — criminal, business and tax law; best results and the most efficient token usage, use
   the models with care"): the one analyst became five members (`hq/runner/team/`), the question's words choose the member
