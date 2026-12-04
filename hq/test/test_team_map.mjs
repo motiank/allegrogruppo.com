@@ -19,7 +19,7 @@ test('the answer names every member, in both languages, and the members of the a
     const text = teamMapAnswer(lang, { isAdmin: true });
     for (const id of MEMBER_IDS) assert.ok(text.includes(MEMBERS[id].badge[lang]), `${lang}: ${id}`);
     assert.ok(/\| --- \|/.test(text), 'one Markdown table');
-    assert.ok(text.includes('Opus') && text.includes('Sonnet') && text.includes('Haiku'), 'the models are named');
+    assert.ok(text.includes('Opus') && text.includes('Sonnet'), 'the models are named');
   }
   const manager = teamMapAnswer('he', { isAdmin: false, payroll: true });
   const mine = manager.split('\n').find((l) => l.startsWith('לפי ההרשאות שלך'));

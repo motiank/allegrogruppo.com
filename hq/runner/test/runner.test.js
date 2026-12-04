@@ -214,6 +214,7 @@ function livePool() {
   const made = [];
   const pool = new ChatSessions({
     maxSessions: 2,
+    withWriter: false, // the CEO flow (2026-12-05): a live session is the member's planner alone
     makeModel: (role) => {
       const m = { role, alive: true, contextTokens: 0, calls: [], close() { this.alive = false; }, async call(prompt) { this.calls.push(prompt); return { text: role === 'plan' ? '{"calcs":[{"calc":"trial_balance","params":{}}]}' : 'חובה 298,000' }; } };
       made.push(m);
@@ -226,26 +227,25 @@ await t('live session: the second question goes to the same processes, with only
   const state = { answered: [], history: [{ question: 'old', calcs: [] }] };
   const hub = liveHub(state);
   const { pool, made } = livePool();
-  await handle({ id: 10, hub, planner: model('x'), writer: model('x'), sessions: pool, log: {} });
-  await handle({ id: 11, hub, planner: model('x'), writer: model('x'), sessions: pool, log: {} });
-  assert.equal(made.length, 2); // one planner, one writer
-  const [planner, writer] = made;
+  await handle({ id: 10, hub, planner: model('x'), writer: model('חובה 298,000'), sessions: pool, log: {} });
+  await handle({ id: 11, hub, planner: model('x'), writer: model('חובה 298,000'), sessions: pool, log: {} });
+  assert.equal(made.length, 1); // one live planner; the Writer is a one-time call
+  const [planner] = made;
   assert.equal(planner.calls.length, 2);
   assert.ok(planner.calls[0].includes('<history>') && planner.calls[0].includes('trial_balance'));
   assert.ok(!planner.calls[1].includes('<history>'));
   assert.ok(planner.calls[1].includes('"sameAsBefore"') && !planner.calls[1].includes('"calculations":['));
   assert.ok(planner.calls[1].includes('q11'));
   assert.ok(planner.calls[1].includes('<previous_answer>') && planner.calls[1].includes('298,000'));
-  assert.equal(writer.calls.length, 2);
   assert.deepEqual(state.answered, [10, 11]);
 });
 await t('live session: a number of an earlier result of the conversation is known', async () => {
   const state = { answered: [] };
   const hub = liveHub(state);
   const { pool } = livePool();
-  await handle({ id: 20, hub, planner: model('x'), writer: model('x'), sessions: pool, log: {} });
+  await handle({ id: 20, hub, planner: model('x'), writer: model('חובה 298,000'), sessions: pool, log: {} });
   state.debit = 5; // the second question's results no longer have 298,000
-  const out = await handle({ id: 21, hub, planner: model('x'), writer: model('x'), sessions: pool, log: {} });
+  const out = await handle({ id: 21, hub, planner: model('x'), writer: model('חובה 298,000'), sessions: pool, log: {} });
   assert.deepEqual(out.unverified, []);
 });
 await t('live session: a deleted or re-asked question starts a new session', async () => {
@@ -256,9 +256,9 @@ await t('live session: a deleted or re-asked question starts a new session', asy
   await handle({ id: 31, hub, planner: model('x'), writer: model('x'), sessions: pool, log: {} });
   state.answered = [30]; // 31 deleted
   await handle({ id: 32, hub, planner: model('x'), writer: model('x'), sessions: pool, log: {} });
-  assert.equal(made.length, 4);
+  assert.equal(made.length, 2);
   assert.equal(made[0].alive, false);
-  assert.ok(made[2].calls[0].includes('"calculations":[')); // the new session gets the full context
+  assert.ok(made[1].calls[0].includes('"calculations":[')); // the new session gets the full context
 });
 await t('live session pool: idle sessions close, the oldest idle one makes room', async () => {
   let now = 0;
@@ -318,14 +318,21 @@ function teamHub({ question, area = null, user = { role: 'CHAIN_ADMIN', payroll:
     },
   };
 }
-function fakeTeam({ planText = '{"calcs":[]}', writeText = 'תשובה', adviceText = 'חוות דעת', routeText = null, allowed = true } = {}) {
+function fakeTeam({ planText = '{"calcs":[]}', writeText = 'תשובה', adviceText = 'חוות דעת', routeText = null, ceoText = null, mergeText = '{"drop":[],"next":[],"note":null}', allowed = true } = {}) {
   const made = {};
-  const mk = (name, text) => ({ name, calls: [], async call(prompt) { this.calls.push(prompt); return { text, costUsd: 0.01, model: name, inputTokens: 10, outputTokens: 5 }; } });
+  const mk = (name, text) => ({ name, calls: [], async call(prompt) { this.calls.push(prompt); return { text: typeof text === 'function' ? text(prompt) : text, costUsd: 0.01, model: name, inputTokens: 10, outputTokens: 5 }; } });
   return {
     made,
     models(role) {
       made[role] ??= { planner: mk(`plan-${role}`, planText), writer: mk(`write-${role}`, writeText), version: `v-${role}` };
       return made[role];
+    },
+    // the CEO (the CEO flow, 2026-12-05): the same model answers the triage and the merge
+    ceo: ceoText ? () => (made.ceo ??= mk('ceo', (prompt) => (prompt.startsWith('Round') ? mergeText : ceoText))) : null,
+    writerFor(members) {
+      const k = `writer-${[...new Set(members)].sort().join('+')}`;
+      made[k] ??= Object.assign(mk(k, writeText), { version: 'w-1' });
+      return made[k];
     },
     router: routeText ? mk('haiku', routeText) : null,
     advisor(depth, role, spec) {
@@ -379,10 +386,11 @@ await t('team: an assessment = the data answer, then the opinion on it (results 
   const team = fakeTeam({ planText: '{"calcs":[{"calc":"employees","params":{}}]}', writeText: 'השכר 6,500 ₪.', adviceText: 'מגיע לו 13,000 ₪ (= 2 × 6,500) — ואולי 9,999.' });
   const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
   const adv = team.made['advice-assess-payroll'];
-  assert.ok(adv.calls[0].includes('ASSESSMENT') && adv.calls[0].includes('<results>') && adv.calls[0].includes('<data_answer>') && adv.calls[0].includes('השכר 6,500'));
+  assert.ok(adv.calls[0].includes('ASSESSMENT') && adv.calls[0].includes('<results>') && adv.calls[0].includes('"wage":6500') && adv.calls[0].includes('written by the Writer after'));
   const a = answerPosted(hub);
-  assert.ok(a.answer.startsWith('השכר 6,500 ₪.\n\nהערכת חשב/ת השכר:'));
-  assert.deepEqual(a.meta.models.map((m) => m.step), ['plan', 'write', 'advice']);
+  assert.ok(a.answer.startsWith('השכר 6,500 ₪.\n\nהערכת חשב/ת השכר:'), a.answer);
+  assert.deepEqual(a.meta.models.map((m) => m.step), ['plan', 'advice', 'write']);
+  assert.ok(team.made['writer-payroll'].calls[0].includes('<tasks>') && team.made['writer-payroll'].calls[0].includes('"opinion"'));
   assert.ok(out.unverified.includes('9,999') && !out.unverified.includes('13,000'));
 });
 
@@ -439,8 +447,95 @@ await t('team: live sessions are per chat AND member (the key carries the role, 
   });
   const team = fakeTeam();
   await handle({ id: 50, hub, planner: model('x'), writer: model('x'), sessions: pool, log: {}, team });
-  assert.deepEqual(roles, ['plan:gm', 'write:gm']); // "q50" has no domain word, the hub's chat has no area → the router is null → the GM
+  assert.deepEqual(roles, ['plan:gm', 'write:gm']); // "q50" has no domain word, the hub's chat has no area → the router is null → the GM (this pool still makes a writer)
   assert.ok(pool.sessions.has('u:AREA:5:-:gm'));
+});
+
+
+// ---------------------------------------------------------------- the CEO flow (owner 2026-12-05)
+console.log('the CEO flow');
+const stepsOf = (hub) => answerPosted(hub).meta.models.map((m) => m.step);
+
+await t('CEO: a clarification goes back to the user at once — no task, no compute, meta.team.mode clarify', async () => {
+  const hub = teamHub({ question: 'כמה שילמנו לו?' });
+  const team = fakeTeam({ ceoText: '{"clarify":"למי הכוונה — לאיזה ספק או עובד?","tasks":[],"note":null}' });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.clarify, 'למי הכוונה — לאיזה ספק או עובד?');
+  assert.ok(!hub.calls.some(([, p]) => p.endsWith('/compute')));
+  const a = answerPosted(hub);
+  assert.equal(a.answer, 'למי הכוונה — לאיזה ספק או עובד?');
+  assert.deepEqual([a.meta.team.role, a.meta.team.mode, a.meta.team.by], ['ceo', 'clarify', 'ceo']);
+  assert.deepEqual(stepsOf(hub), ['ceo']);
+  assert.ok(team.made.ceo.calls[0].includes('<request>') && team.made.ceo.calls[0].includes('The word rules suggest the member "gm"'));
+});
+
+await t('CEO: never two clarifications in a row — after its own clarification the CEO\'s tasks (or the word rules) answer', async () => {
+  const hub = teamHub({ question: 'ספק', history: [{ question: 'כמה שילמנו לו?', calcs: [], role: 'ceo', answer: 'למי הכוונה?' }] });
+  const team = fakeTeam({ ceoText: '{"clarify":"עדיין לא ברור","tasks":[]}' });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.answered, true);
+  assert.equal(out.clarify, undefined);
+  assert.equal(out.route.role, 'bookkeeper'); // the word rules' task
+  assert.equal(answerPosted(hub).meta.team.afterClarify, true);
+});
+
+await t('CEO: two tasks run in parallel, the computes are kept together (merge), the CEO merges, the Writer gets every task and the tagged results', async () => {
+  const hub = teamHub({ question: 'מה עלות השכר מול המכירות בנובמבר והאם זה סביר מבחינת מס?', results: [{ calc: 'employees', params: { from: '2026-11-01' }, result: { wage: 6500 } }] });
+  const ceoText = '{"clarify":null,"tasks":[{"id":1,"member":"analyst","task":"עלות שכר מול מכירות נובמבר 2026, כל הסניפים","mode":"data"},{"id":2,"member":"cpa","task":"האם היחס סביר מבחינת מס","mode":"both","depth":"assess"}],"note":"להתחיל ביחס"}';
+  const team = fakeTeam({ ceoText, mergeText: '{"drop":[],"next":[],"note":"לציין שהספרים לא מלאים"}', planText: '{"calcs":[{"calc":"employees","params":{"from":"2026-11-01"}}]}', writeText: 'היחס 34%.', adviceText: 'סביר.' });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.answered, true);
+  const computes = hub.calls.filter(([, p]) => p.endsWith('/compute')).map((c) => c[2].merge);
+  assert.deepEqual(computes, [false, true]);
+  const steps = stepsOf(hub);
+  assert.deepEqual([steps[0], steps.at(-2), steps.at(-1)], ['ceo', 'merge', 'write']);
+  assert.deepEqual(steps.filter((s) => s === 'plan').length, 2);
+  assert.ok(steps.includes('advice'));
+  // the planners got their TASK as the question and the user's words in <task>
+  assert.ok(team.made.analyst.planner.calls[0].includes('עלות שכר מול מכירות נובמבר 2026') && team.made.analyst.planner.calls[0].includes('<task>'));
+  const w = team.made['writer-analyst+cpa'];
+  assert.ok(w.calls[0].includes('<tasks>') && w.calls[0].includes('"member":"analyst"') && w.calls[0].includes('"member":"cpa"'));
+  assert.ok(w.calls[0].includes('<ceo_note>') && w.calls[0].includes('להתחיל ביחס') && w.calls[0].includes('לציין שהספרים לא מלאים'));
+  assert.ok(w.calls[0].includes('"task":1')); // results tagged with their task; the same calc of both tasks is kept once
+  const a = answerPosted(hub);
+  assert.deepEqual(a.meta.team.members, ['analyst', 'cpa']);
+  assert.deepEqual([a.meta.team.role, a.meta.team.mode, a.meta.team.rounds], ['ceo', 'both', 1]);
+  assert.equal(a.meta.team.badge, 'מנכ"ל עם אנליסט/ית, רו"ח');
+  assert.ok(a.answer.startsWith('היחס 34%.') && a.answer.includes('הערכת רו"ח:\nסביר.'));
+  assert.ok(team.made.ceo.calls[1].startsWith('Round 1') && team.made.ceo.calls[1].includes('<outcomes>'));
+});
+
+await t('CEO: the merge can drop a task and order a second round; a task that fails does not fail the answer', async () => {
+  const hub = teamHub({ question: 'מה קרה החודש?' });
+  let n = 0;
+  const ceoText = '{"tasks":[{"id":1,"member":"analyst","task":"מכירות החודש","mode":"data"},{"id":2,"member":"bookkeeper","task":"תנועות בנק","mode":"data"}]}';
+  const team = fakeTeam({ ceoText, mergeText: (p) => (p.startsWith('Round 1') ? '{"drop":[2],"next":[{"member":"payroll","task":"שעות עבודה החודש","mode":"data"}],"note":"בלי הבנק"}' : '{"drop":[],"next":[]}'), planText: () => (++n === 2 ? 'not json' : '{"calcs":[]}') });
+  team.ceo = () => (team.made.ceo ??= { calls: [], async call(prompt) { this.calls.push(prompt); return { text: prompt.startsWith('Round') ? team.mergeText?.(prompt) ?? '{"drop":[2],"next":[{"member":"payroll","task":"שעות עבודה החודש","mode":"data"}],"note":"בלי הבנק"}' : ceoText, costUsd: 0.01, model: 'ceo' }; } });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.answered, true);
+  const a = answerPosted(hub);
+  assert.equal(a.meta.team.rounds, 2);
+  assert.deepEqual(a.meta.team.members, ['analyst', 'payroll']); // the bookkeeper's task was dropped
+  assert.ok(a.meta.team.failedTasks == null || Array.isArray(a.meta.team.failedTasks));
+  assert.equal(stepsOf(hub).filter((s) => s === 'merge').length, 1); // the last round is not merged (nothing after it)
+  assert.ok(team.made['writer-analyst+payroll'].calls[0].includes('בלי הבנק'));
+});
+
+await t('CEO: a task whose planner never answers JSON fails alone; when every task fails the request fails cleanly', async () => {
+  const hub = teamHub({ question: 'כמה מכרנו אתמול' });
+  const team = fakeTeam({ ceoText: '{"tasks":[{"id":1,"member":"analyst","task":"מכירות אתמול","mode":"data"}]}', planText: 'no json here' });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.failed, true);
+  assert.equal(answerPosted(hub).failed, true);
+});
+
+await t('CEO: the CEO fails → the word rules make the one task and the answer still comes', async () => {
+  const hub = teamHub({ question: 'כמה עובדים פעילים יש ברעננה' });
+  const team = fakeTeam({ ceoText: 'garbage' });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.route.role, 'payroll');
+  assert.equal(out.route.by, 'rules'); // garbage from the CEO → the word rules' task
+  assert.deepEqual(stepsOf(hub), ['ceo', 'plan', 'write']);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

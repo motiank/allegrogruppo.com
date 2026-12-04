@@ -1286,7 +1286,9 @@ export const CHANGE_FORMATS = {
  * Run the model's plan: calculations with the user's access, and validation of the
  * proposed change. Errors are returned per calculation (the model can explain them).
  */
-export async function compute(id, { calcs = [], ops = null, whatIf = null, rule = null, payments: paymentOps = null, file = null }) {
+// merge (the CEO flow, 2026-12-05): this compute is one task of several — its results are ADDED to the ones already stored, and a
+// proposal is kept only when the request has none yet (one change per answer)
+export async function compute(id, { calcs = [], ops = null, whatIf = null, rule = null, payments: paymentOps = null, file = null, merge = false }) {
   const { r, access: user } = await requestAccess(id);
   const scope = await scopeOf(user, r);
   const access = scope?.locationIds.length ? { ...user, scopeIds: scope.locationIds } : user;
@@ -1355,10 +1357,16 @@ export async function compute(id, { calcs = [], ops = null, whatIf = null, rule 
   }
   // the file stays with the request (meta_json.file; answer() keeps it) — the chat shows the link under the answer
   const meta = parseJson(r.meta_json) || {};
+  const prevResults = merge ? parseJson(r.calcs_json) || [] : [];
+  const prevProposal = merge && r.proposal_json ? r.proposal_json : null;
+  if (prevProposal && proposal) {
+    proposalError = { code: 'ONE_PROPOSAL', message: 'another task of this answer already proposed a change; this one was not kept' };
+    proposal = null;
+  }
   await q(`UPDATE joya_ai_requests SET calcs_json=:c, proposal_json=:p, proposal_status=:s, meta_json=:m WHERE id=:id`, {
-    c: JSON.stringify(results),
-    p: proposal ? JSON.stringify(proposal) : null,
-    s: proposal ? 'PENDING' : null,
+    c: JSON.stringify([...prevResults, ...results]),
+    p: prevProposal ? prevProposal : proposal ? JSON.stringify(proposal) : null,
+    s: prevProposal ? r.proposal_status : proposal ? 'PENDING' : null,
     m: JSON.stringify({ ...meta, ...(made ? { file: made } : {}), ...(fileError ? { fileError } : {}) }),
     id,
   });

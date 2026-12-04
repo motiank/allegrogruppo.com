@@ -63,7 +63,9 @@ export default function TeamMap() {
   const ex = { x: Math.min(...experts.map((b) => b.x)), w: Math.max(...experts.map((b) => b.x)) + bw - Math.min(...experts.map((b) => b.x)) };
   const dataY = 262;
   const adviceY = 318;
-  const answerY = 376;
+  const mergeY = 374;
+  const writerY = 426;
+  const answerY = 480;
 
   return (
     <div className={c.wrap} dir={dir}>
@@ -120,8 +122,12 @@ export default function TeamMap() {
         {/* the assessment step: the experts only */}
         <Arrow x1={ex.x + ex.w / 2} y1={dataY + 44} x2={ex.x + ex.w / 2} y2={adviceY - 2} />
         <Box x={ex.x} y={adviceY} w={ex.w} h={44} a={t('joya.teamMap.advice')} b={t('joya.teamMap.adviceSub')} stroke={blue} />
-        {/* the answer */}
-        <Arrow x1={W / 2} y1={adviceY + 44} x2={W / 2} y2={answerY - 2} />
+        {/* the CEO collects and merges, the Writer composes, the answer (the CEO flow, 2026-12-05) */}
+        <Arrow x1={W / 2} y1={adviceY + 44} x2={W / 2} y2={mergeY - 2} />
+        <Box x={W / 2 - 170} y={mergeY} w={340} h={44} a={t('joya.teamMap.merge')} b={t('joya.teamMap.mergeSub')} dash />
+        <Arrow x1={W / 2} y1={mergeY + 44} x2={W / 2} y2={writerY - 2} />
+        <Box x={W / 2 - 170} y={writerY} w={340} h={44} a={t('joya.teamMap.writer')} b={t('joya.teamMap.writerSub')} />
+        <Arrow x1={W / 2} y1={writerY + 44} x2={W / 2} y2={answerY - 2} />
         <Box x={W / 2 - 150} y={answerY} w={300} h={36} a={t('joya.teamMap.answer')} bold />
       </svg>
       <div className={c.legend}>{t('joya.teamMap.legend')}</div>

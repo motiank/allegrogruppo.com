@@ -490,6 +490,23 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   rules, 98% agreement; the analyst takes 61 of the stored questions (the GM none). Eval of the analyst's fixtures the same day: `g-*`
   45/45, `p-*` 25/25, `s-*` 33/33, `h-*` 6/6, `o-*` 7/7 (one fix on the way: "why did income fall" → sales_summary once on the later
   period, nothing else — the analytics part says so now). Tests `test/test_team_router.mjs`, `test_team_map.mjs`.
+  **The CEO flow** (2026-12-05, owner: "the CEO accepts the user prompt, is familiar with the chat history, his goal is to address the user
+  request; analyses it against the history and can prompt the user for clarification or missing data; assembles the relevant team
+  members — a task per member — sends them to work, waits no more than 1 minute, collects and merges, removes redundant answers, can
+  decide on another run; sends the complete data to the Writer, a new agent that organizes the answer clearly"): `runner/runner.js`
+  `handle` = CEO triage (`runner/team/ceo.js`: `ceoSystemPrompt(access)` lists only the members the user may ask; `ceoPrompt` = history +
+  scope + request + the word rules' hint; `normalizeTriage`; JSON `{ clarify, tasks[], note }`) → a clarification posted at once
+  (`meta.team` role `ceo`, mode `clarify`; never twice in a row — the history's last role `ceo` blocks it) → `runTask` per task in parallel
+  under 60 s (`withDeadline`; the member's plan with `request.question` = the task and the user's words in `<task>`, compute with
+  `merge: true` from the second task on — `ai.js` `compute` appends the results and keeps the first proposal — the expert's assessment
+  on the results, before the Writer) → the CEO's merge (`mergePrompt` / `normalizeMerge`: drop, next ≤ 3, note; only when > 1 task or
+  a failure; `MAX_ROUNDS` 2) → the Writer (`runner/team/writer.js` `writerPromptFor(members)`: SHARED + `WRITER_RULES` + the members'
+  WRITE parts, one TriageModel per set; `<tasks>`, results tagged by task, `<ceo_note>`); a single pure explanation skips the Writer;
+  the runner appends a missing assessment title / closing line; all tasks failed → the request fails. `session.js` `withWriter: false`
+  (planner-only live sessions) + `setLastAnswer`. `index.js`: `ceo(access)` per allowed-member set (`JOYA_CEO_MODEL`, sonnet, thinking
+  off), `writerFor(members)`, no Haiku router. Badge: the member, or "מנכ"ל עם אנליסט/ית, רו"ח"; modes `clarify`; steps `ceo` / `merge`
+  on the team card; the team map text and drawing show the flow. Live check of the triage 2026-12-05: 5 of 5 sensible (see
+  `runner/README.md`). Tests `npm run test:runner` (34). Needs an hq build + `joya-hq` (compute) + `joya-runner` restart.
 - Planner eval: see the books (2026-11-07) for the latest run. Unit 34, runner 12, smoke 63 + 1 known failure ("the raised quantity
   moves the next recommendation" — a weighted median of 8 lists cannot move on one raised list; test/design
   mismatch, not a bug).

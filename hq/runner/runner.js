@@ -1,12 +1,15 @@
-// One request, start to finish: context → plan (model) → compute (joya-hq) → write (model)
-// → check the numbers → answer (joya-hq). Separate from index.js so tests can drive it with
-// a fake model and a fake hub.
+// One request, start to finish (owner 2026-12-05, the CEO flow): context → the CEO's triage (model: clarify, or a task per team
+// member) → the tasks in parallel, each = the member's plan (model) → compute (joya-hq) → the expert's assessment (model) when
+// asked, under a 60-second limit → the CEO's merge (model: drop duplicates, one more round at most) → the Writer (model) → check the
+// numbers → answer (joya-hq). Separate from index.js so tests can drive it with a fake model and a fake hub; without a team the
+// given planner and writer do everything (one task, by the word rules).
 import { unverifiedNumbers } from './verify.js';
 import { fillTotals, floorMoney } from '../lib/answerTables.js';
 import { routeByRules, normalizeRoute } from '../lib/teamRouter.js';
 import { roleAllowed, calcsFor, badgeOf, roleOf } from './team/roster.js';
 import { advicePrompt, formatOpinion } from './team/advisor.js';
 import { routerPrompt } from './team/router.js';
+import { ceoPrompt, normalizeTriage, taskFromRoute, mergePrompt, normalizeMerge, MAX_ROUNDS, TASK_TIMEOUT_MS } from './team/ceo.js';
 
 const GM_ROUTE = { role: 'gm', mode: 'data', depth: null, speciality: null, adviser: null, teams: ['management'], by: 'default' };
 
@@ -94,9 +97,11 @@ const cut = (t) => (t.length > PREVIOUS_ANSWER_CHARS ? `${t.slice(0, PREVIOUS_AN
 
 // live: { sent, first, previousAnswer } — a live session: only the changed context; the history only in its first message
 export function planPrompt(ctx, live = null) {
-  const { teamRules, history, chat, ...data } = ctx;
+  const { teamRules, history, chat, task, ...data } = ctx;
   return [
     'Plan the answer to this request. Reply with the JSON object only.',
+    // the CEO flow: request.question is the member's TASK (written by the CEO); the user's own words are here for the names and dates
+    ...(task ? ['<task>', `This is one task of the team's answer, given to you by the CEO. request.question is your task. The user's own question was: ${JSON.stringify(task.userQuestion)}`, '</task>'] : []),
     ...rulesBlock(ctx),
     ...(!live || live.first ? historyBlock(ctx) : []),
     // a live session: the answer the user got for the previous message (the planner did not see it)
@@ -108,7 +113,8 @@ export function planPrompt(ctx, live = null) {
   ].join('\n');
 }
 
-export function writePrompt(ctx, computed, plan, live = null) {
+// tasks (the CEO flow): the team's tasks this answer is written from — member, task, the expert's assessment, a failure
+export function writePrompt(ctx, computed, plan, live = null, { tasks = null } = {}) {
   const parts = [
     `request.lang = ${ctx.request.lang}`,
     ...rulesBlock(ctx),
@@ -116,6 +122,7 @@ export function writePrompt(ctx, computed, plan, live = null) {
     '<request>',
     JSON.stringify({ question: ctx.request.question, contextKind: ctx.request.contextKind, today: ctx.today }),
     '</request>',
+    ...(tasks?.length ? ['<tasks>', JSON.stringify(tasks.map((o) => ({ id: o.task.id, member: o.task.member, task: o.task.task, ...(o.opinion ? { opinion: o.opinion } : {}), ...(o.error ? { failed: o.error } : {}) }))), '</tasks>'] : []),
     ...scopeBlock(ctx),
     '<context>',
     contextJson({ locations: ctx.locations, roles: ctx.roles, shifts: ctx.shifts, object: ctx.object }, live?.sent),
@@ -130,6 +137,7 @@ export function writePrompt(ctx, computed, plan, live = null) {
   if (computed.file) parts.push('<file>', JSON.stringify({ kind: computed.file.kind, name: computed.file.name, rows: computed.file.rows, tabs: computed.file.tabs, show: computed.file.show }), '</file>');
   if (computed.fileError) parts.push('<file_error>', JSON.stringify(computed.fileError), '</file_error>');
   if (plan.note) parts.push(`planner note: ${plan.note}`);
+  if (plan.ceoNote) parts.push('<ceo_note>', plan.ceoNote, '</ceo_note>');
   parts.push('Write the answer now (plain text, with a table only as the rules say).');
   return parts.join('\n');
 }
@@ -184,16 +192,29 @@ export async function decideRoute(ctx, team = null) {
   return { route, step };
 }
 
+/** A promise with a time limit: the model may go on, the request does not wait for it (owner 2026-12-05: "no more than 1 minute"). */
+function withDeadline(promise, ms, what) {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} did not answer within ${Math.round(ms / 1000)} s`)), Math.max(ms, 1));
+  });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+}
+
+const stepOf = (name, r, t0, extra = {}) => ({ step: name, model: r.model ?? null, costUsd: r.costUsd ?? 0, inputTokens: r.inputTokens ?? null, outputTokens: r.outputTokens ?? null, ms: Date.now() - t0, ...extra });
+const CEO_TIMEOUT_MS = 60_000;
+
 /**
  * @param {object} p
  * @param {number} p.id
  * @param {object} p.hub      { get(path), post(path, body) } → parsed JSON
- * @param {object} p.planner  { call(prompt) → { text } } — one-time calls (the GM's, used when no team is given)
- * @param {object} p.writer   { call(prompt) → { text } }
- * @param {object} [p.sessions]  ChatSessions (session.js): the live sessions; without it every call is one-time
+ * @param {object} p.planner  { call(prompt) → { text } } — the planner of every task when no team is given (the runner test)
+ * @param {object} p.writer   { call(prompt) → { text } } — the writer when no team is given
+ * @param {object} [p.sessions]  ChatSessions (session.js): the live planner sessions; without it every call is one-time
  * @param {string} [p.instructionsVersion]  stored with the answer (the team gives each member its own)
- * @param {object} [p.team]   the AI team (index.js): { models(role) → { planner, writer, version }, router, advisor(depth, role,
- *   speciality) → model, adviceAllowed(user) → boolean, log }; without it the GM answers everything (the runner test)
+ * @param {object} [p.team]   the AI team (index.js): { models(role) → { planner, version }, ceo(access) → model, writerFor(members) →
+ *   { call, version }, advisor(depth, role, speciality) → model, adviceAllowed(ctx) → boolean, router?, log }; without `ceo` the word
+ *   rules make the one task (the old flow), without `advisor` every task is data only
  */
 export async function handle({ id, hub, planner, writer, sessions = null, log = console, instructionsVersion = null, team = null }) {
   const started = Date.now();
@@ -201,32 +222,160 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
   if (!claimed?.claimed) return { skipped: true };
   try {
     const ctx = await hub.get(`/joya/ai/runner/${id}/context`);
-    const { route, step } = await decideRoute(ctx, team);
-    const steps = step ? [step] : [];
-    let pl = planner;
-    let wr = writer;
-    let version = instructionsVersion;
-    if (team) {
-      const m = team.models(route.role);
-      pl = m.planner;
-      wr = m.writer;
-      version = m.version ?? version;
+    const access = accessOf(ctx);
+    const question = ctx.request?.question || '';
+    const steps = [];
+    let cost = 0;
+    const add = (name, r, t0, extra) => {
+      steps.push(stepOf(name, r, t0, extra));
+      cost += r.costUsd ?? 0;
+    };
+    // 1. the word rules: the CEO's hint, and the whole task when there is no CEO (or the CEO fails)
+    const { route: hint, step: routeStep } = await decideRoute(ctx, team && !team.ceo ? team : null);
+    if (routeStep) {
+      steps.push(routeStep);
+      cost += routeStep.costUsd ?? 0;
     }
-    const base = { id, ctx, hub, log, instructionsVersion: version, started, team, route, steps };
-    if (!sessions || !ctx.chat?.key) return await answerOne({ ...base, planner: pl, writer: wr });
-    // the questions of one chat go one after the other through its live session — one session per chat AND member
-    const chat = { ...ctx.chat, key: `${ctx.chat.key}:${route.role}`, role: route.role };
-    return await sessions.run(chat.key, async () => {
-      const s = sessions.open(chat, id);
-      if (!s) return answerOne({ ...base, planner: pl, writer: wr });
-      let out;
+    const fallback = taskFromRoute(hint, question);
+    // 2. the CEO's triage: a clarification, or the tasks
+    let triage = { clarify: null, tasks: [fallback], note: null, by: hint.by || 'rules' };
+    const history = Array.isArray(ctx.history) ? ctx.history : [];
+    const lastRole = history.length ? history[history.length - 1].role || null : null;
+    if (team?.ceo) {
+      const t0 = Date.now();
       try {
-        out = await answerOne({ ...base, planner: s.planner, writer: s.writer, live: s });
-      } finally {
-        sessions.done(s, id, out?.answered ? { answered: true, results: out.results, answer: out.answer } : { answered: false });
+        const r = await withDeadline(team.ceo(access).call(ceoPrompt({ ctx, scopeLine: scopeLine(ctx), hint })), CEO_TIMEOUT_MS, 'the CEO');
+        add('ceo', r, t0);
+        triage = { ...normalizeTriage(parseJsonObject(r.text), access, { fallback }), by: 'ceo' };
+      } catch (e) {
+        log.error?.(`[joya] #${id} the CEO failed, the word rules assemble the team: ${e.message}`);
       }
-      return out;
+      // never two clarifications in a row: the user's reply is the answer, or the best assumption
+      if (triage.clarify && lastRole === 'ceo') triage = { ...triage, clarify: null, tasks: triage.tasks.length ? triage.tasks : [fallback] };
+    }
+    const dataOnly = (t) => ({ ...t, mode: 'data', depth: null, adviser: null });
+    if (!team?.advisor) triage.tasks = triage.tasks.map(dataOnly);
+    // 3. a clarification goes back to the user at once; their reply is the next question of the chat
+    if (triage.clarify) {
+      const teamMeta = { role: 'ceo', mode: 'clarify', depth: null, speciality: null, by: triage.by, badge: ctx.request.lang === 'en' ? 'CEO' : 'מנכ"ל', members: [] };
+      await hub.post(`/joya/ai/runner/${id}/answer`, { answer: triage.clarify, meta: { durationMs: Date.now() - started, model: steps.at(-1)?.model ?? null, instructionsVersion, costUsd: cost, calcs: [], teamRules: [], unverifiedNumbers: [], team: teamMeta, models: steps } });
+      log.info?.(`[joya] #${id} the CEO asked the user to clarify in ${Date.now() - started} ms`);
+      return { answered: true, clarify: triage.clarify, triage };
+    }
+    // 4. the rounds: every task of a round in parallel, each under its own deadline; the computes one after the other (the hub keeps
+    //    them all on the request); then the CEO's merge, and one more round when it asks for one
+    const outcomes = [];
+    const used = new Map(); // live sessions used, by key
+    let computeChain = Promise.resolve();
+    let first = true;
+    const compute = (body) => {
+      const merge = !first;
+      first = false;
+      const p = computeChain.then(() => hub.post(`/joya/ai/runner/${id}/compute`, { ...body, merge }));
+      computeChain = p.catch(() => {});
+      return p;
+    };
+    let tasks = triage.tasks;
+    let note = triage.note;
+    let round = 0;
+    while (tasks.length && round < MAX_ROUNDS) {
+      round++;
+      const got = await Promise.all(tasks.map((task) => runTask({ id, ctx, hub, team, sessions, planner, task, round, steps, add, log, compute, used })));
+      outcomes.push(...got);
+      if (!team?.ceo || round >= MAX_ROUNDS) break;
+      if (outcomes.length < 2 && !outcomes.some((o) => o.error)) break; // one good task: nothing to merge, no second round
+      const t0 = Date.now();
+      let merge = { drop: [], next: [], note: null };
+      try {
+        const r = await withDeadline(team.ceo(access).call(mergePrompt({ ctx, round, outcomes, remainingRounds: MAX_ROUNDS - round })), CEO_TIMEOUT_MS, 'the CEO');
+        add('merge', r, t0);
+        merge = normalizeMerge(parseJsonObject(r.text), access, outcomes.map((o) => o.task.id));
+      } catch (e) {
+        log.error?.(`[joya] #${id} the CEO's merge failed, the writer gets everything: ${e.message}`);
+      }
+      for (const o of outcomes) if (merge.drop.includes(o.task.id)) o.dropped = true;
+      if (merge.note) note = note ? `${note}\n${merge.note}` : merge.note;
+      const maxId = Math.max(0, ...outcomes.map((o) => o.task.id));
+      tasks = (team.advisor ? merge.next : merge.next.map(dataOnly)).map((t, i) => ({ ...t, id: maxId + i + 1, round: round + 1 }));
+    }
+    // 5. what goes to the writer: the kept tasks, their results (a result both brought once), the one proposal, the file
+    const kept = outcomes.filter((o) => !o.dropped);
+    // nothing at all came back: the request fails cleanly (the user can ask again) rather than an answer about nothing
+    if (kept.every((o) => o.error)) throw new Error(kept[0]?.error || 'no task answered');
+    const seen = new Set();
+    const allResults = [];
+    for (const o of kept) for (const r of o.computed?.results || []) {
+      const k = JSON.stringify([r.calc, r.params ?? null]);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      allResults.push(kept.length > 1 ? { ...r, task: o.task.id } : r);
+    }
+    const pick = (f) => kept.map((o) => o.computed?.[f]).find(Boolean) || null;
+    const merged = { results: allResults, proposal: pick('proposal'), proposalError: pick('proposalError'), file: pick('file'), fileError: pick('fileError') };
+    const plan = { note: kept.map((o) => o.plan?.note).filter(Boolean).join(' | ') || null, ceoNote: note };
+    const single = kept.length === 1 ? kept[0] : null;
+    let text = '';
+    let writerModel = null;
+    let writerVersion = null;
+    if (single && single.task.mode === 'advice' && single.opinion && !single.error) {
+      text = single.opinion; // a pure explanation: the expert's own words, no writer
+    } else {
+      const wr = team?.writerFor ? team.writerFor(kept.map((o) => o.task.member)) : writer;
+      writerVersion = wr?.version ?? null;
+      const t0 = Date.now();
+      const w = await wr.call(writePrompt(ctx, merged, plan, null, { tasks: kept.length > 1 || kept.some((o) => o.opinion || o.error) ? kept : null }));
+      add('write', w, t0);
+      writerModel = w.model ?? null;
+      text = String(w.text || '').trim();
+      // every assessment reaches the user, with its title and its closing line
+      for (const o of kept) {
+        if (!o.opinion) continue;
+        const r = roleOf(o.advRole);
+        const l = ctx.request.lang === 'en' ? 'en' : 'he';
+        const title = r.title?.[l];
+        const closing = r.closing?.[l];
+        if (title && !text.includes(title)) text = text ? `${text}\n\n${o.opinion}` : o.opinion;
+        else if (closing && !text.includes(closing)) text = `${text}\n${closing}`;
+      }
+    }
+    // money in whole ₪, cut down; table totals are recalculated by the system from the table's rows; missing numbers in a table are 0 (owner)
+    const { text: answer, totals } = fillTotals(floorMoney(text));
+    // in a live session the answer may also quote the results of the earlier questions of the conversation
+    const past = [...used.values()].flatMap((s) => s.past);
+    const unverified = unverifiedNumbers(answer, totals, allResults, past, merged.proposal, question, ctx.today, ctx.object, ctx.shifts, ctx.locations);
+    const members = [...new Set(kept.map((o) => o.task.member))];
+    const lead = single ? single.task : null;
+    const l = ctx.request.lang === 'en' ? 'en' : 'he';
+    const ceoBadge = l === 'en' ? 'CEO' : 'מנכ"ל';
+    const badge = single ? badgeOf(lead.member, lead.speciality, l) : `${ceoBadge} ${l === 'en' ? 'with' : 'עם'} ${members.map((m) => badgeOf(m, null, l)).join(', ')}`;
+    const modes = new Set(kept.map((o) => o.task.mode));
+    const mode = single ? lead.mode : modes.has('both') || modes.has('advice') ? 'both' : 'data';
+    const advised = kept.find((o) => o.opinion && o.task.adviser);
+    const wanted = kept.find((o) => o.task.wanted)?.task.wanted || null;
+    const teamMeta = {
+      role: single ? lead.member : 'ceo',
+      members,
+      mode,
+      depth: single ? lead.depth : null,
+      speciality: single ? lead.speciality : null,
+      by: triage.by,
+      badge,
+      rounds: round,
+      ...(advised ? { adviser: advised.task.adviser, adviserBadge: badgeOf(advised.task.adviser, null, l) } : {}),
+      ...(wanted ? { wanted } : {}),
+      ...(kept.some((o) => o.capped) ? { capped: true } : {}),
+      ...(kept.some((o) => o.error) ? { failedTasks: kept.filter((o) => o.error).map((o) => ({ member: o.task.member, error: o.error })) } : {}),
+      ...(lastRole === 'ceo' ? { afterClarify: true } : {}),
+    };
+    const version = single && team?.models ? team.models(lead.member).version ?? instructionsVersion : instructionsVersion;
+    await hub.post(`/joya/ai/runner/${id}/answer`, {
+      answer,
+      meta: { durationMs: Date.now() - started, model: writerModel, instructionsVersion: version, ...(writerVersion ? { writerVersion } : {}), costUsd: cost, calcs: allResults.map((c) => c.calc), teamRules: (ctx.teamRules || []).map((r) => r.id), unverifiedNumbers: unverified, plannerNote: plan.note, team: teamMeta, models: steps, ...(used.size ? { liveTurn: Math.max(...[...used.values()].map((s) => s.turn)) } : {}) },
     });
+    for (const s of used.values()) sessions?.setLastAnswer?.(s.key, answer);
+    log.info?.(`[joya] #${id} answered by ${teamMeta.role}${members.length > 1 ? ` (${members.join(', ')})` : ''}/${mode} in ${Date.now() - started} ms (${round} round${round === 1 ? '' : 's'}, ${kept.length} task${kept.length === 1 ? '' : 's'}, ${allResults.length} calcs${merged.proposal ? ', proposal' : ''}${kept.some((o) => o.opinion) ? ', opinion' : ''}${unverified.length ? `, ${unverified.length} unverified numbers` : ''})`);
+    const route = single ? { role: lead.member, mode: lead.mode, depth: lead.depth, speciality: lead.speciality, adviser: lead.adviser, by: triage.by, ...(lead.wanted ? { wanted: lead.wanted } : {}) } : { role: 'ceo', members, mode, by: triage.by };
+    return { answered: true, unverified, answer, results: trimResults(allResults), route, outcomes, triage };
   } catch (e) {
     log.error?.(`[joya] #${id} failed: ${e.message}`);
     await hub.post(`/joya/ai/runner/${id}/answer`, { failed: true, error: e.message.slice(0, 500) }).catch(() => {});
@@ -234,70 +383,74 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
   }
 }
 
-const stepOf = (name, r, t0) => ({ step: name, model: r.model ?? null, costUsd: r.costUsd ?? 0, inputTokens: r.inputTokens ?? null, outputTokens: r.outputTokens ?? null, ms: Date.now() - t0 });
-
-// live: the chat's live session ({ sent, turns, pastResults }) — the model already has the earlier questions
-// route: the team member and the mode (decideRoute); steps: the model calls so far (the router's)
-async function answerOne({ id, ctx, hub, planner, writer, live = null, log, instructionsVersion, started, team = null, route = GM_ROUTE, steps = [] }) {
-  const lv = live ? { sent: live.sent.plan, first: live.turns === 0, previousAnswer: live.lastAnswer } : null;
-  // the member's planner sees only the calcs of its own groups (lib/calcGroups.js)
-  const rctx = { ...ctx, calculations: calcsFor(route.role, ctx.calculations || []) };
-  let plan = cleanPlan({});
-  let cost = 0;
-  if (route.mode !== 'advice') {
-    let t0 = Date.now();
-    let p = await planner.call(planPrompt(rctx, lv));
-    steps.push(stepOf('plan', p, t0));
-    cost += p.costUsd ?? 0;
-    let raw;
-    try {
-      raw = parseJsonObject(p.text);
-    } catch (e) {
-      // one retry with the error, then give up (a live session has the request already)
-      const again = `Your previous reply was not valid JSON (${e.message}). Reply with the JSON object only.`;
-      t0 = Date.now();
-      p = await planner.call(live ? again : `${planPrompt(rctx)}\n\n${again}`);
-      steps.push(stepOf('plan', p, t0));
-      cost += p.costUsd ?? 0;
-      raw = parseJsonObject(p.text);
+/**
+ * One task of the team: the member's plan (its live session of this chat when there is one), the compute, the expert's assessment
+ * when the task asks for one — all under TASK_TIMEOUT_MS. A failure is returned, never thrown: the other tasks go on and the
+ * writer says what is missing.
+ */
+async function runTask({ id, ctx, hub, team, sessions, planner, task, round, steps, add, log, compute, used }) {
+  const started = Date.now();
+  const deadline = started + TASK_TIMEOUT_MS;
+  const left = () => deadline - Date.now();
+  const member = task.member;
+  // the member's planner sees only the calcs of its own groups (lib/calcGroups.js); request.question is the task
+  const rctx = { ...ctx, request: { ...ctx.request, question: task.task }, task: { userQuestion: ctx.request?.question, id: task.id, round }, calculations: calcsFor(member, ctx.calculations || []) };
+  const out = { task, plan: cleanPlan({}), computed: { results: [] }, opinion: null, advRole: null, error: null, capped: false, ms: 0 };
+  const work = async (pl, lv) => {
+    if (task.mode !== 'advice') {
+      let t0 = Date.now();
+      let p = await withDeadline(pl.call(planPrompt(rctx, lv)), left(), `${member}'s planner`);
+      add('plan', p, t0, { member });
+      let raw;
+      try {
+        raw = parseJsonObject(p.text);
+      } catch (e) {
+        // one retry with the error, then give up (a live session has the request already)
+        const again = `Your previous reply was not valid JSON (${e.message}). Reply with the JSON object only.`;
+        t0 = Date.now();
+        p = await withDeadline(pl.call(lv ? again : `${planPrompt(rctx)}\n\n${again}`), left(), `${member}'s planner`);
+        add('plan', p, t0, { member });
+        raw = parseJsonObject(p.text);
+      }
+      out.plan = cleanPlan(raw);
     }
-    plan = cleanPlan(raw);
+    // a pure explanation plans nothing: compute still records the (empty) plan and returns the request's results shape
+    const plan = out.plan;
+    out.computed = await withDeadline(compute({ calcs: plan.calcs, ops: plan.ops, whatIf: plan.whatIf, draft: plan.draft, rule: plan.rule, payments: plan.payments, file: plan.file }), left(), 'the computation');
+    if (task.mode !== 'data' && team?.advisor) {
+      const depth = team.adviceAllowed?.(ctx) === false ? 'explain' : task.depth; // past the daily cap the opinion runs on the cheaper model
+      out.advRole = task.adviser || member; // the CPA writes the assessment on the analyst's data when the task says so
+      const adv = team.advisor(depth, out.advRole, task.speciality);
+      const t0 = Date.now();
+      const a = await withDeadline(adv.call(advicePrompt({ ctx: rctx, scopeLine: scopeLine(ctx), results: out.computed.results || [], dataAnswer: null, route: { ...task, depth } })), left(), `${out.advRole}'s assessment`);
+      add('advice', a, t0, { member: out.advRole });
+      out.opinion = formatOpinion(out.advRole, a.text, ctx.request.lang);
+      out.capped = depth !== task.depth;
+    }
+  };
+  try {
+    const pl = team?.models ? team.models(member).planner : planner;
+    const key = ctx.chat?.key ? `${ctx.chat.key}:${member}` : null;
+    if (!sessions || !key) await work(pl, null);
+    else {
+      // the questions of one chat go one after the other through its live session — one session per chat AND member
+      await sessions.run(key, async () => {
+        const s = sessions.open({ ...ctx.chat, key, role: member }, id);
+        if (!s) return work(pl, null);
+        used.set(key, { key, past: [...s.pastResults], turn: s.turns + 1 });
+        try {
+          await work(s.planner, { sent: s.sent.plan, first: s.turns === 0, previousAnswer: s.lastAnswer });
+          sessions.done(s, id, { answered: true, results: trimResults(out.computed.results || []), answer: s.lastAnswer });
+        } catch (e) {
+          sessions.done(s, id, { answered: false });
+          throw e;
+        }
+      });
+    }
+  } catch (e) {
+    out.error = e.message;
+    log.error?.(`[joya] #${id} task ${task.id} (${member}) failed: ${e.message}`);
   }
-  // a pure explanation plans nothing: compute still records the (empty) plan and returns the request's results shape
-  const computed = await hub.post(`/joya/ai/runner/${id}/compute`, { calcs: plan.calcs, ops: plan.ops, whatIf: plan.whatIf, draft: plan.draft, rule: plan.rule, payments: plan.payments, file: plan.file });
-  let text = '';
-  let writerModel = null;
-  if (route.mode !== 'advice') {
-    const t0 = Date.now();
-    const w = await writer.call(writePrompt(rctx, computed, plan, live ? { sent: live.sent.write, first: live.turns === 0 } : null));
-    steps.push(stepOf('write', w, t0));
-    cost += w.costUsd ?? 0;
-    writerModel = w.model ?? null;
-    text = String(w.text || '').trim();
-  }
-  // the expert's opinion (runner/team/advisor.js): on the data answer, or alone
-  let opinion = null;
-  if (route.mode !== 'data' && team?.advisor) {
-    const depth = team.adviceAllowed?.(ctx) === false ? 'explain' : route.depth; // past the daily cap the opinion runs on the cheaper model
-    const advRole = route.adviser || route.role; // the CPA writes the assessment on the analyst's data when the route says so
-    const adv = team.advisor(depth, advRole, route.speciality);
-    const t0 = Date.now();
-    const a = await adv.call(advicePrompt({ ctx, scopeLine: scopeLine(ctx), results: computed.results || [], dataAnswer: text || null, route }));
-    steps.push(stepOf('advice', a, t0));
-    cost += a.costUsd ?? 0;
-    opinion = formatOpinion(advRole, a.text, ctx.request.lang);
-    if (depth !== route.depth) route = { ...route, depth, capped: true };
-    text = text ? `${text}\n\n${opinion}` : opinion;
-  }
-  // money in whole ₪, cut down; table totals are recalculated by the system from the table's rows; missing numbers in a table are 0 (owner)
-  const { text: answer, totals } = fillTotals(floorMoney(text));
-  // in a live session the answer may also quote the results of the earlier questions of the conversation
-  const unverified = unverifiedNumbers(answer, totals, computed.results, live?.pastResults ?? [], computed.proposal, ctx.request.question, ctx.today, ctx.object, ctx.shifts, ctx.locations);
-  const teamMeta = { role: route.role, mode: route.mode, depth: route.depth, speciality: route.speciality, by: route.by, badge: badgeOf(route.role, route.speciality, ctx.request.lang), ...(route.adviser && opinion ? { adviser: route.adviser, adviserBadge: badgeOf(route.adviser, null, ctx.request.lang) } : {}), ...(route.wanted ? { wanted: route.wanted } : {}), ...(route.capped ? { capped: true } : {}) };
-  await hub.post(`/joya/ai/runner/${id}/answer`, {
-    answer,
-    meta: { durationMs: Date.now() - started, model: writerModel, instructionsVersion, costUsd: cost, calcs: plan.calcs.map((c) => c.calc), teamRules: (ctx.teamRules || []).map((r) => r.id), unverifiedNumbers: unverified, plannerNote: plan.note, team: teamMeta, models: steps, ...(live ? { liveTurn: live.turns + 1 } : {}) },
-  });
-  log.info?.(`[joya] #${id} answered by ${route.role}/${route.mode} in ${Date.now() - started} ms (${plan.calcs.length} calcs${computed.proposal ? ', proposal' : ''}${opinion ? ', opinion' : ''}${unverified.length ? `, ${unverified.length} unverified numbers` : ''}${live ? `, live turn ${live.turns + 1}` : ''})`);
-  return { answered: true, unverified, answer, results: trimResults(computed.results || []), route };
+  out.ms = Date.now() - started;
+  return out;
 }

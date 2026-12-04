@@ -61,7 +61,7 @@ export function advicePrompt({ ctx, scopeLine, results = [], dataAnswer = null, 
     scopeLine,
     '</scope>',
     ...(results?.length ? ['<results>', cut(trimmed, 40_000), '</results>'] : []),
-    ...(dataAnswer ? ['<data_answer>', cut(String(dataAnswer), 6_000), '</data_answer>'] : ['(no data step: the question needs no data of ours)']),
+    ...(dataAnswer ? ['<data_answer>', cut(String(dataAnswer), 6_000), '</data_answer>'] : results?.length ? ['(the data answer is written by the Writer after your assessment, from the same results: write on the results)'] : ['(no data step: the question needs no data of ours)']),
   ].join('\n');
 }
 

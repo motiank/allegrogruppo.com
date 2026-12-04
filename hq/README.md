@@ -811,6 +811,15 @@ analysis question that asks for a judgement about the books or tax ("האם כד
 data and the CPA's assessment on it — the badge says "בהתייעצות עם רו"ח". Its own assessments (what explains the numbers, what to
 look at) use `runner/team/knowledge/analyst.md` — KPI definitions and sector reference ranges, a draft marked לבדיקה.
 
+**The CEO flow** (2026-12-05, owner): every request now goes to the **CEO** first. The CEO reads it against the chat history (a
+follow-up takes its subject, period and places from the earlier question), asks ONE clarifying question when something essential is
+missing ("תשלם לו 5,000" → "למי לשלם?"; the reply in the chat continues the work, never two clarifications in a row), and otherwise
+gives each relevant member a task (usually one member; at most four). The tasks run in parallel, each under a minute: the member
+plans, the system computes, an expert adds its assessment when asked. With several tasks the CEO merges — drops duplicates, may order
+one more round — and hands everything to the **Writer**, a new agent that writes one clear answer (every number from the results,
+assessments under their titles, one line on anything that failed). The badge says the member, or "מנכ"ל עם …" when several worked;
+hovering it shows every step (CEO, plan per member, assessment, merge, write) with its model and cost. Details `runner/README.md`.
+
 ### Legal (משפטי) — the owners' court cases
 
 Main-menu area for the chain admin (owner 2026-11-18). The data is the legal archive in Google Drive — court papers from

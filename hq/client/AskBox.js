@@ -245,6 +245,7 @@ function TeamBadge({ r, classes }) {
       <span className={classes.teamWho}>{t('joya.ask.team.by', { who })}</span>
       <span>{t(`joya.ask.team.mode.${team.mode || 'data'}`)}</span>
       {team.adviser ? <span>{t('joya.ask.team.adviser', { who: team.adviserBadge || t(`joya.team.role.${team.adviser}`) })}</span> : null}
+      {team.rounds > 1 ? <span>{t('joya.ask.team.rounds', { n: team.rounds })}</span> : null}
       {team.wanted ? <span>{t('joya.ask.team.wanted', { who: t(`joya.team.role.${team.wanted}`) })}</span> : null}
       {team.capped ? <span>{t('joya.ask.team.capped')}</span> : null}
     </div>

@@ -5,20 +5,43 @@ Joya HQ over HTTP only. `npm run runner` in `hq/`. No dependencies, no API key: 
 on the subscription login (`model.js`: no tools, safe mode, empty working dir). Env: `../env.joya-hq.example`
 (it loads the same env files as the server, `../lib/env.js`).
 
-Flow for one request (`runner.js`):
+Flow for one request (`runner.js`; **the CEO flow**, owner 2026-12-05 — "the CEO accepts the user prompt, is familiar with the
+chat history, his goal is to address the user request; he can ask for clarification; assembles the relevant team members, a task per
+member, sends them to work, waits no more than a minute, collects and merges, removes redundant answers, can decide on another
+round, and sends the complete data to the Writer"):
 1. `GET /api/joya/ai/runner/pending` → ids; `POST …/:id/claim`.
-2. `GET …/:id/context` → the question, today, the user's locations/roles/shifts, the list of calculations, the
+2. `GET …/:id/context` → the question, today, the user's locations/roles/shifts, the list of calculations, the chat history, the
    object in view (order list, staffing plan, inquiry) and the change formats.
-3. **Plan** (model, `hq-analyst.js` `PLAN_PROMPT`) → JSON `{ calcs, ops, whatIf, draft }`.
-4. `POST …/:id/compute` → **joya-hq** runs the calculations with the asking user's access and validates the
-   changes (same checks as the app). The model never computes a number.
-5. **Write** (model, `WRITE_PROMPT`) the answer from the results, in the user's language, with period and source.
-6. `verify.js` lists numbers in the answer that are not in the results (rounding, thousands, %, dates allowed).
-7. `POST …/:id/answer` with `meta.unverifiedNumbers` and `meta.instructionsVersion` (a hash of both prompts,
-   so every answer can be traced to the prompt that wrote it). A proposal waits for the user's Apply in the app.
+3. **The CEO's triage** (model, `team/ceo.js` `ceoSystemPrompt(access)` — the members THIS user may ask; `JOYA_CEO_MODEL`,
+   sonnet): the request against the history and the picker scope, the word rules' route (`lib/teamRouter.js`) as a hint → JSON
+   `{ clarify, tasks: [{ member, task, mode, depth, speciality, adviser }], note }`. A clarification is posted as the answer at once
+   (`meta.team.mode` `clarify`, role `ceo`); the user's reply is the next question, and the CEO never clarifies twice in a row.
+   A failed or unusable triage → one task from the word rules (the old route), so an answer always comes.
+4. **The tasks** (`runTask`), all of a round in parallel, each under `TASK_TIMEOUT_MS` (60 s): the member's **plan** (its prompt,
+   `team/roster.js` `promptsFor`; `request.question` = the task, the user's words in `<task>`; the member's live planner
+   session of this chat when there is one) → `POST …/:id/compute` (the computes of one answer go one after the other; from the
+   second on with `merge: true`, so joya-hq keeps every task's results on the request and one proposal) → the expert's **assessment**
+   (`team/advisor.js`) when the task's mode asks for one (the CPA's on the analyst's data when `adviser` says so). A task that fails
+   or runs out of time is returned as failed; the others go on.
+5. **The CEO's merge** (the same model) when more than one task ran or one failed: `{ drop, next, note }` — duplicates dropped, at
+   most one more round (`MAX_ROUNDS` 2) of new tasks, a note for the Writer. One good task → no merge call.
+6. **The Writer** (model, `team/writer.js` `writerPromptFor(members)`: the shared rules + the writer's rules + the WRITE formats of
+   the members whose data it writes, one prompt per set) → one answer from the request, the tasks (`<tasks>`: member, task, opinion,
+   failure), the results tagged by task, the proposal / file, the CEO's notes. A single pure explanation (mode `advice`) is the
+   expert's own text, no writer. The runner adds a missing assessment title or closing line itself.
+7. `verify.js` lists numbers in the answer that are not in any task's results (rounding, thousands, %, dates allowed).
+8. `POST …/:id/answer` with `meta.team` (`role` = the member, or `ceo` when several; `members`, `mode`, `rounds`, `badge`
+   "מנכ"ל עם …", `adviser`, `failedTasks`, `afterClarify`), `meta.models` (steps `ceo`, `plan` per member, `advice`, `merge`,
+   `write`, with model, tokens and cost), `meta.unverifiedNumbers`, `meta.instructionsVersion` (the member's prompt pair) and
+   `meta.writerVersion`. A proposal waits for the user's Apply in the app. Nothing at all computed → the request fails cleanly.
 
-**Live chat sessions** (`session.js`, 2026-11-08): the questions of one chat (same user and chat area; the general
-chat also the same restaurant) go to the same two `claude` processes, which stay alive between questions (stream-json
+Measured 2026-12-05 (the CEO's triage alone, sonnet, thinking off): 4–8 s and $0.005–0.018 per request (~2.8K tokens in); a
+clarification for "תשלם לו 5,000", a follow-up "ובאוקטובר?" resolved from the history, a tax judgement on an analysis routed as
+analyst + adviser cpa, a house-arrest question as lawyer / criminal / assess.
+
+**Live chat sessions** (`session.js`, 2026-11-08; since the CEO flow one process — the member's planner — per chat AND member, the
+Writer is a one-time call): the questions of one chat (same user and chat area; the general
+chat also the same restaurant) go to the same `claude` process, which stays alive between questions (stream-json
 on stdin/stdout), so the model keeps the conversation. Later questions send only what changed in the context, and the
 planner also gets the previous answer. A session closes after 30 minutes with no question, past 150K tokens, when a
 question of the chat was deleted or asked again, or when a request fails; at most 6 live sessions (the oldest idle
@@ -103,3 +126,9 @@ GM area and the rest). `route.adviser = 'cpa'` on an analysis question that asks
 analyst's plan and write, the CPA's assessment (`answerOne` → `team.advisor(depth, route.adviser || route.role)`), the badge
 "בהתייעצות עם רו"ח"; the adviser is dropped when the user may not ask the CPA. Eval the analyst alone: `node runner/scripts/eval.mjs
 --only=g-` (also `p-`, `s-`, `h-`), the route column shows the member.
+
+**The CEO flow in short** (2026-12-05): triage → tasks (parallel, ≤ 1 min each) → merge (+ one more round at most) → Writer. Cost per
+simple question ≈ the old flow + the CEO's triage (~$0.01); a multi-member question pays each member's plan and one merge. Env:
+`JOYA_CEO_MODEL` (sonnet). The Haiku router (`team/router.js`) is no longer started by `index.js` (the CEO decides; the word rules
+are its hint and fallback) — the file stays for the tests. Tests: `npm run test:runner` ("the CEO flow": clarification, the no-twice
+rule, two tasks + merge + Writer, a dropped task and a second round, every task failed, the CEO failed).

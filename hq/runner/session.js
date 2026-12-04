@@ -103,9 +103,12 @@ export class LiveModel {
 export const SESSION_DEFAULTS = { maxSessions: 6, idleMs: 30 * 60_000, maxTokens: 150_000 };
 
 export class ChatSessions {
-  /** makeModel(kind: 'plan' | 'write', teamRole) → a LiveModel-like object { call, close, alive, contextTokens } */
-  constructor({ makeModel, maxSessions = SESSION_DEFAULTS.maxSessions, idleMs = SESSION_DEFAULTS.idleMs, maxTokens = SESSION_DEFAULTS.maxTokens, log = {}, now = () => Date.now() }) {
-    Object.assign(this, { makeModel, maxSessions, idleMs, maxTokens, log, now });
+  /**
+   * makeModel(kind: 'plan' | 'write', teamRole) → a LiveModel-like object { call, close, alive, contextTokens }.
+   * withWriter false (the CEO flow, 2026-12-05): a session is the member's planner alone — the team's Writer is a one-time call.
+   */
+  constructor({ makeModel, maxSessions = SESSION_DEFAULTS.maxSessions, idleMs = SESSION_DEFAULTS.idleMs, maxTokens = SESSION_DEFAULTS.maxTokens, log = {}, now = () => Date.now(), withWriter = true }) {
+    Object.assign(this, { makeModel, maxSessions, idleMs, maxTokens, log, now, withWriter });
     this.sessions = new Map(); // key → session
     this.locks = new Map(); // key → the promise of the last request of that chat
   }
@@ -138,7 +141,7 @@ export class ChatSessions {
       this.drop(idle, 'room for a new chat');
     }
     // chat.role: the team member of the session (runner/team) — its own prompts; the key already carries it
-    s = { key: chat.key, role: chat.role || null, planner: this.makeModel('plan', chat.role || null), writer: this.makeModel('write', chat.role || null), firstId: requestId, handled: new Set(), sent: { plan: {}, write: {} }, pastResults: [], lastAnswer: null, turns: 0, lastUsed: this.now(), busy: false };
+    s = { key: chat.key, role: chat.role || null, planner: this.makeModel('plan', chat.role || null), writer: this.withWriter ? this.makeModel('write', chat.role || null) : null, firstId: requestId, handled: new Set(), sent: { plan: {}, write: {} }, pastResults: [], lastAnswer: null, turns: 0, lastUsed: this.now(), busy: false };
     this.sessions.set(chat.key, s);
     this.log.info?.(`[joya] live session opened for ${chat.key} (${this.sessions.size} live)`);
     return this.take(s);
@@ -152,9 +155,9 @@ export class ChatSessions {
 
   /** Why the session no longer matches the chat, or null. */
   staleReason(s, chat) {
-    if (!s.planner.alive || !s.writer.alive) return 'the process ended';
+    if (!s.planner.alive || (s.writer && !s.writer.alive)) return 'the process ended';
     if (this.now() - s.lastUsed > this.idleMs) return 'idle';
-    if (Math.max(s.planner.contextTokens, s.writer.contextTokens) > this.maxTokens) return 'too long';
+    if (Math.max(s.planner.contextTokens, s.writer?.contextTokens ?? 0) > this.maxTokens) return 'too long';
     // the chat's answered questions since the session started must be exactly the ones it answered
     const since = new Set((chat.priorIds || []).map(Number).filter((id) => id >= s.firstId));
     if (since.size !== s.handled.size || [...since].some((id) => !s.handled.has(id))) return 'the chat changed';
@@ -172,9 +175,15 @@ export class ChatSessions {
     s.lastAnswer = answer;
   }
 
+  /** The answer the user finally got (the CEO flow writes it after every task): the planner sees it on the next turn. */
+  setLastAnswer(key, answer) {
+    const s = this.sessions.get(key);
+    if (s) s.lastAnswer = answer;
+  }
+
   drop(s, why) {
     s.planner.close();
-    s.writer.close();
+    s.writer?.close();
     if (this.sessions.get(s.key) === s) this.sessions.delete(s.key);
     this.log.info?.(`[joya] live session closed for ${s.key}: ${why} (${this.sessions.size} live)`);
   }

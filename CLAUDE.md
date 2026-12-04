@@ -493,6 +493,11 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   format), the performance / bank / manpower parts, and seven books' analysis calcs; an analysis question that asks for a judgement about
   the books or tax gets the CPA's assessment on the analyst's data ("בהתייעצות עם רו"ח"). Knowledge file `hq/runner/team/knowledge/analyst.md`
   is a draft (sector reference ranges marked לבדיקה). Details `hq/CLAUDE.md` → "The analytics team". No admin change.
+  **The CEO flow** (2026-12-05, owner: "the CEO accepts the user prompt, knows the chat history, can ask for clarification, assembles the
+  team — a task per member — waits no more than a minute, merges, may run another round, and sends the complete data to a new Writer
+  agent"): every chat request = CEO triage (Sonnet; a clarification is answered at once) → tasks per member in parallel (≤ 60 s each,
+  the computes merged on the request) → the CEO's merge and at most one more round → the Writer. `hq/runner/team/ceo.js`, `writer.js`,
+  `hq/runner/runner.js`; `JOYA_CEO_MODEL` (sonnet) replaces the Haiku router. Details `hq/CLAUDE.md` → "The CEO flow". No admin change.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.
