@@ -37,5 +37,15 @@
     "authKey": "c09b0ffb100c7169edbe06ef6e668f4f",
     "role": "admin",
     "status": "active"
+  },
+  {
+    "user_id": 8,
+    "id": 8,
+    "email": "moti",
+    "password": "ma2272",
+    "authKey": "3cf5db107123d8e3b18ef10abb13eff9",
+    "role": "admin",
+    "superAdmin": true,
+    "status": "active"
   }
 ]
