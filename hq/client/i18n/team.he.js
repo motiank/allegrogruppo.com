@@ -16,6 +16,7 @@ export default {
   'joya.area.chat.s9': 'דוח התאמת בנק מפורט לשנת 2026',
   'joya.area.chat.s10': 'כמה החברות חייבות זו לזו?',
   'joya.area.chat.s11': 'מה דורש טיפול השבוע — שיקים ישנים, חשבוניות שלא נקלטו, דיונים קרובים?',
+  'joya.area.chat.s12': 'תנסח תגובה לבית המשפט בתיק של בלודמן — בקשה לעיכוב הליכים',
   'joya.ask.rule.area.CHAT': 'הצ׳אט',
   'joya.ask.rule.area.GM': 'מנכ"ל',
   // the badge under an answer
@@ -24,6 +25,8 @@ export default {
   'joya.ask.team.mode.advice': 'הסבר מקצועי',
   'joya.ask.team.mode.both': 'נתונים + הערכה מקצועית',
   'joya.ask.team.mode.team': 'תשובה קבועה של המערכת, בלי מודל',
+  'joya.ask.team.mode.draft': 'ניסוח מסמך משפטי (Opus)',
+  'joya.ask.team.direct': 'עבודה ישירה על המסמך, בלי המנכ"ל',
   'joya.ask.team.mode.clarify': 'שאלת הבהרה — ענו בצ׳אט והמנכ"ל ימשיך',
   'joya.ask.team.rounds': '{n} סבבים',
   // the drawing of the team under the map answer (client/TeamMap.js)
@@ -46,6 +49,8 @@ export default {
   'joya.teamMap.advice': 'הערכה מקצועית',
   'joya.teamMap.adviceSub': 'Opus (הסבר: Sonnet) · קובץ ידע · משפט סיום קבוע',
   'joya.teamMap.answer': 'התשובה + תג "ענה: …"',
+  'joya.teamMap.draft': 'ניסוח מסמך משפטי',
+  'joya.teamMap.draftSub': 'Opus · Google Doc בדרייב · עבודה ישירה בצ׳אט',
   'joya.teamMap.legend': 'מסגרת כחולה = חבר צוות שנותן גם הערכה מקצועית',
   'joya.ask.team.adviser': 'בהתייעצות עם {who}',
   'joya.ask.team.wanted': 'השאלה הייתה ל{who}, שאינו זמין להרשאות שלך — ענה המנכ"ל.',
@@ -69,6 +74,7 @@ export default {
   'joya.team.step.merge': 'מנכ"ל — מיזוג',
   'joya.team.step.plan': 'תכנון',
   'joya.team.step.write': 'כתיבה',
+  'joya.team.step.draft': 'ניסוח מסמך',
   'joya.team.step.advice': 'הערכה',
   'joya.team.step.all': 'הכל',
   'joya.team.total': 'סה"כ',
@@ -79,5 +85,6 @@ export default {
   'joya.team.role.bookkeeper': 'מנהל/ת חשבונות',
   'joya.team.role.cpa': 'רו"ח',
   'joya.team.role.payroll': 'חשב/ת שכר',
+  'joya.team.role.drafter': 'עו"ד מנסח/ת',
   'joya.team.role.lawyer': 'עו"ד',
 };

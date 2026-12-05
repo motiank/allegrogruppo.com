@@ -16,6 +16,7 @@ export default {
   'joya.area.chat.s9': 'Detailed bank reconciliation report for 2026',
   'joya.area.chat.s10': 'How much do the companies owe each other?',
   'joya.area.chat.s11': 'What needs attention this week — old cheques, invoices not booked, hearings ahead?',
+  'joya.area.chat.s12': 'Draft a response to the court in the Bludman case — a motion to stay the proceedings',
   'joya.ask.rule.area.CHAT': 'the chat',
   'joya.ask.rule.area.GM': 'GM',
   // the badge under an answer
@@ -24,6 +25,8 @@ export default {
   'joya.ask.team.mode.advice': 'professional explanation',
   'joya.ask.team.mode.both': 'data + professional assessment',
   'joya.ask.team.mode.team': 'a fixed answer of the system, no model',
+  'joya.ask.team.mode.draft': 'legal drafting (Opus)',
+  'joya.ask.team.direct': 'working directly on the document, no CEO',
   'joya.ask.team.mode.clarify': 'a clarification — answer in the chat and the CEO goes on',
   'joya.ask.team.rounds': '{n} rounds',
   // the drawing of the team under the map answer (client/TeamMap.js)
@@ -46,6 +49,8 @@ export default {
   'joya.teamMap.advice': 'Professional assessment',
   'joya.teamMap.adviceSub': 'Opus (explanation: Sonnet) · knowledge file · fixed closing line',
   'joya.teamMap.answer': 'The answer + the badge "Answered by: …"',
+  'joya.teamMap.draft': 'Legal drafting',
+  'joya.teamMap.draftSub': 'Opus · a Google Doc in Drive · direct work in the chat',
   'joya.teamMap.legend': 'blue frame = a member that also gives a professional assessment',
   'joya.ask.team.adviser': 'in consultation with {who}',
   'joya.ask.team.wanted': 'The question was for the {who}, who is not available to your permissions — the GM answered.',
@@ -69,6 +74,7 @@ export default {
   'joya.team.step.merge': 'CEO — merge',
   'joya.team.step.plan': 'plan',
   'joya.team.step.write': 'write',
+  'joya.team.step.draft': 'drafting',
   'joya.team.step.advice': 'assessment',
   'joya.team.step.all': 'all',
   'joya.team.total': 'Total',
@@ -79,5 +85,6 @@ export default {
   'joya.team.role.bookkeeper': 'Bookkeeper',
   'joya.team.role.cpa': 'CPA',
   'joya.team.role.payroll': 'Payroll accountant',
+  'joya.team.role.drafter': 'Legal writer',
   'joya.team.role.lawyer': 'Lawyer',
 };

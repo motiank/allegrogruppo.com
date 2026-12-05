@@ -10,7 +10,7 @@ import { Page } from '../ui.js';
 
 // area → context id of the chat (src/services/ai.js AREAS) and how many suggestions its strings have
 export const AREAS = {
-  chat: { id: 8, suggestions: 5, adminSuggestions: 6 },
+  chat: { id: 8, suggestions: 5, adminSuggestions: 7 },
 };
 
 export default function Area({ area = 'chat' }) {

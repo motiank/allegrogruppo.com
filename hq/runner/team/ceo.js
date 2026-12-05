@@ -20,9 +20,10 @@ const JOBS = {
   cpa: 'the CPA: a professional judgement about tax (VAT, income tax, withholding, allocation numbers), the company\'s finances, cash-flow planning, inter-company money, dividends vs salary; reads the same books data as the bookkeeper.',
   payroll: 'the payroll accountant: employees, hours, wages, payroll files, attendance, who left and who is new, staffing plans and forecasts, AND Israeli labor law (101, overtime, vacation, sick leave, pension, severance, notice).',
   lawyer: 'the lawyer: the owners\' court cases (the story, the verdict, the last decision, the next hearing, the papers) AND a general legal assessment; speciality criminal (arrest, investigation, indictment), tax (assessments, appeals, the Tax Authority) or business (contracts, companies, debts, civil procedure — the default).',
+  drafter: 'the legal writer: WRITES a legal document — a response to the court or to a motion, a motion (stay of proceedings, postponement, cancellation, extension), a statement of defence, an appeal notice, an affidavit, a warning / demand letter or a legal reply to the other side — from the case facts in the archive; the document becomes a Google Doc in Drive (Word / PDF) and the user can go on working on it directly with the writer. Every request whose goal is a DOCUMENT to file or to send ("תנסח תגובה", "תכין בקשה לעיכוב הליכים", "תכתוב מכתב התראה", "draft a reply") is the writer\'s, never the lawyer\'s: one task that says which document, for which case or party, what it must achieve and by when. Add the lawyer only when the user ALSO asks whether to do it or what the risks are.',
 };
 
-const ORDER = ['analyst', 'bookkeeper', 'cpa', 'payroll', 'lawyer', 'gm'];
+const ORDER = ['analyst', 'bookkeeper', 'cpa', 'payroll', 'lawyer', 'drafter', 'gm'];
 
 /** The CEO's system prompt for a user with this access (the members they may ask). Cached by the caller per access signature. */
 export function ceoSystemPrompt(access = {}) {

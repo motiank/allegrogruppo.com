@@ -839,9 +839,22 @@ never stop the file. Values typed by hand on the page (advances, השלמה אמ
 payroll is checked and saved. There is no "saved file" option in the chat any more.
 
 **The request map** (2026-12-05, owner): the super admin can ask "מפת הבקשות" and get at once, with no model, the list of request
-types the system knows — 56 types in 10 groups, each with an example, the team member, what the system does and what you get, and
+types the system knows — 57 types in 10 groups, each with an example, the team member, what the system does and what you get, and
 how many times it was asked so far. It was compressed from every question asked up to that day and from the system's own test
 questions, and it grows with every new capability (`hq/lib/requestMap.js`). Other users asking "what can you do" get the team map.
+
+**The legal writer** (עו"ד מנסח/ת, 2026-12-05, owner: "a legal writer — a lawyer whose role is to prepare legal documents (Word /
+PDF), responses to a legal situation that can go to lawyers or to court; the best model; and I want to switch to work directly with
+the writer to discuss and optimize the document"). A request to WRITE a legal document — "תנסח תגובה לבית המשפט בתיק … לעיכוב
+ההליכים", "תכין בקשה לדחיית הדיון", "תכתוב מכתב התראה", "draft a reply" — goes to this member of the legal team (chain admin only). It
+reads the case from the archive (the story, the papers, the paper it answers), writes the document on Opus in the court's form
+(numbered paragraphs, the parties, the law and section for every rule, a placeholder "[להשלים: …]" for every fact nobody gave) and
+saves it as a **Google Doc in the owner's Drive folder**. Under the answer: the writer's short reply (what the document does, what the
+lawyer must fill in), the links — Google Docs, Word, PDF — and the button **"לעבוד עם המנסח/ת על המסמך"**. From that click the chat
+works directly with the writer (a bar above the field says so; "סיום העבודה על המסמך" ends it): every message goes to the writer with
+the Doc's CURRENT text (edits made by hand in Google Docs included) and no CEO in between — a question is answered, a change is
+written into the same Doc (same link, version + 1). Every draft ends with the line that a lawyer checks it before it is filed or sent.
+A document takes 1–4 minutes (the one task that may run longer than a minute).
 
 ### Legal (משפטי) — the owners' court cases
 

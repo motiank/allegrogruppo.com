@@ -36,6 +36,8 @@ export function sheetsUnavailable(env = process.env) {
 }
 
 let client = null;
+/** The Drive login (the invoice agent's OAuth client + token) — shared with services/docs.js. */
+export const driveAuth = () => auth();
 function auth() {
   if (client) return client;
   const s = sheetSettings();

@@ -133,6 +133,17 @@ simple question ≈ the old flow + the CEO's triage (~$0.01); a multi-member que
 are its hint and fallback) — the file stays for the tests. Tests: `npm run test:runner` ("the CEO flow": clarification, the no-twice
 rule, two tasks + merge + Writer, a dropped task and a second round, every task failed, the CEO failed).
 
+**The legal writer** (2026-12-05, owner): the member `drafter` (עו"ד מנסח/ת) WRITES legal documents — a response to the court, a motion
+(stay of proceedings, postponement…), a statement of defence, a warning letter. Its task = the member's planner (parts drafting +
+legal: fetch the case with every paper and the paper the document answers) → compute → the draft step `team/drafter.js` on
+`JOYA_DRAFT_MODEL` (opus, thinking on, up to `DRAFT_TIMEOUT_MS` = 4 minutes — the one task allowed past the CEO's minute): JSON { title,
+document (Markdown), reply, missing } → the runner posts the document to the hub (`POST /joya/ai/runner/:id/document` → a Google Doc in
+the owner's Drive folder, `meta.document`) and answers with the writer's `reply` alone (no Writer). Working DIRECTLY with the writer:
+when the context carries `request.direct` (the user pressed "לעבוד עם המנסח/ת" in the chat) the runner skips the CEO, the planner gets
+the document's start, the draft step gets the Doc's current text (`<document>`) and the chat's earlier turns on it (`<history>`), and
+returns the revised document (saved in place) or `document: null` = an answer only. Tests: `npm run test:runner` ("the legal writer":
+the task, the direct mode, next to the lawyer), `node --test test/test_doc_html.mjs`.
+
 **The CEO and the request map** (2026-12-05, owner): the CEO's system prompt lists the request types of `hq/lib/requestMap.js` the
 user may ask for (`ceoMapLines`); each task may carry the type it follows (`type`, the planner gets the type's description as a hint)
 and the triage may name a `tool` (one of the app's pages) — the answer is computed and written as usual and the app shows the tool's

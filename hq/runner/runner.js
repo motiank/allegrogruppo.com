@@ -11,6 +11,7 @@ import { advicePrompt, formatOpinion } from './team/advisor.js';
 import { routerPrompt } from './team/router.js';
 import { ceoPrompt, normalizeTriage, taskFromRoute, mergePrompt, normalizeMerge, MAX_ROUNDS, TASK_TIMEOUT_MS } from './team/ceo.js';
 import { REQUEST_TYPES, toolLabel } from '../lib/requestMap.js';
+import { draftPrompt, normalizeDraft, documentTurns, DRAFT_TIMEOUT_MS } from './team/drafter.js';
 
 const GM_ROUTE = { role: 'gm', mode: 'data', depth: null, speciality: null, adviser: null, teams: ['management'], by: 'default' };
 
@@ -102,7 +103,7 @@ export function planPrompt(ctx, live = null) {
   return [
     'Plan the answer to this request. Reply with the JSON object only.',
     // the CEO flow: request.question is the member's TASK (written by the CEO); the user's own words are here for the names and dates
-    ...(task ? ['<task>', `This is one task of the team's answer, given to you by the CEO. request.question is your task. The user's own question was: ${JSON.stringify(task.userQuestion)}${task.typeHint ? `\nThe CEO matched it to the request type "${task.typeHint.he}": ${task.typeHint.how}` : ''}`, '</task>'] : []),
+    ...(task ? ['<task>', `${task.direct ? 'The user works on a legal document directly with you (the legal writer): request.question is their instruction for the document; plan only the calcs its facts need (usually none).' : `This is one task of the team's answer, given to you by the CEO. request.question is your task. The user's own question was: ${JSON.stringify(task.userQuestion)}`}${task.typeHint ? `\nThe CEO matched it to the request type "${task.typeHint.he}": ${task.typeHint.how}` : ''}${task.documentHead ? `\nThe current document (its start): ${JSON.stringify(task.documentHead)}` : ''}`, '</task>'] : []),
     ...rulesBlock(ctx),
     ...(!live || live.first ? historyBlock(ctx) : []),
     // a live session: the answer the user got for the previous message (the planner did not see it)
@@ -123,7 +124,7 @@ export function writePrompt(ctx, computed, plan, live = null, { tasks = null } =
     '<request>',
     JSON.stringify({ question: ctx.request.question, contextKind: ctx.request.contextKind, today: ctx.today }),
     '</request>',
-    ...(tasks?.length ? ['<tasks>', JSON.stringify(tasks.map((o) => ({ id: o.task.id, member: o.task.member, task: o.task.task, ...(o.opinion ? { opinion: o.opinion } : {}), ...(o.error ? { failed: o.error } : {}) }))), '</tasks>'] : []),
+    ...(tasks?.length ? ['<tasks>', JSON.stringify(tasks.map((o) => ({ id: o.task.id, member: o.task.member, task: o.task.task, ...(o.opinion ? { opinion: o.opinion } : {}), ...(o.draft ? { document: { title: o.document?.title ?? o.draft.title, made: !!o.document, reply: o.draft.reply, missing: o.draft.missing } } : {}), ...(o.error ? { failed: o.error } : {}) }))), '</tasks>'] : []),
     ...scopeBlock(ctx),
     '<context>',
     contextJson({ locations: ctx.locations, roles: ctx.roles, shifts: ctx.shifts, object: ctx.object }, live?.sent),
@@ -202,6 +203,7 @@ function withDeadline(promise, ms, what) {
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
 
+const l0 = (ctx) => (ctx.request?.lang === 'en' ? 'en' : 'he');
 const stepOf = (name, r, t0, extra = {}) => ({ step: name, model: r.model ?? null, costUsd: r.costUsd ?? 0, inputTokens: r.inputTokens ?? null, outputTokens: r.outputTokens ?? null, ms: Date.now() - t0, ...extra });
 const CEO_TIMEOUT_MS = 60_000;
 
@@ -242,7 +244,11 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
     let triage = { clarify: null, tasks: [fallback], note: null, tool: null, by: hint.by || 'rules' };
     const history = Array.isArray(ctx.history) ? ctx.history : [];
     const lastRole = history.length ? history[history.length - 1].role || null : null;
-    if (team?.ceo) {
+    // the user works directly with the legal writer on a document (owner 2026-12-05: "switch to work directly with the writer to discuss
+    // and optimize the document"): no CEO — one task to the writer with the user's instruction, the document comes with the context
+    const direct = ctx.request?.direct?.member === 'drafter' && ctx.request.direct.document?.id && roleAllowed('drafter', access) ? ctx.request.direct : null;
+    if (direct) triage = { clarify: null, tasks: [{ id: 1, member: 'drafter', task: question, mode: 'data', depth: null, speciality: null, adviser: null, direct: true }], note: null, tool: null, by: 'direct' };
+    else if (team?.ceo) {
       const t0 = Date.now();
       try {
         const r = await withDeadline(team.ceo(access).call(ceoPrompt({ ctx, scopeLine: scopeLine(ctx), hint })), CEO_TIMEOUT_MS, 'the CEO');
@@ -323,6 +329,8 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
     let writerVersion = null;
     if (single && single.task.mode === 'advice' && single.opinion && !single.error) {
       text = single.opinion; // a pure explanation: the expert's own words, no writer
+    } else if (single && single.draft && !single.error) {
+      text = single.draft.reply || (single.document ? (l0(ctx) === 'en' ? 'The draft is ready — the links are below.' : 'הטיוטה מוכנה — הקישורים למטה.') : ''); // the legal writer's own reply: the document is in Drive, no Writer
     } else {
       const wr = team?.writerFor ? team.writerFor(kept.map((o) => o.task.member)) : writer;
       writerVersion = wr?.version ?? null;
@@ -342,18 +350,22 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
         else if (closing && !text.includes(closing)) text = `${text}\n${closing}`;
       }
     }
+    const draftOnly = !!(single && single.draft && !single.error);
     // money in whole ₪, cut down; table totals are recalculated by the system from the table's rows; missing numbers in a table are 0 (owner)
-    const { text: answer, totals } = fillTotals(floorMoney(text));
+    const { text: answer, totals } = draftOnly ? { text, totals: [] } : fillTotals(floorMoney(text));
     // in a live session the answer may also quote the results of the earlier questions of the conversation
     const past = [...used.values()].flatMap((s) => s.past);
-    const unverified = unverifiedNumbers(answer, totals, allResults, past, merged.proposal, question, ctx.today, ctx.object, ctx.shifts, ctx.locations);
+    // a legal writer's reply names law sections and the document's own numbers — not data numbers to verify
+    const unverified = draftOnly ? [] : unverifiedNumbers(answer, totals, allResults, past, merged.proposal, question, ctx.today, ctx.object, ctx.shifts, ctx.locations);
     const members = [...new Set(kept.map((o) => o.task.member))];
     const lead = single ? single.task : null;
     const l = ctx.request.lang === 'en' ? 'en' : 'he';
     const ceoBadge = l === 'en' ? 'CEO' : 'מנכ"ל';
     const badge = single ? badgeOf(lead.member, lead.speciality, l) : `${ceoBadge} ${l === 'en' ? 'with' : 'עם'} ${members.map((m) => badgeOf(m, null, l)).join(', ')}`;
     const modes = new Set(kept.map((o) => o.task.mode));
-    const mode = single ? lead.mode : modes.has('both') || modes.has('advice') ? 'both' : 'data';
+    const mode = single ? (single.draft ? 'draft' : lead.mode) : modes.has('both') || modes.has('advice') ? 'both' : 'data';
+    const document = kept.map((o) => o.document).find(Boolean) || null;
+    const drafted = kept.find((o) => o.draft);
     const advised = kept.find((o) => o.opinion && o.task.adviser);
     const wanted = kept.find((o) => o.task.wanted)?.task.wanted || null;
     const teamMeta = {
@@ -372,16 +384,18 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
       ...(lastRole === 'ceo' ? { afterClarify: true } : {}),
       ...(tool ? { tool } : {}),
       ...(kept.some((o) => o.task.type) ? { types: [...new Set(kept.map((o) => o.task.type).filter(Boolean))] } : {}),
+      ...(direct ? { direct: true } : {}),
+      ...(drafted ? { draft: { changed: !!(drafted.document && !drafted.document.unchanged), missing: drafted.draft.missing || [], ...(drafted.draftError ? { error: drafted.draftError } : {}) } } : {}),
     };
     const version = single && team?.models ? team.models(lead.member).version ?? instructionsVersion : instructionsVersion;
     await hub.post(`/joya/ai/runner/${id}/answer`, {
       answer,
-      meta: { durationMs: Date.now() - started, model: writerModel, instructionsVersion: version, ...(writerVersion ? { writerVersion } : {}), costUsd: cost, calcs: allResults.map((c) => c.calc), teamRules: (ctx.teamRules || []).map((r) => r.id), unverifiedNumbers: unverified, plannerNote: plan.note, team: teamMeta, models: steps, ...(used.size ? { liveTurn: Math.max(...[...used.values()].map((s) => s.turn)) } : {}) },
+      meta: { durationMs: Date.now() - started, model: writerModel, instructionsVersion: version, ...(writerVersion ? { writerVersion } : {}), costUsd: cost, calcs: allResults.map((c) => c.calc), teamRules: (ctx.teamRules || []).map((r) => r.id), unverifiedNumbers: unverified, plannerNote: plan.note, team: teamMeta, models: steps, ...(document ? { document } : {}), ...(used.size ? { liveTurn: Math.max(...[...used.values()].map((s) => s.turn)) } : {}) },
     });
     for (const s of used.values()) sessions?.setLastAnswer?.(s.key, answer);
     log.info?.(`[joya] #${id} answered by ${teamMeta.role}${members.length > 1 ? ` (${members.join(', ')})` : ''}/${mode} in ${Date.now() - started} ms (${round} round${round === 1 ? '' : 's'}, ${kept.length} task${kept.length === 1 ? '' : 's'}, ${allResults.length} calcs${merged.proposal ? ', proposal' : ''}${kept.some((o) => o.opinion) ? ', opinion' : ''}${unverified.length ? `, ${unverified.length} unverified numbers` : ''})`);
     const route = single ? { role: lead.member, mode: lead.mode, depth: lead.depth, speciality: lead.speciality, adviser: lead.adviser, by: triage.by, ...(lead.wanted ? { wanted: lead.wanted } : {}) } : { role: 'ceo', members, mode, by: triage.by };
-    return { answered: true, unverified, answer, results: trimResults(allResults), route, outcomes, triage };
+    return { answered: true, unverified, answer, results: trimResults(allResults), route, outcomes, triage, ...(document ? { document } : {}) };
   } catch (e) {
     log.error?.(`[joya] #${id} failed: ${e.message}`);
     await hub.post(`/joya/ai/runner/${id}/answer`, { failed: true, error: e.message.slice(0, 500) }).catch(() => {});
@@ -396,13 +410,18 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
  */
 async function runTask({ id, ctx, hub, team, sessions, planner, task, round, steps, add, log, compute, used }) {
   const started = Date.now();
-  const deadline = started + TASK_TIMEOUT_MS;
-  const left = () => deadline - Date.now();
   const member = task.member;
+  // the legal writer's document (Opus) takes longer than a data task: its own limit (owner: a minute for the tasks; a document is the exception)
+  const drafting = member === 'drafter' && !!team?.drafter;
+  const deadline = started + (drafting ? DRAFT_TIMEOUT_MS : TASK_TIMEOUT_MS);
+  const left = () => deadline - Date.now();
+  // the current document of a dialogue with the writer (ctx.request.direct, from the hub: the Doc's text); the planner gets only its start
+  const doc = ctx.request?.direct?.document || null;
+  const { direct: _d, ...reqRest } = ctx.request || {};
   // the member's planner sees only the calcs of its own groups (lib/calcGroups.js); request.question is the task
   const typeDef = task.type ? REQUEST_TYPES.find((t) => t.id === task.type) : null;
-  const rctx = { ...ctx, request: { ...ctx.request, question: task.task }, task: { userQuestion: ctx.request?.question, id: task.id, round, ...(typeDef ? { typeHint: { he: typeDef.he, how: typeDef.how } } : {}) }, calculations: calcsFor(member, ctx.calculations || []) };
-  const out = { task, plan: cleanPlan({}), computed: { results: [] }, opinion: null, advRole: null, error: null, capped: false, ms: 0 };
+  const rctx = { ...ctx, request: { ...reqRest, question: task.task, ...(task.direct ? { direct: { member: 'drafter', document: { id: doc?.id, title: doc?.title, version: doc?.version } } } : {}) }, task: { userQuestion: ctx.request?.question, id: task.id, round, ...(task.direct ? { direct: true } : {}), ...(task.direct && doc?.text ? { documentHead: String(doc.text).slice(0, 3000) } : {}), ...(typeDef ? { typeHint: { he: typeDef.he, how: typeDef.how } } : {}) }, calculations: calcsFor(member, ctx.calculations || []) };
+  const out = { task, plan: cleanPlan({}), computed: { results: [] }, opinion: null, advRole: null, error: null, capped: false, ms: 0, draft: null, document: null, draftError: null };
   const work = async (pl, lv) => {
     if (task.mode !== 'advice') {
       let t0 = Date.now();
@@ -433,6 +452,23 @@ async function runTask({ id, ctx, hub, team, sessions, planner, task, round, ste
       add('advice', a, t0, { member: out.advRole });
       out.opinion = formatOpinion(out.advRole, a.text, ctx.request.lang);
       out.capped = depth !== task.depth;
+    }
+    // the legal writer (2026-12-05): the document from the facts, on the draft model; saved by the hub as a Google Doc in Drive
+    if (drafting) {
+      const t0 = Date.now();
+      const current = task.direct && doc?.text ? { title: doc.title, text: doc.text, version: doc.version } : null;
+      const d = await withDeadline(team.drafter().call(draftPrompt({ ctx: rctx, scopeLine: scopeLine(ctx), results: out.computed.results || [], document: current, turns: task.direct ? documentTurns(ctx.history, doc?.id) : [] })), left(), "the legal writer");
+      add('draft', d, t0, { member });
+      out.draft = normalizeDraft(parseJsonObject(d.text), { lang: ctx.request.lang, fallbackTitle: doc?.title || null });
+      if (out.draft.document) {
+        try {
+          out.document = await hub.post(`/joya/ai/runner/${id}/document`, { title: out.draft.title, markdown: out.draft.document, member });
+        } catch (e) {
+          out.draftError = e.message;
+          log.error?.(`[joya] #${id} the document could not be saved: ${e.message}`);
+          out.draft.reply = `${out.draft.reply}\n${ctx.request.lang === 'en' ? 'The document could not be saved to Drive' : 'המסמך לא נשמר בדרייב'} (${e.message.slice(0, 160)}).`;
+        }
+      } else if (task.direct && doc) out.document = { ...doc, text: undefined, unchanged: true }; // the writer only answered: the same document stays
     }
   };
   try {

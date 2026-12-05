@@ -2,7 +2,7 @@
 // the opinion mode, the access fallback, the per-member prompts and calcs. node --test test/test_team_router.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeByRules, adviceOf, normalizeRoute } from '../lib/teamRouter.js';
+import { routeByRules, adviceOf, normalizeRoute, isDraftRequest } from '../lib/teamRouter.js';
 import { calcsOfGroups, groupOf, CALC_GROUPS } from '../lib/calcGroups.js';
 import { ROLES, promptsFor, calcsFor, roleAllowed, badgeOf, knowledgeFor } from '../runner/team/roster.js';
 import { PLAN_PROMPT, WRITE_PROMPT } from '../runner/hq-analyst.js';
@@ -46,6 +46,24 @@ test('employees, wages and labor law go to the payroll accountant; cheque words 
   assert.equal(b.depth, 'explain');
   assert.equal(r('רשימת שקים של עובדים לשנת 2026 בכרטיס עובד 450001', {}).role, 'bookkeeper');
   assert.equal(r('שכר עובדים בספרים לעומת התלושים', {}).role, 'bookkeeper');
+});
+
+test('a request to WRITE a legal document goes to the legal writer; fetching or reading a paper stays the lawyer\'s', () => {
+  for (const s of ['תנסח תגובה לבית המשפט בתיק 68499-05-26 לעיכוב ההליכים', 'תכין בקשה לדחיית הדיון בתיק של נאמן', 'תכתוב לי מכתב התראה לספק שלא שילם', 'צריך לכתוב תשובה משפטית בתיק הנוכחי כדי לעצור את ההליכים', 'טיוטת כתב הגנה בתביעה של העובד', 'draft a response to the court in the Bludman case to stop the proceedings', 'כתוב לי תשובה לבקשה של הצד השני']) {
+    const a = r(s, { area: 'CHAT' });
+    assert.equal(a.role, 'drafter', s);
+    assert.equal(a.mode, 'data', s);
+    assert.deepEqual(a.teams, ['legal'], s);
+    assert.equal(isDraftRequest(s), true, s);
+  }
+  assert.equal(r('מנסח, תוסיף סעיף על ההוצאות', {}).by, 'address');
+  assert.equal(r('מנסח, תוסיף סעיף על ההוצאות', {}).role, 'drafter');
+  assert.equal(r('@drafter shorten the background', {}).role, 'drafter');
+  for (const s of ['תן לי את כתב התביעה של בלודמן', 'מה כתוב בפסק הדין על הוצאות', 'מה כתוב בכתב ההגנה', 'האם כדאי להגיש ערעור על פסק הדין?']) {
+    assert.equal(r(s, { area: 'CHAT' }).role, 'lawyer', s);
+    assert.equal(isDraftRequest(s), false, s);
+  }
+  for (const [s, role] of [['תכין לי דוח מע"מ לחודש ספטמבר', 'bookkeeper'], ['תכתוב לי סיכום של המכירות השבוע', 'analyst'], ['תכין רשימת הזמנה לירקות', 'analyst'], ['שלח התראה לעובד', 'payroll']]) assert.equal(r(s, { area: 'CHAT' }).role, role, s);
 });
 
 test('court words go to the lawyer with the speciality by the words', () => {

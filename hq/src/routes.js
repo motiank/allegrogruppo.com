@@ -80,6 +80,8 @@ r.post('/joya/ai/runner/:id/claim', requireMachineKey, h(async (req) => ({ claim
 r.get('/joya/ai/runner/:id/context', requireMachineKey, h(async (req) => ai.contextFor(id(req))));
 r.post('/joya/ai/runner/:id/compute', requireMachineKey, h(async (req) => ai.compute(id(req), req.body || {})));
 r.post('/joya/ai/runner/:id/answer', requireMachineKey, h(async (req) => (await ai.answer(id(req), req.body || {}), { ok: true })));
+// the legal writer's document (2026-12-05): the Markdown → the Google Doc of the dialogue in the owner's Drive folder
+r.post('/joya/ai/runner/:id/document', requireMachineKey, h(async (req) => ai.saveDocument(id(req), req.body || {})));
 
 // the legal agent on the owner's computer (services/legalSync.js) — machine key, before the user gate
 r.post('/joya/legal/agent/poll', requireMachineKey, h(async (req) => legalSync.agentPoll({ host: req.body?.host })));
@@ -549,6 +551,16 @@ r.get(
   h(async (req, res) => {
     const { buffer, fileName } = await ai.payrollFile(req.joya, req.query.locationId, req.query.month, req.params.kind, { built: req.query.built === '1' });
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+    res.send(buffer);
+  }),
+);
+// the legal writer's document of an answer as Word or PDF, exported from its Google Doc (the chat's buttons)
+r.get(
+  '/joya/ai/requests/:id/document.:fmt(docx|pdf)',
+  h(async (req, res) => {
+    const { buffer, mime, fileName } = await ai.documentFile(req.joya, id(req), req.params.fmt);
+    res.setHeader('Content-Type', mime);
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`);
     res.send(buffer);
   }),

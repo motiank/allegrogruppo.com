@@ -21,6 +21,8 @@ const H = (s) => new RegExp(s, 'iu');
 const ADDRESS = [
   // an abbreviation needs its quote mark: "עוד" is not עו"ד, "רוח" is not רו"ח
   ['cpa', H(String.raw`^\s*(רו["”״'׳’]ח|רואה חשבון|רואת חשבון|cpa|accountant)[\s,:!-]|@(רו["”״'׳’]?ח|cpa)`)],
+  // the legal writer (2026-12-05) before the lawyer: "עו"ד מנסח" starts like "עו"ד"
+  ['drafter', H(String.raw`^\s*(עו["”״'׳’]ד מנסח(ת)?|מנסח(ת)?|legal writer|drafter)[\s,:!-]|@(מנסח(ת)?|drafter|legal ?writer)`)],
   ['lawyer', H(String.raw`^\s*(עו["”״'׳’]ד|עורך דין|עורכת דין|lawyer|attorney)[\s,:!-]|@(עו["”״'׳’]?ד|lawyer)`)],
   ['payroll', H(String.raw`^\s*(חשב(ת)? שכר|חשבת שכר|payroll)[\s,:!-]|@(חשב שכר|payroll)`)],
   ['bookkeeper', H(String.raw`^\s*(הנה["”״'׳’]ח|מנהל(ת)? חשבונות|bookkeeper)[\s,:!-]|@(הנה["”״'׳’]?ח|bookkeeper)`)],
@@ -33,7 +35,12 @@ const W = String.raw;
 // the start of a Hebrew word, with the one- or two-letter prefixes (ב, ה, ל, מ, ו, ש, כש…) allowed: "בתיק" and "ובתיק" are the
 // word תיק, "אפשר" is not פש"ר and "מתיקון" is not תיק (the word's end is checked by the caller's (?![א-ת]))
 const B = W`(^|[^א-ת])(?:[בהלמושכ]{1,2})?`;
-const LEGAL = H(W`תביע(ה|ות)|` + B + W`תיק(ים)?(?![א-ת])|פסק(י)? דין|פסה["”״'׳’]?ד|בית (ה)?משפט|בית (ה)?דין|נט המשפט|` + B + W`דיון(ים)?(?![א-ת])|כתב (תביעה|הגנה|אישום)|` + B + W`שופט|ערעור|מעצר|חקירה|משטרה|הסדר טיעון|צו (מניעה|עיקול)|` + B + W`עיקול|` + B + W`פש["”״'׳’]ר(?![א-ת])|` + B + W`חדל["”״'׳’]?ת(?![א-ת])|הוצאה לפועל|הוצל["”״'׳’]?פ|` + B + W`תובע|` + B + W`נתבע|` + B + W`בורר|` + B + W`פשרה|lawsuit|court|verdict|hearing|indictment|arrest|appeal|plaintiff|defendant|litigation|legal`);
+const LEGAL = H(W`תביע(ה|ות)|` + B + W`תיק(ים)?(?![א-ת])|פסק(י)? (ה)?דין|פסה["”״'׳’]?ד|בית (ה)?משפט|בית (ה)?דין|נט המשפט|` + B + W`דיון(ים)?(?![א-ת])|כתב (ה)?(תביעה|הגנה|אישום)|` + B + W`שופט|ערעור|מעצר|חקירה|משטרה|הסדר טיעון|צו (מניעה|עיקול)|` + B + W`עיקול|` + B + W`פש["”״'׳’]ר(?![א-ת])|` + B + W`חדל["”״'׳’]?ת(?![א-ת])|הוצאה לפועל|הוצל["”״'׳’]?פ|` + B + W`תובע|` + B + W`נתבע|` + B + W`בורר|` + B + W`פשרה|lawsuit|court|verdict|hearing|indictment|arrest|appeal|plaintiff|defendant|litigation|legal`);
+// a request to WRITE a legal document (the legal writer, 2026-12-05): a writing verb + a document the court or the other side gets.
+// "תן לי את כתב התביעה" (fetch a paper) and "מה כתוב בפסק הדין" stay the lawyer's: no writing verb.
+const DRAFT_VERB = H(W`(^|[^א-ת])(?:[וש])?(תכתוב|תכתבי|נכתוב|כתוב|כתבי|תנסח|תנסחי|ננסח|נסח|נסחי|תכין|תכיני|נכין|הכן|הכיני|הכנת|הכנה|ניסוח|טיוטה|טיוטת|כתיבת|לנסח|לכתוב|להכין)(?![א-ת])|\b(draft|write|prepare|compose)\b`);
+const LEGAL_DOC = H(W`תגובה(?![א-ת])|תשובה ל(בית|בקשה|תביעה|מכתב|התראה)|כתב (הגנה|תשובה|תביעה|ערעור|טענות)|` + B + W`בקשה ל(עיכוב|ביטול|דחיי?ת|הארכת|סילוק|מחיקת|עיון|פטור)|עיכוב (ה)?הליכים|לעכב (את )?(ה)?הליכים|` + B + W`בקשה (ל|מ)?בית (ה)?משפט|` + B + W`בקשה ב?תיק|` + B + W`ערעור|` + B + W`התנגדות|` + B + W`השגה(?![א-ת])|מכתב (התראה|דרישה|תשובה|לעו["”״'׳’]ד|לצד)|מכתב ל(בית|ב["”״'׳’]כ|עו)|` + B + W`התראה(?![א-ת])|` + B + W`תצהיר|` + B + W`סיכומים(?![א-ת])|` + B + W`הסדר (טיעון|פשרה)|מסמך משפטי|מסמכים משפטיים|(תשובה|תגובה|מענה|מכתב) משפטי(ת)?(?![א-ת])|לעצור (את )?(ה)?הליכים|עצירת (ה)?הליכים|` + B + W`הודעה לבית|` + B + W`עמדה לבית|\b(motion|brief|response to the court|statement of (defen[cs]e|claim)|appeal|objection|affidavit|warning letter|demand letter|legal (document|letter|reply|response)|reply to the (court|claim|lawyer))\b`);
+
 const CRIMINAL = H(W`מעצר|חקירה|משטרה|כתב אישום|הסדר טיעון|פלילי|עביר(ה|ות)|נאשם|פרקליט|תביעה פלילית|שחרור בערובה|ערובה|criminal|arrest|indictment|police|prosecut|bail|offen[cs]e`);
 const TAX = H(W`מס הכנסה|מע["”״'׳’]?מ(?![א-ת])|רשות המיסים|רשות המסים|פקיד שומה|שומ(ה|ות)(?![א-ת])|השגה|מקדמות|ניכוי במקור|מיסים|מיסוי|ביטוח לאומי|tax|vat|assessment`);
 const BOOKS = H(W`ספרים(?![א-ת])|בספרים|הנהלת חשבונות|הנה["”״'׳’]?ח|חשבשבת|כרטסת|כרטיס (חשבון|ספק|לקוח)|פקוד(ת|ות) יומן|מאזן|רווח והפסד|רו["”״'׳’]?ה(?![א-ת])|גיול|חוב(ות)?(?![א-ת])|ספק(ים)?(?![א-ת])|חשבונית|חשבוניות|התאמ(ת|ות) בנק|שיק(ים)?(?![א-ת])|שקים|צ['׳’]?ק(ים)?(?![א-ת])|שקל["”״'׳’]?פ|שק["”״'׳’]?לפ|מע["”״'׳’]?מ(?![א-ת])|ניכוי במקור|מספר(י)? הקצאה|פריוריטי|מאזן בוחן|תזרים|חברות הקבוצה|בעלי מניות|דיבידנד|משיכ(ת|ות) בעלים|מס חברות|מס הכנסה|מקדמות|מיסוי|מיסים|הלוואו?ת|dividend|invoice|ledger|reconcil|cheque|checks?(?! (in|out))|aging|supplier|trial balance|p&l|profit|cash ?flow|intercompany|withholding|books`);
@@ -54,7 +61,14 @@ const ASSESS = H(W`האם (מגיע|כדאי|חייב|צריך|מותר|אפשר
 
 const AREA_DEFAULT = { ACCOUNTING: 'bookkeeper', BANK: 'bookkeeper', PAYMENTS: 'bookkeeper', MANPOWER: 'payroll', LEGAL: 'lawyer', PERFORMANCE: 'analyst', STOCK: 'analyst', GM: 'gm', CHAT: 'gm' };
 
-export const ROLE_IDS = ['gm', 'analyst', 'bookkeeper', 'cpa', 'payroll', 'lawyer'];
+export const ROLE_IDS = ['gm', 'analyst', 'bookkeeper', 'cpa', 'payroll', 'lawyer', 'drafter'];
+
+/** Is this a request to write a legal document (the legal writer's)? A writing verb and a document the court / the other side gets. */
+export const isDraftRequest = (q) => {
+  const s = String(q || '');
+  // "מה כתוב בכתב ההגנה" asks what a paper says — a question, not a request to write
+  return DRAFT_VERB.test(s) && LEGAL_DOC.test(s) && !/^\s*(מה|למה|איפה|מתי|האם|מי|כמה|what|where|when|is|does|who)\b/i.test(s);
+};
 
 function speciality(s) {
   if (CRIMINAL.test(s)) return 'criminal';
@@ -94,6 +108,8 @@ export function routeByRules(question, { area = null, attachment = false, lastRo
   if (contextKind === 'STAFFING_PLAN') return done('payroll', 'context');
   if (contextKind === 'ORDER_LIST') return done('analyst', 'context');
   const hits = { legal: LEGAL.test(s), books: BOOKS.test(s), bank: BANK.test(s), payments: PAYMENTS.test(s), manpower: MANPOWER.test(s), performance: PERFORMANCE.test(s), stock: STOCK.test(s) };
+  // writing a legal document (a response, a motion, a letter to the other side) is the legal writer's, before the lawyer
+  if (isDraftRequest(s)) return done('drafter', 'rules');
   if (hits.legal) return done('lawyer', 'rules');
   const analysis = hits.performance || hits.stock || ANALYTICS.test(s);
   const booksSide = hits.books || hits.bank;
@@ -113,7 +129,7 @@ export function routeByRules(question, { area = null, attachment = false, lastRo
 }
 
 const ROLE_HAS_ADVICE = new Set(['analyst', 'cpa', 'payroll', 'lawyer']);
-const TEAM_OF = { gm: 'management', analyst: 'analytics', bookkeeper: 'accounting', cpa: 'accounting', payroll: 'accounting', lawyer: 'legal' };
+const TEAM_OF = { gm: 'management', analyst: 'analytics', bookkeeper: 'accounting', cpa: 'accounting', payroll: 'accounting', lawyer: 'legal', drafter: 'legal' };
 
 /** A model's answer (runner/team/router.js) made safe: unknown values fall back. */
 export function normalizeRoute(x, question = '') {

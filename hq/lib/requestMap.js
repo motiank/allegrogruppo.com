@@ -1,6 +1,7 @@
 // The request map (owner 2026-12-05: "take the history of all the chats and tasks so far and compress it; map user request types
 // to the action needed to accomplish the task; as super admin I want to be able to request this list"). Pure: no DB, no model.
-// Built from the 326 stored questions (Oct 26 – Dec 5, 2026) and the 188 labelled eval questions, grouped by what the system ran.
+// Built from the 326 stored questions (Oct 26 – Dec 5, 2026) and the 188 labelled eval questions, grouped by what the system ran;
+// 57 types since the legal writer (2026-12-05).
 // The server (src/services/ai.js ask) answers "מפת הבקשות" at once with requestMapAnswer — the super admin only (anyone else gets the
 // team map). `count` = how many times the type was asked up to 2026-12-05 (0 = only in the eval set so far). Keep this file in step
 // with the calcs (src/services/ai.js CALCS), the prompt parts (runner/team/parts) and the pages — it is the one place that says, in
@@ -65,6 +66,7 @@ export const REQUEST_TYPES = [
   { id: 'case-status', group: 'legal', tool: '/legal/manage', he: 'מה קרה בתיק / מה המצב', ex: 'מה הסיפור בתיק של <שם הצד שכנגד>', member: 'lawyer', how: 'legal_case (הארכיון: הסיפור, פסק הדין, ההחלטה האחרונה, הדיון הבא)', out: 'תקציר התיק', count: 11 },
   { id: 'cases-list', group: 'legal', tool: '/legal/manage', he: 'רשימת תיקים / דיונים קרובים', ex: 'אילו תיקים פתוחים יש כרגע', member: 'lawyer', how: 'legal_cases / legal_hearings', out: 'טבלה', count: 4 },
   { id: 'papers', group: 'legal', tool: '/legal/manage', he: 'מסמך מהתיק (כתב תביעה, פסק דין)', ex: 'אני צריך את כתב התביעה בתיק <מספר התיק>', member: 'lawyer', how: 'legal_documents → הקובץ מהארכיון', out: 'קישור למסמך', count: 2 },
+  { id: 'legal-draft', group: 'legal', he: 'ניסוח מסמך משפטי (תגובה, בקשה, כתב הגנה, מכתב התראה)', ex: 'תנסח תגובה לבית המשפט בתיק <מספר התיק> לעיכוב ההליכים', member: 'drafter', how: 'עובדות התיק מהארכיון (legal_case עם כל המסמכים, legal_document של המסמך שעונים עליו) → עו"ד מנסח/ת (Opus) כותב/ת את המסמך → Google Doc בתיקיית הדרייב (Word / PDF דרך הצ׳אט); הכפתור "לעבוד עם המנסח/ת" מעביר את הצ׳אט לעבודה ישירה על המסמך', out: 'סיכום הטיוטה (מה המסמך עושה, מה להשלים), קישורים למסמך, הכפתור לעבודה ישירה', count: 0 },
   { id: 'legal-advice', group: 'legal', he: 'הערכה משפטית (פלילי / מסחרי / מיסים)', ex: '<אחד הבעלים> כנראה ייכנס למעצר בית — מה עושים עם הדיונים', member: 'lawyer', how: 'עובדות מהארכיון + הערכה משפטית כללית (Opus) בהתמחות לפי המילים, עם משפט סיום קבוע', out: 'הערכה מסומנת, אינה תחליף לעו"ד', count: 1 },
   // ---- stock and purchasing
   { id: 'orders', group: 'stock', he: 'רשימת הזמנה / שינוי כמויות / חוסרים', ex: 'תוריד את העגבניות ל-5', member: 'analyst', how: 'בעמוד רשימת ההזמנה: order_list + הצעת שינוי לאישור; shortages; item_patterns', out: 'הצעה לאישור / רשימה', count: 2 },
@@ -106,7 +108,7 @@ export const GROUPS = {
   he: { sales: 'מכירות וביצועים', cards: 'קופה, אשראי ומע"מ', bank: 'בנק', books: 'הנהלת חשבונות', cheques: 'שיקים', payments: 'תשלומים', manpower: 'כוח אדם ושכר', legal: 'משפטי', stock: 'מלאי ורכש', system: 'המערכת עצמה' },
   en: { sales: 'Sales and performance', cards: 'Register, cards and VAT', bank: 'Bank', books: 'Bookkeeping', cheques: 'Cheques', payments: 'Payments', manpower: 'Manpower and payroll', legal: 'Legal', stock: 'Stock and purchasing', system: 'The system itself' },
 };
-const MEMBER = { he: { analyst: 'אנליסט/ית', bookkeeper: 'מנהל/ת חשבונות', cpa: 'רו"ח', payroll: 'חשב/ת שכר', lawyer: 'עו"ד', gm: 'מנכ"ל', ceo: 'מנכ"ל', system: 'המערכת' }, en: { analyst: 'analyst', bookkeeper: 'bookkeeper', cpa: 'CPA', payroll: 'payroll', lawyer: 'lawyer', gm: 'GM', ceo: 'CEO', system: 'system' } };
+const MEMBER = { he: { analyst: 'אנליסט/ית', bookkeeper: 'מנהל/ת חשבונות', cpa: 'רו"ח', payroll: 'חשב/ת שכר', lawyer: 'עו"ד', drafter: 'עו"ד מנסח/ת', gm: 'מנכ"ל', ceo: 'מנכ"ל', system: 'המערכת' }, en: { analyst: 'analyst', bookkeeper: 'bookkeeper', cpa: 'CPA', payroll: 'payroll', lawyer: 'lawyer', drafter: 'legal writer', gm: 'GM', ceo: 'CEO', system: 'system' } };
 
 const Q = /מפת (ה)?בקשות|רשימת (ה)?בקשות|סוגי (ה)?בקשות|מה אפשר לבקש|מה (אתה|אתם|המערכת) (יודע|יודעים|יודעת) לעשות|אילו בקשות|request map|request types|list of requests|what can (you|the system|it) do|what requests/i;
 /** Is this a request for the request map (the list of request types and what each one makes the system do)? */

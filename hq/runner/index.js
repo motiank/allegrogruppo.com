@@ -15,6 +15,7 @@
  *   JOYA_MODEL         sonnet — the data work (plan + write) of every team member
  *   JOYA_ROUTER_MODEL  haiku — the member router, only when the pure rules (lib/teamRouter.js) give nothing
  *   JOYA_ADVICE_MODEL  opus — the expert's opinion step for an assessment; JOYA_EXPLAIN_MODEL (sonnet) for an explanation
+ *   JOYA_DRAFT_MODEL   opus — the legal writer's document (the best model, owner 2026-12-05); thinking on
  *   JOYA_ADVICE_PER_USER_PER_DAY  40 — more opinions than this in a day run on the explain model
  *   JOYA_POLL_MS       3000
  *   JOYA_CONCURRENCY   2
@@ -32,6 +33,7 @@ import { handle } from './runner.js';
 import { LiveModel, ChatSessions, SESSION_DEFAULTS } from './session.js';
 import { ROLES, promptsFor } from './team/roster.js';
 import { advisorSystemPrompt } from './team/advisor.js';
+import { drafterSystemPrompt, DRAFT_TIMEOUT_MS } from './team/drafter.js';
 import { ceoSystemPrompt } from './team/ceo.js';
 import { writerPromptFor } from './team/writer.js';
 import { MEMBER_IDS, memberAllowed } from '../lib/teamMap.js';
@@ -45,6 +47,7 @@ const cfg = {
   model: env.JOYA_MODEL ?? 'sonnet',
   ceoModel: env.JOYA_CEO_MODEL ?? env.JOYA_MODEL ?? 'sonnet',
   adviceModel: env.JOYA_ADVICE_MODEL ?? 'opus',
+  draftModel: env.JOYA_DRAFT_MODEL ?? env.JOYA_ADVICE_MODEL ?? 'opus',
   explainModel: env.JOYA_EXPLAIN_MODEL ?? env.JOYA_MODEL ?? 'sonnet',
   advicePerUserPerDay: Number(env.JOYA_ADVICE_PER_USER_PER_DAY ?? 40),
   pollMs: Number(env.JOYA_POLL_MS ?? 3000),
@@ -118,7 +121,10 @@ const adviceAllowed = (ctx) => {
   if (adviceCount.size > 500) for (const key of adviceCount.keys()) if (!key.endsWith(day)) adviceCount.delete(key);
   return n <= cfg.advicePerUserPerDay;
 };
-const team = { models, ceo, writerFor, advisor, adviceAllowed, log };
+// the legal writer's document step (2026-12-05): the draft model with its thinking, one model for the first draft and the dialogue turns
+let drafterModel = null;
+const drafter = () => (drafterModel ??= new TriageModel({ model: cfg.draftModel, workDir: path.join(cfg.stateDir, 'draft-drafter'), systemPrompt: drafterSystemPrompt(), timeoutMs: DRAFT_TIMEOUT_MS, thinkingTokens: null }));
+const team = { models, ceo, writerFor, advisor, adviceAllowed, drafter, log };
 const { planner } = models('gm');
 const writer = writerFor(['gm']);
 // the live chat sessions: a claude process (the member's planner) per chat AND team member that stays alive between its questions
@@ -150,7 +156,7 @@ async function tick() {
   }
 }
 
-log.info(`Joya HQ runner: service ${cfg.hubUrl}, model ${cfg.model} (CEO ${cfg.ceoModel}, opinions ${cfg.adviceModel} / ${cfg.explainModel}, writer ${cfg.model} ${writer.version}), team ${Object.keys(ROLES).join(', ')}, GM ${INSTRUCTIONS_VERSION}, poll ${cfg.pollMs} ms, live sessions ${cfg.liveSessions}${cfg.apiKey ? '' : ' (no JOYA_API_KEY: loopback only)'}`);
+log.info(`Joya HQ runner: service ${cfg.hubUrl}, model ${cfg.model} (CEO ${cfg.ceoModel}, opinions ${cfg.adviceModel} / ${cfg.explainModel}, legal drafts ${cfg.draftModel}, writer ${cfg.model} ${writer.version}), team ${Object.keys(ROLES).join(', ')}, GM ${INSTRUCTIONS_VERSION}, poll ${cfg.pollMs} ms, live sessions ${cfg.liveSessions}${cfg.apiKey ? '' : ' (no JOYA_API_KEY: loopback only)'}`);
 tick();
 setInterval(tick, cfg.pollMs);
 // free the memory of the idle sessions even when no question comes

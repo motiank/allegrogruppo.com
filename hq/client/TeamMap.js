@@ -60,6 +60,9 @@ export default function TeamMap() {
     return { x: Math.min(...xs) - 4, w: Math.max(...xs) + bw + 4 - (Math.min(...xs) - 4) };
   };
   const experts = boxes.filter((b) => b.m.advice);
+  // the legal writer (2026-12-05): no assessment — its own step, the document on Opus
+  const drafter = boxes.find((b) => b.m.drafts) || null;
+  const purple = '#7b4bb3';
   const ex = { x: Math.min(...experts.map((b) => b.x)), w: Math.max(...experts.map((b) => b.x)) + bw - Math.min(...experts.map((b) => b.x)) };
   const dataY = 262;
   const adviceY = 318;
@@ -97,7 +100,7 @@ export default function TeamMap() {
           );
         })}
         {boxes.map((b) => (
-          <Box key={b.id} x={b.x} y={by} w={bw} h={bh} a={b.m.badge[l]} b={b.id === 'lawyer' ? t('joya.teamMap.lawyerSpecs') : undefined} stroke={b.m.advice ? blue : line} bold />
+          <Box key={b.id} x={b.x} y={by} w={bw} h={bh} a={b.m.badge[l]} b={b.id === 'lawyer' ? t('joya.teamMap.lawyerSpecs') : undefined} stroke={b.m.advice ? blue : b.m.drafts ? purple : line} bold />
         ))}
         {/* the consultation: the analyst's judgement questions about the books or tax get the CPA's assessment (the two boxes are neighbours) */}
         {boxes.filter((b) => b.m.consults).map((b) => {
@@ -122,6 +125,13 @@ export default function TeamMap() {
         {/* the assessment step: the experts only */}
         <Arrow x1={ex.x + ex.w / 2} y1={dataY + 44} x2={ex.x + ex.w / 2} y2={adviceY - 2} />
         <Box x={ex.x} y={adviceY} w={ex.w} h={44} a={t('joya.teamMap.advice')} b={t('joya.teamMap.adviceSub')} stroke={blue} />
+        {/* the drafting step: the legal writer only (the document goes to Drive; the chat can work on it directly) */}
+        {drafter ? (
+          <g>
+            <Arrow x1={drafter.x + bw / 2} y1={dataY + 44} x2={drafter.x + bw / 2} y2={adviceY - 2} />
+            <Box x={drafter.x} y={adviceY} w={bw} h={44} a={t('joya.teamMap.draft')} b={t('joya.teamMap.draftSub')} stroke={purple} />
+          </g>
+        ) : null}
         {/* the CEO collects and merges, the Writer composes, the answer (the CEO flow, 2026-12-05) */}
         <Arrow x1={W / 2} y1={adviceY + 44} x2={W / 2} y2={mergeY - 2} />
         <Box x={W / 2 - 170} y={mergeY} w={340} h={44} a={t('joya.teamMap.merge')} b={t('joya.teamMap.mergeSub')} dash />

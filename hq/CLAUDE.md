@@ -557,6 +557,38 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   two-links instant answer of 2026-11-28 stays as it was). Live check 2026-12-05: bank recon → bookkeeper / bank-recon / tool
   /accounting/bank-recon; staff changes, missing invoices, yesterday's sales → the right type, no tool. Tests `test_request_map.mjs`,
   `npm run test:runner` (35).
+- **The legal writer** (2026-12-05, owner: "an entity legal writer — a lawyer whose role is to prepare legal documents (Word / PDF),
+  responses to a legal situation that can go to lawyers / court; the best model available; e.g. a legal answer in the current case to
+  stop the procedures; I want to switch to work directly with the writer to discuss and optimize the document"): member `drafter`
+  (`lib/teamMap.js` MEMBERS, badge עו"ד מנסח/ת, team legal, access admin, `drafts: true`, no assessment step). Routing: `lib/teamRouter.js`
+  `isDraftRequest` = a writing verb (תנסח / תכין / תכתוב / טיוטה / draft / write / prepare) + a document for the court or the other side
+  (תגובה, בקשה לעיכוב הליכים, כתב הגנה, ערעור, תצהיר, מכתב התראה, …; not a question "מה כתוב ב…"), checked before the lawyer's words; an
+  address "מנסח, …" / "@drafter"; `ROLE_IDS` + `TEAM_OF`. The CEO (`team/ceo.js` JOBS.drafter) gives every "write a document" request to
+  the writer, the lawyer only when the user also asks whether / what the risks are. Request map row `legal-draft`. The task
+  (`runner.js` `runTask`, `drafting` = member drafter + `team.drafter`): the member's planner (`team/roster.js` parts drafting + legal —
+  `team/parts/drafting.js`: fetch legal_case with papers all + legal_document of the paper the document answers; a dialogue turn plans
+  calcs only for facts not in the document) → compute → the DRAFT STEP `team/drafter.js` (`drafterSystemPrompt`: Israeli procedure, the
+  court's form, law + section, never invent — "(לבדיקה)" / "[להשלים: …]", facts only from <results> / <document> / the user; `draftPrompt`;
+  `normalizeDraft` appends `DRAFT_NOTICE` once; JSON { title, document (Markdown) | null, reply, missing }) on `team.drafter()` =
+  `index.js` TriageModel `JOYA_DRAFT_MODEL` (opus, thinking on, `DRAFT_TIMEOUT_MS` 240 s — the one task allowed past the minute) → the
+  runner posts `POST /joya/ai/runner/:id/document` → `ai.js` `saveDocument` → `services/docs.js` `upsertDriveDoc` (`lib/docHtml.js`
+  `documentHtml`: Markdown → RTL HTML, `<ol start>` keeps the paragraph numbers through the sections; Drive converts it to a GOOGLE DOC
+  in `JOYA_SHEETS_FOLDER`, appProperties `joyaDoc` = the first request's id; a later turn updates the SAME Doc by id) → `meta.document`
+  { id, url, name, title, version, updatedAt, member } on the request (answer() keeps it). A single writer task answers with the writer's
+  own `reply` (no Writer, no number check); next to other members the Writer gets `document { title, made, reply, missing }` in <tasks>
+  (`parts/drafting.js` write). Meta: `team.mode` `draft`, `team.draft { changed, missing, error? }`, step `draft`.
+  **Working directly with the writer**: `AskBox.js` `LegalDocument` (📝 Google Docs, Word, PDF = `GET /joya/ai/requests/:id/document.docx|pdf`
+  → `ai.js` `documentFile` → `docs.js` `exportDriveDoc`; the button "לעבוד עם המנסח/ת על המסמך" → `ChatArea.js` `docMode` { requestId, docId,
+  title } in sessionStorage per chat, a bar above the field with "סיום"). While it is on, `POST /ai/ask` carries `document: { requestId }` →
+  `ai.js` `ask` → `directOf` → `meta.direct { member: 'drafter', documentOf, document { id, title, version, url } }` (admin only; no page
+  choice / team map for it) → `buildContext` `directContext` puts the Doc's CURRENT plain text (`readDriveDocText`, hand edits included)
+  in `request.direct.document.text` → the runner skips the CEO (`triage.by` `direct`, one task `direct: true`; the planner's <task> block
+  gets the document's start) and the draft step gets `<document>` + the chat's earlier turns on the same Doc (`chatHistory` items carry
+  `documentId`; `documentTurns`); `document: null` = a reply only, `meta.document.unchanged`. Badge "עבודה ישירה על המסמך"; the team map
+  text and the drawing (purple box "ניסוח מסמך משפטי") show the step; chat suggestion s12 (admin). Live checks 2026-12-05: a test Doc
+  created / replaced in place / read back / exported docx + pdf in the owner's folder (then deleted); one Opus draft on sample facts (see
+  `runner/README.md`). Tests `test/test_doc_html.mjs`, `test_team_router.mjs`, `npm run test:runner` (38). Needs an hq build +
+  `joya-hq` + `joya-runner` restart; no admin change.
 - Planner eval: see the books (2026-11-07) for the latest run. Unit 34, runner 12, smoke 63 + 1 known failure ("the raised quantity
   moves the next recommendation" — a weighted median of 8 lists cannot move on one raised list; test/design
   mismatch, not a bug).

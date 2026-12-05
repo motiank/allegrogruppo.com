@@ -104,6 +104,8 @@ const useStyles = createUseStyles((theme) => ({
     '&:disabled': { opacity: 0.45, cursor: 'default' },
   },
   chip: { display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', padding: '0.2rem 0.55rem', margin: '0 0 0.35rem', borderRadius: 999, background: theme.surface2 || theme.surface, border: `1px solid ${theme.border}`, maxWidth: '100%', '& b': { fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, '& button': { border: 0, background: 'none', cursor: 'pointer', color: theme.textSecondary, padding: 0, lineHeight: 1 } },
+  // the bar above the field while the chat works on a legal document with the writer (owner 2026-12-05)
+  docBar: { display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.78rem', padding: '0.25rem 0.6rem', margin: '0 0 0.4rem', borderRadius: 999, background: theme.surface2 || theme.surface, border: `1px solid ${theme.primary}`, color: theme.text, maxWidth: '100%', '& b': { fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }, '& a': { color: theme.primary }, '& button': { border: 0, background: 'none', cursor: 'pointer', color: theme.primary, padding: 0, fontFamily: 'inherit', fontSize: '0.78rem', fontWeight: 600, flex: 'none' } },
   attach: {
     flex: 'none',
     width: 44,
@@ -141,7 +143,7 @@ const EditIcon = () => (
 // draft: { text, n } — "edit" on a question box puts its text in the field (n changes on every click).
 // The field is HistoryField: ↑ / ↓ scroll this section's past questions, a grey completion while typing, Tab takes it
 // (owner 2026-12-03 — the dropdown of suggestions is gone; the section's fixed questions only feed the completion).
-function Composer({ classes, history, suggestions, busy, onSend, onFiles, draft, attached = null, onRemoveAttached = null }) {
+function Composer({ classes, history, suggestions, busy, onSend, onFiles, draft, attached = null, onRemoveAttached = null, docMode = null, onStopDoc = null }) {
   const { t, isRtl } = useT();
   const [text, setText] = useState('');
   const field = useRef(null);
@@ -166,6 +168,13 @@ function Composer({ classes, history, suggestions, busy, onSend, onFiles, draft,
 
   return (
     <div className={classes.composer}>
+      {docMode ? (
+        <div className={classes.docBar} dir="auto">
+          <span>✍️ {t('joya.ask.doc.bar')}</span>
+          <b title={docMode.title}>{docMode.title}</b>
+          <button type="button" onClick={onStopDoc}>{t('joya.ask.doc.stop')}</button>
+        </div>
+      ) : null}
       {attached ? (
         <div className={classes.chip} dir="auto">
           📎 <b title={attached.name}>{attached.name}</b>
@@ -214,7 +223,7 @@ function Composer({ classes, history, suggestions, busy, onSend, onFiles, draft,
   );
 }
 
-function Card({ r, classes, busy, onDelete, onChanged, onResend, onEdit, onAskHere }) {
+function Card({ r, classes, busy, onDelete, onChanged, onResend, onEdit, onAskHere, onWorkOn, workingOn }) {
   const { t } = useT();
   return (
     <div className={classes.card}>
@@ -239,7 +248,7 @@ function Card({ r, classes, busy, onDelete, onChanged, onResend, onEdit, onAskHe
         </div>
       </div>
       <hr className={classes.sep} />
-      <Answer r={r} head={false} onChanged={onChanged} onAskHere={onAskHere} />
+      <Answer r={r} head={false} onChanged={onChanged} onAskHere={onAskHere} onWorkOn={onWorkOn} workingOn={workingOn} />
     </div>
   );
 }
@@ -285,6 +294,25 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
   // (a supplier's / customer's statement to compare with the books, owner 2026-11-10): a PDF anywhere, or an Excel / CSV
   // in the accounting chat, is attached to the next question (POST /ai/ask-file).
   const [attached, setAttached] = useState(null);
+  // the chat works on a legal document with the writer (owner 2026-12-05: "switch to work directly with the writer"): every question
+  // goes to the writer with that document, until "finish"; kept across a reload per chat
+  const docKey = `joya.docMode.${contextId}`;
+  const [docMode, setDocModeState] = useState(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(docKey) || 'null');
+    } catch {
+      return null;
+    }
+  });
+  const setDocMode = (d) => {
+    setDocModeState(d);
+    try {
+      if (d) sessionStorage.setItem(docKey, JSON.stringify(d));
+      else sessionStorage.removeItem(docKey);
+    } catch {
+      /* no storage */
+    }
+  };
   const forQuestion = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf' || (contextId === CHAT_AREA && /\.(xlsx|csv)$/i.test(f.name));
   const takeFiles = async (files) => {
     const q = await addFiles(files, { forQuestion });
@@ -396,7 +424,7 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
         request = data.request;
         setAttached(null);
       } else {
-        ({ request } = await api('/ai/ask', { method: 'POST', body: { question, contextKind, contextId, locationId, companyKey: locationId == null ? companyKey : null, lang, ...(inChat ? { inChat: true } : {}) } }));
+        ({ request } = await api('/ai/ask', { method: 'POST', body: { question, contextKind, contextId, locationId, companyKey: locationId == null ? companyKey : null, lang, ...(inChat ? { inChat: true } : {}), ...(docMode?.requestId && !inChat ? { document: { requestId: docMode.requestId } } : {}) } }));
       }
       scrollDown.current = true;
       setItems((xs) => [request, ...(xs || [])]);
@@ -430,7 +458,7 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
   };
 
   if (items == null) return <ErrorBox error={err} />;
-  const composer = <Composer classes={classes} history={history} suggestions={suggestions} busy={busy} onSend={send} onFiles={takeFiles} draft={draft} attached={attached} onRemoveAttached={() => setAttached(null)} />;
+  const composer = <Composer classes={classes} history={history} suggestions={suggestions} busy={busy} onSend={send} onFiles={takeFiles} draft={draft} attached={attached} onRemoveAttached={() => setAttached(null)} docMode={docMode} onStopDoc={() => setDocMode(null)} />;
   const overlay = dragging ? <DropOverlay /> : null;
 
   if (!items.length && !uploads.length)
@@ -466,6 +494,8 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
             onResend={() => retry(r.id)}
             onAskHere={() => send(r.question, { inChat: true })}
             onEdit={() => setDraft((d) => ({ text: r.question, n: (d?.n || 0) + 1 }))}
+            onWorkOn={(d) => setDocMode(d)}
+            workingOn={docMode?.docId || null}
           />
         ))}
         {uploads.map((u) => (

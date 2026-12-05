@@ -234,6 +234,41 @@ export function AttachedFile({ a }) {
 /** A file answer: the Google Sheet the system made in the owner's Drive folder (meta.file), or why it could not. */
 // who answered (owner 2026-12-03, the AI team): the member's badge and the mode; a tooltip names the model steps and the cost.
 // The team is invisible otherwise — the question's words chose the member (lib/teamRouter.js).
+/**
+ * The legal writer's document (owner 2026-12-05): the Google Doc in Drive, Word / PDF through the server, and the button that switches
+ * the chat to work directly with the writer on it (onWorkOn; `working` = the chat already works on this document).
+ */
+function LegalDocument({ r, classes, onWorkOn = null, working = false }) {
+  const { t } = useT();
+  const d = r.meta?.document;
+  if (!d?.id) return null;
+  const draft = r.meta?.team?.draft;
+  return (
+    <div className={classes.files}>
+      <span dir="auto">
+        📝 {d.title || d.name}
+        {d.version ? ` · ${t('joya.ask.doc.version', { n: d.version })}` : ''}
+        {draft && !draft.changed ? ` · ${t('joya.ask.doc.unchanged')}` : ''}
+      </span>
+      <a className={classes.fileBtn} href={d.url} target="_blank" rel="noopener noreferrer">
+        {t('joya.ask.doc.open')}
+      </a>
+      <a className={classes.fileBtn} href={`/api/joya/ai/requests/${r.id}/document.docx`}>
+        {t('joya.ask.doc.word')}
+      </a>
+      <a className={classes.fileBtn} href={`/api/joya/ai/requests/${r.id}/document.pdf`}>
+        {t('joya.ask.doc.pdf')}
+      </a>
+      {onWorkOn ? (
+        <button type="button" className={classes.fileBtn} disabled={working} onClick={() => onWorkOn({ requestId: r.id, docId: d.id, title: d.title || d.name })}>
+          {working ? t('joya.ask.doc.working') : t('joya.ask.doc.work')}
+        </button>
+      ) : null}
+      {draft?.error ? <span className={classes.warn}>⚠ {draft.error}</span> : null}
+    </div>
+  );
+}
+
 function TeamBadge({ r, classes }) {
   const { t } = useT();
   const team = r.meta?.team;
@@ -247,6 +282,7 @@ function TeamBadge({ r, classes }) {
       <span>{t(`joya.ask.team.mode.${team.mode || 'data'}`)}</span>
       {team.adviser ? <span>{t('joya.ask.team.adviser', { who: team.adviserBadge || t(`joya.team.role.${team.adviser}`) })}</span> : null}
       {team.rounds > 1 ? <span>{t('joya.ask.team.rounds', { n: team.rounds })}</span> : null}
+      {team.direct ? <span>{t('joya.ask.team.direct')}</span> : null}
       {team.wanted ? <span>{t('joya.ask.team.wanted', { who: t(`joya.team.role.${team.wanted}`) })}</span> : null}
       {team.capped ? <span>{t('joya.ask.team.capped')}</span> : null}
     </div>
@@ -491,7 +527,7 @@ function PageChoice({ r, classes, onHere }) {
 }
 
 /** The answer to one question: the text, how it was calculated, and a proposed change. head = show the question and time. */
-export function Answer({ r, onChanged, onAskHere = null, head = true }) {
+export function Answer({ r, onChanged, onAskHere = null, head = true, onWorkOn = null, workingOn = null }) {
   const theme = useTheme();
   const classes = useStyles(theme);
   const { t } = useT();
@@ -549,6 +585,7 @@ export function Answer({ r, onChanged, onAskHere = null, head = true }) {
           <AnswerBody r={r} classes={classes} />
           <SheetFile r={r} classes={classes} />
           <PayrollFiles r={r} classes={classes} />
+          <LegalDocument r={r} classes={classes} onWorkOn={onWorkOn} working={!!workingOn && workingOn === r.meta?.document?.id} />
       <BankReconFiles r={r} classes={classes} />
       <StatementReconPage r={r} classes={classes} />
       <ChequesPage r={r} classes={classes} />

@@ -15,12 +15,13 @@ import * as performance from './parts/performance.js';
 import * as legal from './parts/legal.js';
 import * as payments from './parts/payments.js';
 import * as analytics from './parts/analytics.js';
+import * as drafting from './parts/drafting.js';
 import { calcsOfGroups } from '../../lib/calcGroups.js';
 import { MEMBERS, memberAllowed } from '../../lib/teamMap.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-export const PARTS = { finance, bank, manpower, performance, legal, payments, analytics };
+export const PARTS = { finance, bank, manpower, performance, legal, payments, analytics, drafting };
 // the order the parts take in a prompt (the GM's = all of them)
 const PART_ORDER = ['performance', 'bank', 'manpower', 'finance', 'payments', 'legal'];
 
@@ -66,6 +67,13 @@ export const ROLES = {
     knowledge: (speciality) => `lawyer-${SPECIALITIES.includes(speciality) ? speciality : 'business'}.md`,
     title: { he: 'הערכה משפטית כללית', en: 'General legal assessment' },
     closing: { he: 'הערכה משפטית כללית, לא חוות דעת — אינה תחליף לעו"ד המשפחה. עובדות התיק מהמסמכים בארכיון בלבד.', en: "A general legal assessment, not a legal opinion — not a substitute for the family's lawyer. The case facts come only from the papers in the archive." },
+  },
+  // the legal writer (2026-12-05): its planner fetches the case facts (the drafting rules first, then the legal calcs' details); the
+  // document itself is written by runner/team/drafter.js on the draft model after the compute (no assessment step)
+  drafter: {
+    ...MEMBERS.drafter,
+    parts: ['drafting', 'legal'],
+    title: { he: 'טיוטת המסמך', en: 'The draft' },
   },
 };
 

@@ -519,6 +519,11 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   the system knows (example, member, what the system does, what you get, times asked) — compressed from the whole chat history and the
   eval questions; `hq/lib/requestMap.js`, add a row per new capability. The CEO reads the same map when it triages a request (the type each
   task follows, the tool whose link goes under the answer). No admin change.
+- **The legal writer in Joya HQ** (2026-12-05, owner: "a legal writer — a lawyer that prepares legal documents (Word / PDF) that can go
+  to lawyers / court, on the best model; and switch to work directly with the writer on the document"): the member עו"ד מנסח/ת of the legal
+  team (chain admin) writes a response / motion / statement of defence / warning letter from the case facts in the archive on Opus, saves
+  it as a Google Doc in the owner's Drive folder (Word / PDF through Joya), and the chat can switch to work directly with it on that Doc
+  (no CEO) until "סיום". `hq/CLAUDE.md` → "The legal writer". No admin change. Deploy: hq build, `joya-hq` + `joya-runner`.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

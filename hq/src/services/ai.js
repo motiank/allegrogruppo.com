@@ -22,6 +22,7 @@ import * as bank from './bank.js';
 import * as fin from './finance.js';
 import * as legal from './legal.js';
 import { createSheet, sheetsUnavailable, upsertDriveFile } from './sheets.js';
+import { upsertDriveDoc, readDriveDocText, exportDriveDoc } from './docs.js';
 import * as payments from './payments.js';
 import * as fixedSheets from './fixedSheets.js';
 import * as source from './source.js';
@@ -969,7 +970,7 @@ async function contextAllowed(access, kind, id) {
   return null;
 }
 
-export async function ask(access, { question, locationId = null, companyKey = null, contextKind = 'GENERAL', contextId = null, lang = 'he', attachment = null, inChat = false }) {
+export async function ask(access, { question, locationId = null, companyKey = null, contextKind = 'GENERAL', contextId = null, lang = 'he', attachment = null, inChat = false, document = null }) {
   if (!String(question || '').trim()) throw err('BAD_REQUEST', 'the question is empty');
   if (String(question).length > 2000) throw err('BAD_REQUEST', 'the question is too long');
   if (!['GENERAL', 'ORDER_LIST', 'STAFFING_PLAN', 'AREA'].includes(contextKind)) throw err('BAD_REQUEST', 'bad context');
@@ -985,11 +986,15 @@ export async function ask(access, { question, locationId = null, companyKey = nu
   if (attachment && typeof attachment === 'object' && attachment.text) meta = { ...(meta || {}), attachment };
   if (access.role === 'ACCOUNTANT' && contextKind !== 'AREA') throw err('FORBIDDEN', 'the accountant sees the accounting area only');
   if (contextKind !== 'GENERAL') await contextAllowed(access, contextKind, contextId);
+  // working directly with the legal writer on a document (owner 2026-12-05): document = { requestId } of the answer that holds the
+  // document; the question goes to the writer with the Doc's current text, no CEO (meta.direct; the runner reads request.direct)
+  const direct = await directOf(access, document);
+  if (direct) meta = { ...(meta || {}), direct };
   // a שקלפ or bank-moves question has a page of its own (owner 2026-11-28): the answer is at once the two links — the page,
   // or "show it here in the chat" (the same question again with inChat: true, answered the normal way). Chain admin only:
   // the pages are theirs. No AI call. lib/pageChoice.js decides; the row is ANSWERED with meta.choice and no text.
   let choice = null;
-  if (!inChat && !attachment && access.isAdmin) {
+  if (!inChat && !attachment && !direct && access.isAdmin) {
     const coKey = meta?.scope?.companyKey ?? (locationId != null ? (await listLocations(access)).find((l) => String(l.id) === String(locationId))?.company?.key ?? null : null);
     choice = pageChoice(question, { companyKey: coKey, today: todayLocal() });
     if (choice) meta = { ...(meta || {}), choice };
@@ -998,8 +1003,8 @@ export async function ask(access, { question, locationId = null, companyKey = nu
   // at once from lib/teamMap.js — the text and meta.teamMap (the chat draws the team); meta.team names the GM, mode 'team'. No model.
   // the request map (owner 2026-12-05: the request types and what each makes the system do — the super admin only; anyone else asking
   // "what can you do" gets the team map): lib/requestMap.js, answered at once, no model
-  const requestMap = !choice && !attachment && !!access.superAdmin && isRequestMapQuestion(question);
-  const teamMap = !choice && !attachment && !requestMap && (isTeamQuestion(question) || isRequestMapQuestion(question));
+  const requestMap = !choice && !attachment && !direct && !!access.superAdmin && isRequestMapQuestion(question);
+  const teamMap = !choice && !attachment && !direct && !requestMap && (isTeamQuestion(question) || isRequestMapQuestion(question));
   if (requestMap) meta = { ...(meta || {}), requestMap: true, team: { role: 'gm', mode: 'team', by: 'rules' } };
   if (teamMap) meta = { ...(meta || {}), teamMap: true, team: { role: 'gm', mode: 'team', by: 'rules' } };
   const id = (
@@ -1018,6 +1023,50 @@ export async function ask(access, { question, locationId = null, companyKey = nu
   if (requestMap) await q(`UPDATE joya_ai_requests SET status='ANSWERED', answer_text=:a, answered_at=NOW() WHERE id=:id`, { id, a: requestMapAnswer(lang) });
   await pruneChat(access.username, contextKind, contextId);
   return getRequest(access, id);
+}
+
+/**
+ * The document a new question works on with the legal writer: { requestId } → meta.direct { member, documentOf, document { id, title,
+ * version, url } }. The request must be the user's own and hold a document (meta.document); chain admin only (the writer's access).
+ */
+async function directOf(access, document) {
+  if (!document || typeof document !== 'object' || !document.requestId) return null;
+  if (!access.isAdmin) throw err('FORBIDDEN', 'only the chain admin works with the legal writer');
+  const r = await one(`SELECT id, username, meta_json FROM joya_ai_requests WHERE id=:id`, { id: Number(document.requestId) });
+  if (!r || r.username !== access.username) throw err('NOT_FOUND', 'the document\'s request was not found');
+  const m = parseJson(r.meta_json) || {};
+  const doc = m.document || m.direct?.document || null;
+  if (!doc?.id) throw err('BAD_REQUEST', 'that answer has no document to work on');
+  return { member: 'drafter', documentOf: m.direct?.documentOf ?? r.id, document: { id: doc.id, title: doc.title, version: doc.version ?? 1, url: doc.url } };
+}
+
+/**
+ * The legal writer's document (the runner, POST /joya/ai/runner/:id/document): the Markdown becomes the Google Doc of this dialogue in
+ * the owner's Drive folder — a new Doc for a first draft, the SAME Doc (replaced in place) for a turn of the work on it — and is kept
+ * on the request as meta.document { id, url, name, title, version, updatedAt, member }. answer() keeps it with the answer.
+ */
+export async function saveDocument(id, { title, markdown, member = 'drafter' }) {
+  const r = await one(`SELECT * FROM joya_ai_requests WHERE id=:id`, { id });
+  if (!r) throw err('NOT_FOUND', 'not found');
+  if (!String(markdown || '').trim()) throw err('BAD_REQUEST', 'the document is empty');
+  const meta = parseJson(r.meta_json) || {};
+  const prev = meta.direct?.document || null;
+  const key = meta.direct?.documentOf ?? r.id;
+  const made = await upsertDriveDoc({ key, id: prev?.id || null, title: String(title || prev?.title || 'מסמך משפטי').slice(0, 160), markdown: String(markdown) });
+  const document = { id: made.id, url: made.url, name: made.name, title: made.title, version: made.created ? 1 : (Number(prev?.version) || 0) + 1, updatedAt: new Date().toISOString(), member, chars: String(markdown).length };
+  await q(`UPDATE joya_ai_requests SET meta_json=:m WHERE id=:id`, { m: JSON.stringify({ ...meta, document }), id });
+  return document;
+}
+
+/** The document of an answer exported from Drive as Word or PDF (the chat's buttons): { buffer, mime, fileName }. */
+export async function documentFile(access, id, format) {
+  const r = await one(`SELECT id, username, meta_json FROM joya_ai_requests WHERE id=:id`, { id });
+  if (!r || r.username !== access.username) throw err('NOT_FOUND', 'not found');
+  const m = parseJson(r.meta_json) || {};
+  const doc = m.document || m.direct?.document || null;
+  if (!doc?.id) throw err('NOT_FOUND', 'this answer has no document');
+  const f = await exportDriveDoc(doc.id, format);
+  return { ...f, fileName: `${String(doc.title || doc.name || 'document').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80)}.${f.ext}` };
 }
 
 // Delete the questions of a chat beyond its newest CHAT_KEEP; one still being answered or with a change waiting for
@@ -1165,7 +1214,7 @@ export async function contextFor(id) {
 async function chatHistory(access, r) {
   if (!r.id || !access.username) return [];
   const rows = await q(
-    `SELECT question, calcs_json, answer_text, created_at, JSON_EXTRACT(meta_json, '$.team.role') AS team_role FROM joya_ai_requests
+    `SELECT question, calcs_json, answer_text, created_at, JSON_EXTRACT(meta_json, '$.team.role') AS team_role, JSON_UNQUOTE(JSON_EXTRACT(meta_json, '$.document.id')) AS document_id FROM joya_ai_requests
       WHERE username=:u AND context_kind=:k AND id < :id AND status='ANSWERED'
         AND (meta_json IS NULL OR (JSON_EXTRACT(meta_json, '$.choice') IS NULL AND JSON_EXTRACT(meta_json, '$.teamMap') IS NULL AND JSON_EXTRACT(meta_json, '$.requestMap') IS NULL))
         AND created_at >= NOW() - INTERVAL ${HISTORY_HOURS} HOUR
@@ -1183,6 +1232,8 @@ async function chatHistory(access, r) {
       answer: text.length > HISTORY_ANSWER_CHARS ? `${text.slice(0, HISTORY_ANSWER_CHARS)} …` : text,
       // the team member that answered it (runner/team): a short follow-up goes to the same member
       ...(h.team_role ? { role: String(h.team_role).replace(/"/g, '') } : {}),
+      // the legal writer's document this turn made or changed (the writer's later turns on the same document get these as its history)
+      ...(h.document_id && h.document_id !== 'null' ? { documentId: String(h.document_id) } : {}),
     };
   });
 }
@@ -1243,6 +1294,18 @@ async function chatOf(access, r) {
   return { key, priorIds: rows.map((x) => Number(x.id)) };
 }
 
+async function directContext(r) {
+  const d = parseJson(r.meta_json)?.direct;
+  if (!d?.document?.id) return {};
+  let text;
+  try {
+    text = await readDriveDocText(d.document.id);
+  } catch (e) {
+    throw err('ERROR', `the document could not be read from Drive: ${e.message}`);
+  }
+  return { direct: { member: d.member || 'drafter', documentOf: d.documentOf, document: { ...d.document, text } } };
+}
+
 /** The context for a request row (or a row-like object: the runner eval builds fixed contexts with it). */
 export async function buildContext(access, r) {
   const today = todayLocal();
@@ -1279,6 +1342,8 @@ export async function buildContext(access, r) {
       // the picker choice: { kind: LOCATION | COMPANY, company?, locationIds }; absent = all the user's locations
       ...(scope ? { scope } : {}),
       ...(r.context_kind === 'AREA' ? { area: AREAS[r.context_id] } : {}),
+      // the work on a legal document with the writer (meta.direct): the Doc's text as it is now (hand edits in Google Docs included)
+      ...(await directContext(r)),
     },
     user: { role: access.role, payroll: access.payroll, superAdmin: !!access.superAdmin },
     today,
@@ -1429,7 +1494,7 @@ export async function answer(id, { answer: text, failed = false, error = null, m
   const kept = parseJson(r.meta_json) || {};
   // the attached file stays with the answered question too (owner 2026-12-02: the chat shows its name under the question;
   // a retry plans with its text again)
-  if (kept.scope || kept.file || kept.fileError || kept.attachment) meta = { ...(meta || {}), ...(kept.scope ? { scope: kept.scope } : {}), ...(kept.file ? { file: kept.file } : {}), ...(kept.fileError ? { fileError: kept.fileError } : {}), ...(kept.attachment ? { attachment: kept.attachment } : {}) };
+  if (kept.scope || kept.file || kept.fileError || kept.attachment || kept.document || kept.direct) meta = { ...(meta || {}), ...(kept.scope ? { scope: kept.scope } : {}), ...(kept.file ? { file: kept.file } : {}), ...(kept.fileError ? { fileError: kept.fileError } : {}), ...(kept.attachment ? { attachment: kept.attachment } : {}), ...(kept.document && !meta?.document ? { document: kept.document } : {}), ...(kept.direct ? { direct: kept.direct } : {}) };
   await q(`UPDATE joya_ai_requests SET status=:s, answer_text=:a, error=:e, meta_json=:m, answered_at=NOW() WHERE id=:id`, {
     s: failed ? 'FAILED' : 'ANSWERED',
     a: failed ? null : String(text || '').slice(0, 20000),

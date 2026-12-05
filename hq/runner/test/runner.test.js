@@ -288,13 +288,13 @@ await t('live session: a failed request closes the session', async () => {
 
 // ---------------------------------------------------------------- the AI team (runner/team, 2026-12-03)
 console.log('the AI team');
-function teamHub({ question, area = null, user = { role: 'CHAIN_ADMIN', payroll: true }, history = [], results = [] } = {}) {
+function teamHub({ question, area = null, user = { role: 'CHAIN_ADMIN', payroll: true }, history = [], results = [], request = {} } = {}) {
   const calls = [];
   return {
     calls,
     async get() {
       return {
-        request: { id: 7, question, lang: 'he', contextKind: area ? 'AREA' : 'GENERAL', ...(area ? { area } : {}) },
+        request: { id: 7, question, lang: 'he', contextKind: area ? 'AREA' : 'GENERAL', ...(area ? { area } : {}), ...request },
         user,
         today: '2026-12-03',
         locations: [{ id: 1, name: 'A' }],
@@ -314,11 +314,12 @@ function teamHub({ question, area = null, user = { role: 'CHAIN_ADMIN', payroll:
       calls.push(['POST', p, body]);
       if (p.endsWith('/claim')) return { claimed: true };
       if (p.endsWith('/compute')) return { results, proposal: null };
+      if (p.endsWith('/document')) return { id: 'DOC1', url: 'https://docs.google.com/document/d/DOC1', name: body.title, title: body.title, version: 1 };
       return { ok: true };
     },
   };
 }
-function fakeTeam({ planText = '{"calcs":[]}', writeText = 'תשובה', adviceText = 'חוות דעת', routeText = null, ceoText = null, mergeText = '{"drop":[],"next":[],"note":null}', allowed = true } = {}) {
+function fakeTeam({ planText = '{"calcs":[]}', writeText = 'תשובה', adviceText = 'חוות דעת', routeText = null, ceoText = null, mergeText = '{"drop":[],"next":[],"note":null}', allowed = true, draftText = null } = {}) {
   const made = {};
   const mk = (name, text) => ({ name, calls: [], async call(prompt) { this.calls.push(prompt); return { text: typeof text === 'function' ? text(prompt) : text, costUsd: 0.01, model: name, inputTokens: 10, outputTokens: 5 }; } });
   return {
@@ -341,6 +342,8 @@ function fakeTeam({ planText = '{"calcs":[]}', writeText = 'תשובה', adviceT
       return made[k];
     },
     adviceAllowed: () => allowed,
+    // the legal writer's document step (2026-12-05)
+    drafter: draftText ? () => (made.draft ??= mk('draft-drafter', draftText)) : undefined,
     log: {},
   };
 }
@@ -554,6 +557,68 @@ await t('CEO: the CEO fails → the word rules make the one task and the answer 
   assert.equal(out.route.role, 'payroll');
   assert.equal(out.route.by, 'rules'); // garbage from the CEO → the word rules' task
   assert.deepEqual(stepsOf(hub), ['ceo', 'plan', 'write']);
+});
+
+await t('the legal writer: the CEO gives it the task, its planner fetches the case, the draft step (Opus) writes the document, the hub saves it, the reply is the answer', async () => {
+  const hub = teamHub({ question: 'תנסח תגובה לבית המשפט בתיק של בלודמן לעיכוב ההליכים', results: [{ calc: 'legal_case', params: { q: 'בלודמן' }, result: { found: 1, cases: [{ number: '1-2-3' }] } }] });
+  const team = fakeTeam({ ceoText: '{"clarify":null,"tasks":[{"id":1,"member":"drafter","task":"תנסח תגובה לעיכוב הליכים בתיק בלודמן","type":"legal-draft","mode":"data"}],"note":null}', planText: '{"calcs":[{"calc":"legal_case","params":{"q":"בלודמן","papers":"all"}}]}', draftText: JSON.stringify({ title: 'תגובה לעיכוב הליכים — 1-2-3', document: '# תגובה\n\n1. ' + 'המשיב מתכבד להגיש תגובה. '.repeat(6), reply: 'הטיוטה: שלושה נימוקים. להשלים: שם עו"ד.', missing: ['שם עו"ד'] }) });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.answered, true);
+  assert.equal(out.route.role, 'drafter');
+  assert.ok(team.made.drafter.planner.calls[0].includes('"legal_case"'), 'the writer plans with the legal calcs');
+  assert.ok(team.made.draft.calls[0].includes('<results>') && team.made.draft.calls[0].startsWith('Write the legal document'));
+  const saved = hub.calls.find(([, p]) => p.endsWith('/document'));
+  assert.equal(saved[2].title, 'תגובה לעיכוב הליכים — 1-2-3');
+  assert.ok(saved[2].markdown.includes('טיוטה שהוכנה'), 'the notice is in the document');
+  const ans = answerPosted(hub);
+  assert.equal(ans.answer, 'הטיוטה: שלושה נימוקים. להשלים: שם עו"ד.');
+  assert.equal(ans.meta.document.id, 'DOC1');
+  assert.equal(ans.meta.team.mode, 'draft');
+  assert.deepEqual(ans.meta.team.draft, { changed: true, missing: ['שם עו"ד'] });
+  assert.ok(ans.meta.models.some((m) => m.step === 'draft' && m.member === 'drafter'));
+  assert.ok(!Object.keys(team.made).some((k) => k.startsWith('writer-')), 'no Writer for a single document task');
+  assert.deepEqual(ans.meta.unverifiedNumbers, []);
+});
+
+await t('the legal writer, direct mode: no CEO, the current document goes to the writer; a reply alone keeps the document', async () => {
+  const history = [{ question: 'תנסח תגובה', answer: 'הטיוטה מוכנה', role: 'drafter', documentId: 'DOC1' }];
+  const direct = { member: 'drafter', documentOf: 5, document: { id: 'DOC1', title: 'תגובה', version: 1, url: 'https://docs.google.com/document/d/DOC1', text: '# תגובה\n\n1. פסקה ראשונה' } };
+  // a question about the draft: the writer answers, "document": null → the same document stays, unchanged
+  let hub = teamHub({ question: 'למה בחרת בנימוק הראשון?', history, request: { direct } });
+  let team = fakeTeam({ ceoText: '{"clarify":"should never be asked","tasks":[]}', planText: '{"calcs":[]}', draftText: '{"title":"תגובה","document":null,"reply":"כי ההחלטה האחרונה קבעה מועד.","missing":[]}' });
+  let out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.triage.by, 'direct');
+  assert.ok(!team.made.ceo, 'no CEO call in direct mode');
+  const prompt = team.made.draft.calls[0];
+  assert.ok(prompt.startsWith('Work on the document') && prompt.includes('פסקה ראשונה') && prompt.includes('<history>'));
+  assert.ok(team.made.drafter.planner.calls[0].includes('their instruction for the document'));
+  assert.ok(!hub.calls.some(([, p]) => p.endsWith('/document')), 'nothing saved');
+  let ans = answerPosted(hub);
+  assert.equal(ans.answer, 'כי ההחלטה האחרונה קבעה מועד.');
+  assert.equal(ans.meta.document.id, 'DOC1');
+  assert.equal(ans.meta.document.unchanged, true);
+  assert.equal(ans.meta.team.direct, true);
+  assert.equal(ans.meta.team.draft.changed, false);
+  // a change: the revised document is saved in place
+  hub = teamHub({ question: 'קצר את הרקע', history, request: { direct } });
+  team = fakeTeam({ ceoText: '{"clarify":null,"tasks":[]}', planText: '{"calcs":[]}', draftText: JSON.stringify({ title: 'תגובה', document: '# תגובה\n\n1. ' + 'רקע קצר. '.repeat(8), reply: 'קיצרתי את הרקע לפסקה אחת.' }) });
+  out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.ok(hub.calls.some(([, p]) => p.endsWith('/document')));
+  ans = answerPosted(hub);
+  assert.equal(ans.meta.team.draft.changed, true);
+  assert.equal(ans.answer, 'קיצרתי את הרקע לפסקה אחת.');
+});
+
+await t('the legal writer next to the lawyer: the Writer gets the document entry and the answer carries the document', async () => {
+  const hub = teamHub({ question: 'תנסח בקשה לעיכוב הליכים בתיק בלודמן, והאם כדאי להגיש אותה?' });
+  const team = fakeTeam({ ceoText: '{"clarify":null,"tasks":[{"id":1,"member":"drafter","task":"תנסח בקשה","mode":"data"},{"id":2,"member":"lawyer","task":"האם כדאי להגיש","mode":"both","depth":"assess","speciality":"business"}],"note":null}', planText: '{"calcs":[]}', writeText: 'הבקשה נוסחה; ההערכה: כדאי.', adviceText: 'כדאי להגיש.', draftText: JSON.stringify({ title: 'בקשה', document: '# בקשה\n\n1. ' + 'נימוק. '.repeat(10), reply: 'הבקשה בנויה משני נימוקים.' }) });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.route.role, 'ceo');
+  const w = Object.keys(team.made).find((k) => k.startsWith('writer-'));
+  assert.ok(w && team.made[w].calls[0].includes('"document":{"title":"בקשה","made":true,"reply":"הבקשה בנויה משני נימוקים."'));
+  const ans = answerPosted(hub);
+  assert.equal(ans.meta.document.id, 'DOC1');
+  assert.ok(ans.meta.team.members.includes('drafter') && ans.meta.team.members.includes('lawyer'));
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

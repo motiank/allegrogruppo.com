@@ -23,6 +23,11 @@ export const MEMBERS = {
     access: 'admin',
     advice: true,
   },
+  // the legal writer (owner 2026-12-05: "an entity legal writer — a lawyer whose role is to prepare legal documents (Word / PDF),
+  // responses to a legal situation that can go to lawyers / court; the best model available; I want to switch to work directly
+  // with the writer to discuss and optimize the document"): drafts = the member writes a DOCUMENT (Opus) that goes to the owner's
+  // Drive folder as a Google Doc (Word / PDF from there), and the chat can work on it directly with this member (no CEO in between)
+  drafter: { id: 'drafter', team: 'legal', badge: { he: 'עו"ד מנסח/ת', en: 'Legal writer' }, groups: ['legal'], access: 'admin', advice: false, drafts: true },
 };
 export const MEMBER_IDS = Object.keys(MEMBERS);
 
@@ -53,7 +58,7 @@ export function isTeamQuestion(question) {
 
 const T = {
   he: {
-    intro: 'צוות ה-AI של ג\'ויה: מנכ"ל, צוות אנליטיקה (אנליסט/ית), צוות חשבונאות (רו"ח, מנהל/ת חשבונות, חשב/ת שכר) וצוות משפטי (עו"ד — פלילי, מסחרי, מיסים). הצוות שקוף: כל שאלה בכל צ׳אט מגיעה לחבר הצוות המתאים לפי המילים שבה (לא לפי התפריט), והתג שמתחת לכל תשובה אומר מי ענה ובאיזה אופן. התרשים שלמטה מראה את הדרך של שאלה.',
+    intro: 'צוות ה-AI של ג\'ויה: מנכ"ל, צוות אנליטיקה (אנליסט/ית), צוות חשבונאות (רו"ח, מנהל/ת חשבונות, חשב/ת שכר) וצוות משפטי (עו"ד — פלילי, מסחרי, מיסים; עו"ד מנסח/ת — כותב/ת מסמכים משפטיים). הצוות שקוף: כל שאלה בכל צ׳אט מגיעה לחבר הצוות המתאים לפי המילים שבה (לא לפי התפריט), והתג שמתחת לכל תשובה אומר מי ענה ובאיזה אופן. התרשים שלמטה מראה את הדרך של שאלה.',
     cols: ['חבר צוות', 'צוות', 'תפקיד', 'הנתונים שהוא רואה', 'מי רשאי לשאול', 'הערכה מקצועית'],
     team: { management: 'הנהלה', analytics: 'אנליטיקה', accounting: 'חשבונאות', legal: 'משפטי' },
     job: {
@@ -63,23 +68,24 @@ const T = {
       cpa: 'שיקול דעת חשבונאי ומיסויי: מע"מ, מקדמות מס הכנסה, ניכוי במקור, מבנה החברות, חובות בין החברות, תזרים',
       payroll: 'עובדים, שעות, שכר, מי עזב ומי חדש; דיני עבודה בישראל (טופס 101, שכר מינימום, שעות נוספות, הבראה, פנסיה, פיצויים)',
       lawyer: 'ארכיון התיקים (תיקים, דיונים, מסמכים) + הערכה משפטית כללית בהתמחות שהשאלה מבקשת: פלילי / מסחרי / מיסים',
+      drafter: 'ניסוח מסמכים משפטיים מתוך עובדות התיק בארכיון: תגובה לבית המשפט, בקשה (עיכוב הליכים, דחיית דיון, ביטול), כתב הגנה, מכתב התראה או תשובה לצד שכנגד — טיוטה ב-Google Doc בדרייב (Word / PDF), שאפשר להמשיך לעבוד עליה ישירות עם המנסח/ת בצ׳אט; כל טיוטה נבדקת על ידי עו"ד לפני הגשה',
     },
-    groups: { gm: 'כל החישובים שהמשתמש רשאי להריץ', analyst: 'ביצועים, מלאי ורכש, כוח אדם, כרטיסים, בנק + שבעת חישובי הניתוח של הספרים (רווח והפסד, עלויות סניף, קופה מול ספרים, הוצאות, מזומן, חשבוניות ספקים, עדכניות הספרים)', bookkeeper: 'ספרים, בנק, כרטיסים, תשלומים', cpa: 'ספרים, בנק, כרטיסים', payroll: 'כוח אדם, ביצועים', lawyer: 'משפטי' },
+    groups: { gm: 'כל החישובים שהמשתמש רשאי להריץ', analyst: 'ביצועים, מלאי ורכש, כוח אדם, כרטיסים, בנק + שבעת חישובי הניתוח של הספרים (רווח והפסד, עלויות סניף, קופה מול ספרים, הוצאות, מזומן, חשבוניות ספקים, עדכניות הספרים)', bookkeeper: 'ספרים, בנק, כרטיסים, תשלומים', cpa: 'ספרים, בנק, כרטיסים', payroll: 'כוח אדם, ביצועים', lawyer: 'משפטי', drafter: 'משפטי (עובדות התיק והמסמכים)' },
     access: { any: 'כל משתמש', accounting: 'מנהל הרשת ומנהל/ת החשבונות', admin: 'מנהל הרשת', payroll: 'מי שיש לו הרשאת שכר (מנהל הרשת; מנהל סניף על הסניפים שלו)' },
     advice: { yes: 'כן', no: 'לא' },
     yours: 'לפי ההרשאות שלך אפשר לפנות ל: {list}. שאלה לחבר צוות שאינו זמין לך עונה המנכ"ל, והתג אומר למי היא הייתה.',
     flowTitle: 'איך בקשה עוברת בצוות:',
     flow: [
       '1. המנכ"ל (Sonnet) — מקבל את הבקשה וקורא אותה מול היסטוריית הצ׳אט (שאלת המשך לוקחת את הנושא, התקופה והמקומות מהשאלה הקודמת). כשחסר משהו הכרחי — מי, איזה סכום, איזו קריאה — הוא שואל שאלת הבהרה אחת; התשובה שלכם בצ׳אט ממשיכה את הטיפול (ואף פעם לא שתי הבהרות ברצף). אחרת הוא מרכיב את הצוות: משימה לכל חבר צוות שנדרש (לרוב אחד; עד ארבעה), עם התקופה, המקומות ומה להחזיר. פנייה מפורשת ("רו"ח, …", "אנליסט, …") וכללי המילים (מכירות ומלאי — לאנליסט/ית, שיקים והתאמות — להנה"ח, עובדים ושכר — לחשב/ת השכר, תיקים — לעו"ד) הם הרמז שלו.',
-      '2. המשימות (Sonnet, במקביל, עד דקה לכל אחת) — כל חבר צוות מתכנן אילו חישובים דרושים למשימה שלו (רק מתוך רשימת החישובים שלו), המערכת מחשבת מהמקורות (API של האדמין, חשבשבת, הבנק, הארכיונים); מומחה שהתבקש לכך מוסיף הערכה מקצועית: הסבר על מונח ב-Sonnet, הערכה על המקרה שלנו ב-Opus (עד 40 ביום למשתמש), מתוך קובץ ידע של התפקיד (טיוטה שעדיין לא נבדקה) ועם משפט סיום קבוע. שאלת ניתוח שמבקשת שיקול דעת על הספרים או המס — האנליסט/ית מביא/ה את הנתונים ורו"ח כותב/ת את ההערכה.',
+      '2. המשימות (Sonnet, במקביל, עד דקה לכל אחת) — כל חבר צוות מתכנן אילו חישובים דרושים למשימה שלו (רק מתוך רשימת החישובים שלו), המערכת מחשבת מהמקורות (API של האדמין, חשבשבת, הבנק, הארכיונים); מומחה שהתבקש לכך מוסיף הערכה מקצועית: הסבר על מונח ב-Sonnet, הערכה על המקרה שלנו ב-Opus (עד 40 ביום למשתמש), מתוך קובץ ידע של התפקיד (טיוטה שעדיין לא נבדקה) ועם משפט סיום קבוע. שאלת ניתוח שמבקשת שיקול דעת על הספרים או המס — האנליסט/ית מביא/ה את הנתונים ורו"ח כותב/ת את ההערכה. בקשה לכתוב מסמך משפטי ("תנסח תגובה לבית המשפט בתיק …", "תכין מכתב התראה") — עו"ד מנסח/ת אוסף/ת את עובדות התיק מהארכיון וכותב/ת את המסמך ב-Opus (עד ארבע דקות): הטיוטה נשמרת כ-Google Doc בתיקיית הדרייב, ומתחת לתשובה יש קישורים (Google Docs, Word, PDF) וכפתור "לעבוד עם המנסח/ת" — מרגע הלחיצה כל הודעה בצ׳אט הולכת ישירות למנסח/ת (בלי המנכ"ל) עם המסמך הנוכחי: דיון, שינויים ושיפורים נשמרים באותו מסמך, עד "סיום העבודה על המסמך".',
       '3. המיזוג — כשרצו כמה משימות (או אחת נכשלה) המנכ"ל אוסף את התוצאות, מסיר כפילויות, ויכול להזמין סבב שני (משימות חדשות למי שרלוונטי) כשחסר משהו שהבקשה דורשת. לכל היותר שני סבבים.',
       '4. הכותב/ת (Sonnet) — מקבל/ת את הבקשה, הערות המנכ"ל, כל התוצאות וההערכות, וכותב/ת תשובה אחת ברורה ופשוטה: קודם מה ששאלתם, בלי חזרות, כל מספר מהתוצאות, ההערכות תחת הכותרת שלהן. המספרים נבדקים מול התוצאות; מספר שלא נמצא בהן מסומן כלא מאומת. מתחת לתשובה תג "ענה: …" (חבר הצוות, או "מנכ"ל עם …" כשכמה עבדו) והאופן; ריחוף על התג מראה את המודלים והעלות של כל שלב.',
     ],
-    models: 'המודלים: המנכ"ל — Sonnet (בלי חשיבה ארוכה); משימות וכתיבה — Sonnet; הערכה מקצועית — Opus (הסבר — Sonnet). העלות לפי חבר צוות ולפי שלב נראית בכרטיס "הצוות" בעמוד סטטוס מערכת.',
+    models: 'המודלים: המנכ"ל — Sonnet (בלי חשיבה ארוכה); משימות וכתיבה — Sonnet; הערכה מקצועית וניסוח מסמך משפטי — Opus (הסבר — Sonnet). העלות לפי חבר צוות ולפי שלב נראית בכרטיס "הצוות" בעמוד סטטוס מערכת.',
     where: 'יש צ׳אט אחד לכל השאלות (פריט התפריט צ׳אט); מכל עמוד אחר הכפתור הצף מוביל אליו. הבקשה עצמה מחליטה מי מטפל.',
   },
   en: {
-    intro: "Joya's AI team: a GM, an analytics team (an analyst), an accounting team (CPA, bookkeeper, payroll accountant) and a legal team (a lawyer — criminal, business, tax). The team is transparent: every question in every chat goes to the right member by its words (not by the menu), and the badge under each answer says who answered and how. The drawing below shows the way of a question.",
+    intro: "Joya's AI team: a GM, an analytics team (an analyst), an accounting team (CPA, bookkeeper, payroll accountant) and a legal team (a lawyer — criminal, business, tax; a legal writer who drafts legal documents). The team is transparent: every question in every chat goes to the right member by its words (not by the menu), and the badge under each answer says who answered and how. The drawing below shows the way of a question.",
     cols: ['Member', 'Team', 'Job', 'Data it sees', 'Who may ask', 'Professional assessment'],
     team: { management: 'management', analytics: 'analytics', accounting: 'accounting', legal: 'legal' },
     job: {
@@ -89,19 +95,20 @@ const T = {
       cpa: 'Accounting and tax judgement: VAT, income-tax advances, withholding, company structure, inter-company debts, cash flow',
       payroll: 'Employees, hours, wages, leavers and newcomers; Israeli labor law (form 101, minimum wage, overtime, הבראה, pension, severance)',
       lawyer: 'The court archive (cases, hearings, papers) + a general legal assessment in the speciality the question asks for: criminal / business / tax',
+      drafter: 'Drafts legal documents from the case facts in the archive: a response to the court, a motion (stay of proceedings, postponing a hearing, cancellation), a statement of defence, a warning letter or a reply to the other side — a draft as a Google Doc in Drive (Word / PDF) that you can go on working on directly with the writer in the chat; every draft is checked by a lawyer before filing',
     },
-    groups: { gm: 'every calculation the user may run', analyst: 'performance, stock and purchasing, manpower, cards, bank + the seven analysis calcs of the books (P&L, branch costs, register vs books, spending, cash, supplier invoices, books freshness)', bookkeeper: 'books, bank, cards, payments', cpa: 'books, bank, cards', payroll: 'manpower, performance', lawyer: 'legal' },
+    groups: { gm: 'every calculation the user may run', analyst: 'performance, stock and purchasing, manpower, cards, bank + the seven analysis calcs of the books (P&L, branch costs, register vs books, spending, cash, supplier invoices, books freshness)', bookkeeper: 'books, bank, cards, payments', cpa: 'books, bank, cards', payroll: 'manpower, performance', lawyer: 'legal', drafter: 'legal (the case facts and the papers)' },
     access: { any: 'every user', accounting: 'the chain admin and the accountant', admin: 'the chain admin', payroll: 'payroll access (the chain admin; a branch manager for their branches)' },
     advice: { yes: 'yes', no: 'no' },
     yours: 'With your access you can ask: {list}. A question to a member not available to you is answered by the GM, and the badge says who it was for.',
     flowTitle: 'How a request moves through the team:',
     flow: [
       '1. The CEO (Sonnet) — takes the request and reads it against the chat history (a follow-up takes its subject, period and places from the earlier question). When something essential is missing — who, which amount, which reading — it asks one clarifying question; your reply in the chat continues the work (never two clarifications in a row). Otherwise it assembles the team: a task for every member needed (usually one; at most four), with the period, the places and what to return. An explicit address ("CPA, …", "analyst, …") and the word rules (sales and stock → the analyst, cheques and reconciliations → the bookkeeper, employees and wages → the payroll accountant, cases → the lawyer) are its hint.',
-      '2. The tasks (Sonnet, in parallel, up to a minute each) — every member plans which calculations its task needs (only from its own list), the system computes them from the sources (the admin API, Hashavshevet, the bank, the archives); an expert asked for it adds a professional assessment: an explanation of a term on Sonnet, an assessment of our own case on Opus (up to 40 a day per user), from the role\'s knowledge file (a draft not yet checked) and with a fixed closing line. An analysis question that asks for a judgement about the books or tax: the analyst brings the data and the CPA writes the assessment.',
+      '2. The tasks (Sonnet, in parallel, up to a minute each) — every member plans which calculations its task needs (only from its own list), the system computes them from the sources (the admin API, Hashavshevet, the bank, the archives); an expert asked for it adds a professional assessment: an explanation of a term on Sonnet, an assessment of our own case on Opus (up to 40 a day per user), from the role\'s knowledge file (a draft not yet checked) and with a fixed closing line. An analysis question that asks for a judgement about the books or tax: the analyst brings the data and the CPA writes the assessment. A request to write a legal document ("draft a response to the court in case …", "prepare a warning letter"): the legal writer collects the case facts from the archive and writes the document on Opus (up to four minutes); the draft is saved as a Google Doc in the Drive folder, and under the answer are links (Google Docs, Word, PDF) and a button "work with the writer" — from that click every chat message goes straight to the writer (no CEO) with the current document: discussion, changes and improvements are saved in the same document, until "finish working on the document".',
       '3. The merge — when several tasks ran (or one failed) the CEO collects the results, drops duplicates, and can order a second round (new tasks for whoever is relevant) when something the request needs is missing. Two rounds at most.',
       '4. The Writer (Sonnet) — gets the request, the CEO\'s notes, every result and assessment, and writes one clear and simple answer: first what you asked, no repetition, every number from the results, the assessments under their titles. The numbers are checked against the results; a number not found there is marked unverified. Under the answer the badge "Answered by: …" (the member, or "CEO with …" when several worked) and the mode; hovering it shows the models and the cost of each step.',
     ],
-    models: 'The models: the CEO — Sonnet (no long thinking); tasks and writing — Sonnet; professional assessment — Opus (explanation — Sonnet). The cost per member and per step is in the "team" card on the System status page.',
+    models: 'The models: the CEO — Sonnet (no long thinking); tasks and writing — Sonnet; professional assessment and legal drafting — Opus (explanation — Sonnet). The cost per member and per step is in the "team" card on the System status page.',
     where: 'There is one chat for every question (menu item Chat); the floating button on every other page leads to it. The request itself decides who handles it.',
   },
 };
