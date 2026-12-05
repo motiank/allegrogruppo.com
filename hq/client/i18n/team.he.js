@@ -23,7 +23,7 @@ export default {
   'joya.ask.team.mode.data': 'נתונים',
   'joya.ask.team.mode.advice': 'הסבר מקצועי',
   'joya.ask.team.mode.both': 'נתונים + הערכה מקצועית',
-  'joya.ask.team.mode.team': 'מפת הצוות — תשובה קבועה, בלי מודל',
+  'joya.ask.team.mode.team': 'תשובה קבועה של המערכת, בלי מודל',
   'joya.ask.team.mode.clarify': 'שאלת הבהרה — ענו בצ׳אט והמנכ"ל ימשיך',
   'joya.ask.team.rounds': '{n} סבבים',
   // the drawing of the team under the map answer (client/TeamMap.js)

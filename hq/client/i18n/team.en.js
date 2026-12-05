@@ -23,7 +23,7 @@ export default {
   'joya.ask.team.mode.data': 'data',
   'joya.ask.team.mode.advice': 'professional explanation',
   'joya.ask.team.mode.both': 'data + professional assessment',
-  'joya.ask.team.mode.team': 'the team map — a fixed answer, no model',
+  'joya.ask.team.mode.team': 'a fixed answer of the system, no model',
   'joya.ask.team.mode.clarify': 'a clarification — answer in the chat and the CEO goes on',
   'joya.ask.team.rounds': '{n} rounds',
   // the drawing of the team under the map answer (client/TeamMap.js)

@@ -838,6 +838,11 @@ replaced on the next request, so its link stays — and the chat shows the links
 never stop the file. Values typed by hand on the page (advances, השלמה אמיתית) are not in this build; the page is still where a
 payroll is checked and saved. There is no "saved file" option in the chat any more.
 
+**The request map** (2026-12-05, owner): the super admin can ask "מפת הבקשות" and get at once, with no model, the list of request
+types the system knows — 56 types in 10 groups, each with an example, the team member, what the system does and what you get, and
+how many times it was asked so far. It was compressed from every question asked up to that day and from the system's own test
+questions, and it grows with every new capability (`hq/lib/requestMap.js`). Other users asking "what can you do" get the team map.
+
 ### Legal (משפטי) — the owners' court cases
 
 Main-menu area for the chain admin (owner 2026-11-18). The data is the legal archive in Google Drive — court papers from

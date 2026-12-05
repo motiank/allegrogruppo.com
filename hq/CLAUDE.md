@@ -540,6 +540,13 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   `builtPayrollSummary`, `builtPayrollFile`; the page's break rule moved to `shared/payrollBreaks.js` (used by both). Checked against
   the owner's own export of רמת החיל 2026-11 (same sheets, people and lines). Deploy: root build (Shifts.js), `allegro-admin`, hq
   build, `joya-hq` + `joya-runner`.
+- **The request map** (2026-12-05, owner: "take the history of all the chats and tasks so far and compress it; map user request types to
+  the action needed; as super admin I want to request this list"): `lib/requestMap.js` — `REQUEST_TYPES` (56 types in 10 groups, built from
+  the 326 stored questions Oct 26 – Dec 5 and the 188 eval questions, grouped by the calcs that ran: title, example (no personal names),
+  member, what the system does, what the user gets, `count` asked so far), `isRequestMapQuestion` ("מפת הבקשות", "מה אתה יודע לעשות",
+  "request map"), `requestMapAnswer(lang)` (an intro + one Markdown table per group). `ai.js` `ask` answers it at once for the SUPER ADMIN
+  (`meta.requestMap`, left out of the history and the usage card); anyone else asking the same gets the team map. Add a row for every new
+  capability. Test `test/test_request_map.mjs`.
 - Planner eval: see the books (2026-11-07) for the latest run. Unit 34, runner 12, smoke 63 + 1 known failure ("the raised quantity
   moves the next recommendation" — a weighted median of 8 lists cannot move on one raised list; test/design
   mismatch, not a bug).
