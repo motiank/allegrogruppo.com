@@ -10,6 +10,7 @@ import { roleAllowed, calcsFor, badgeOf, roleOf } from './team/roster.js';
 import { advicePrompt, formatOpinion } from './team/advisor.js';
 import { routerPrompt } from './team/router.js';
 import { ceoPrompt, normalizeTriage, taskFromRoute, mergePrompt, normalizeMerge, MAX_ROUNDS, TASK_TIMEOUT_MS } from './team/ceo.js';
+import { REQUEST_TYPES, toolLabel } from '../lib/requestMap.js';
 
 const GM_ROUTE = { role: 'gm', mode: 'data', depth: null, speciality: null, adviser: null, teams: ['management'], by: 'default' };
 
@@ -101,7 +102,7 @@ export function planPrompt(ctx, live = null) {
   return [
     'Plan the answer to this request. Reply with the JSON object only.',
     // the CEO flow: request.question is the member's TASK (written by the CEO); the user's own words are here for the names and dates
-    ...(task ? ['<task>', `This is one task of the team's answer, given to you by the CEO. request.question is your task. The user's own question was: ${JSON.stringify(task.userQuestion)}`, '</task>'] : []),
+    ...(task ? ['<task>', `This is one task of the team's answer, given to you by the CEO. request.question is your task. The user's own question was: ${JSON.stringify(task.userQuestion)}${task.typeHint ? `\nThe CEO matched it to the request type "${task.typeHint.he}": ${task.typeHint.how}` : ''}`, '</task>'] : []),
     ...rulesBlock(ctx),
     ...(!live || live.first ? historyBlock(ctx) : []),
     // a live session: the answer the user got for the previous message (the planner did not see it)
@@ -238,7 +239,7 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
     }
     const fallback = taskFromRoute(hint, question);
     // 2. the CEO's triage: a clarification, or the tasks
-    let triage = { clarify: null, tasks: [fallback], note: null, by: hint.by || 'rules' };
+    let triage = { clarify: null, tasks: [fallback], note: null, tool: null, by: hint.by || 'rules' };
     const history = Array.isArray(ctx.history) ? ctx.history : [];
     const lastRole = history.length ? history[history.length - 1].role || null : null;
     if (team?.ceo) {
@@ -277,6 +278,9 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
     };
     let tasks = triage.tasks;
     let note = triage.note;
+    // the tool (owner 2026-12-05): the app adds the link under the answer; the Writer says so in one line
+    const tool = triage.tool ? { path: triage.tool, label: toolLabel(triage.tool, ctx.request.lang) } : null;
+    if (tool) note = `${note ? `${note}\n` : ''}A link to the tool "${tool.label}" is shown under the answer: say in one short line that the full view is there. No URL.`;
     let round = 0;
     while (tasks.length && round < MAX_ROUNDS) {
       round++;
@@ -366,6 +370,8 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
       ...(kept.some((o) => o.capped) ? { capped: true } : {}),
       ...(kept.some((o) => o.error) ? { failedTasks: kept.filter((o) => o.error).map((o) => ({ member: o.task.member, error: o.error })) } : {}),
       ...(lastRole === 'ceo' ? { afterClarify: true } : {}),
+      ...(tool ? { tool } : {}),
+      ...(kept.some((o) => o.task.type) ? { types: [...new Set(kept.map((o) => o.task.type).filter(Boolean))] } : {}),
     };
     const version = single && team?.models ? team.models(lead.member).version ?? instructionsVersion : instructionsVersion;
     await hub.post(`/joya/ai/runner/${id}/answer`, {
@@ -394,7 +400,8 @@ async function runTask({ id, ctx, hub, team, sessions, planner, task, round, ste
   const left = () => deadline - Date.now();
   const member = task.member;
   // the member's planner sees only the calcs of its own groups (lib/calcGroups.js); request.question is the task
-  const rctx = { ...ctx, request: { ...ctx.request, question: task.task }, task: { userQuestion: ctx.request?.question, id: task.id, round }, calculations: calcsFor(member, ctx.calculations || []) };
+  const typeDef = task.type ? REQUEST_TYPES.find((t) => t.id === task.type) : null;
+  const rctx = { ...ctx, request: { ...ctx.request, question: task.task }, task: { userQuestion: ctx.request?.question, id: task.id, round, ...(typeDef ? { typeHint: { he: typeDef.he, how: typeDef.how } } : {}) }, calculations: calcsFor(member, ctx.calculations || []) };
   const out = { task, plan: cleanPlan({}), computed: { results: [] }, opinion: null, advRole: null, error: null, capped: false, ms: 0 };
   const work = async (pl, lv) => {
     if (task.mode !== 'advice') {

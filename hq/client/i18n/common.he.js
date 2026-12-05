@@ -285,6 +285,7 @@ export default {
   'joya.ask.keepNote': 'נשמרות רק {n} השאלות האחרונות',
   'joya.ask.resend': 'שליחת השאלה שוב',
   'joya.ask.choice.lead': 'איפה להציג?',
+  'joya.ask.tool.open': '🔧 לכלי: {name}',
   'joya.ask.choice.cheques': '📅 בדף שיקים לפרעון',
   'joya.ask.choice.bankLines': '🏦 בדף תנועות בנק',
   'joya.ask.choice.here': '💬 כאן בצ׳אט',

@@ -517,7 +517,8 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   `allegro-admin`, hq build, `joya-hq` + `joya-runner`.
 - **The request map in Joya HQ** (2026-12-05, owner): "מפת הבקשות" gives the super admin, at once and with no model, the 56 request types
   the system knows (example, member, what the system does, what you get, times asked) — compressed from the whole chat history and the
-  eval questions; `hq/lib/requestMap.js`, add a row per new capability. No admin change.
+  eval questions; `hq/lib/requestMap.js`, add a row per new capability. The CEO reads the same map when it triages a request (the type each
+  task follows, the tool whose link goes under the answer). No admin change.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

@@ -22,34 +22,34 @@ export const REQUEST_TYPES = [
   { id: 'cards-vs-bank', group: 'cards', he: 'אשראי בקופה מול הבנק', ex: 'האם כל כסף האשראי של השבוע שעבר הגיע לבנק', member: 'analyst', how: 'cards_vs_bank — ביקום מול הזיכויים של חברות האשראי בקובץ הבנק', out: 'טבלה לפי שבוע/חברה: קופה, בנק, הפרש', count: 2 },
   { id: 'vat-report', group: 'cards', he: 'דוח מע"מ לחודש', ex: 'תכין לי דוח מע"מ לחודש ספטמבר', member: 'bookkeeper', how: 'vat_report (ביקום: הכנסות לפי אמצעי תשלום ללא טיפים); "לפי הספרים" → vat_summary / customer_invoices', out: 'טבלת הכנסות למע"מ, סה"כ', count: 5 },
   // ---- the bank
-  { id: 'bank-lines', group: 'bank', he: 'תנועות / דפי בנק', ex: 'דפי הבנק של חודש יוני', member: 'bookkeeper', how: 'תשובה מיידית עם שני קישורים: עמוד תנועות הבנק או כאן בצ׳אט (bank_transactions)', out: 'העמוד עם הסינון, או טבלת תנועות בצ׳אט', count: 27 },
+  { id: 'bank-lines', group: 'bank', tool: '/bank/lines', he: 'תנועות / דפי בנק', ex: 'דפי הבנק של חודש יוני', member: 'bookkeeper', how: 'תשובה מיידית עם שני קישורים: עמוד תנועות הבנק או כאן בצ׳אט (bank_transactions)', out: 'העמוד עם הסינון, או טבלת תנועות בצ׳אט', count: 27 },
   { id: 'bank-summary', group: 'bank', he: 'כמה נכנס ויצא בבנק', ex: 'כמה כסף נכנס ויצא החודש', member: 'bookkeeper', how: 'bank_summary לתקופה (מקובץ הבנק), לפי חודש / מקור', out: 'כניסות, יציאות, יתרה', count: 9 },
   { id: 'bank-party', group: 'bank', he: 'כסף שעבר מגוף מסוים / בין החברות', ex: 'כמה כסף הועבר מאנקור לפסטה לינה בשנה האחרונה', member: 'bookkeeper', how: 'bank_transactions עם סינון שם / חשבון נגדי; בין החברות גם intercompany מהספרים', out: 'רשימת ההעברות וסה"כ', count: 6 },
   // ---- the books
-  { id: 'bank-recon', group: 'books', he: 'דוח התאמת בנק מפורט', ex: 'דוח התאמת בנקים לשנת 2026', member: 'bookkeeper', how: 'bank_recon_report (Finance API): סעיפים, סינונים, רעשים, כרטסת לכל שורה; הצ׳אט נותן קישור לעמוד + אקסל', out: 'הקישור לדוח, סיכום הסעיפים, רשימת לטיפול', count: 40 },
+  { id: 'bank-recon', group: 'books', tool: '/accounting/bank-recon', he: 'דוח התאמת בנק מפורט', ex: 'דוח התאמת בנקים לשנת 2026', member: 'bookkeeper', how: 'bank_recon_report (Finance API): סעיפים, סינונים, רעשים, כרטסת לכל שורה; הצ׳אט נותן קישור לעמוד + אקסל', out: 'הקישור לדוח, סיכום הסעיפים, רשימת לטיפול', count: 40 },
   { id: 'ledger-card', group: 'books', he: 'כרטסת של ספק / לקוח / חשבון', ex: 'כרטסת של אמן הדגים', member: 'bookkeeper', how: 'account_card (חשבשבת) לפי שם או מספר חשבון, לתקופה', out: 'תנועות הכרטסת עם אסמכתא 1/2 ויתרה', count: 20 },
   { id: 'party-status', group: 'books', he: 'מצב ספק: חשבוניות פתוחות ותשלומים', ex: 'מה המצב עם הספק גמלא הראל', member: 'bookkeeper', how: 'account_statement', out: 'חשבוניות, תשלומים, יתרה', count: 3 },
-  { id: 'statement-compare', group: 'books', he: 'התאמת כרטסת ספק / לקוח (קובץ מצורף)', ex: 'מצורפת כרטסת של אוטו דגים, בצע התאמה', member: 'bookkeeper', how: 'הקובץ (PDF/Excel/CSV) → טקסט → statement_compare מול הכרטסת שלנו; עמוד התאמת כרטסות', out: 'מה חסר אצלנו, מה חסר אצלם, הפרשי סכום, פער יתרה + קישור לעמוד', count: 10 },
+  { id: 'statement-compare', group: 'books', tool: '/accounting/statement-recon', he: 'התאמת כרטסת ספק / לקוח (קובץ מצורף)', ex: 'מצורפת כרטסת של אוטו דגים, בצע התאמה', member: 'bookkeeper', how: 'הקובץ (PDF/Excel/CSV) → טקסט → statement_compare מול הכרטסת שלנו; עמוד התאמת כרטסות', out: 'מה חסר אצלנו, מה חסר אצלם, הפרשי סכום, פער יתרה + קישור לעמוד', count: 10 },
   { id: 'supplier-invoices', group: 'books', he: 'חשבוניות ספק בספרים', ex: 'כל החשבוניות של דרים קפה מאז 1.10', member: 'bookkeeper', how: 'supplier_invoices (תאריך, תאריך הזנה, מספר, סכום); רשימה גדולה → גיליון בדרייב', out: 'טבלה / קובץ', count: 8 },
   { id: 'customer-invoices', group: 'books', he: 'חשבוניות לקוח / הכנסות בספרים', ex: 'ההכנסות בספרים של רעננה', member: 'bookkeeper', how: 'customer_invoices / pnl לפי סניף', out: 'טבלה', count: 6 },
   { id: 'missing-invoices', group: 'books', he: 'חשבוניות בדרייב שלא נקלטו בספרים', ex: 'עבור על כל החשבוניות בדרייב וודא שהוזנו לספרים', member: 'bookkeeper', how: 'missing_invoices (אינדקס סוכן החשבוניות מול חשבשבת: ח.פ., סכום, תאריך, מספר)', out: 'רשימה לפי ספק: ספק, מספר, תאריך, סכום', count: 15 },
-  { id: 'invoice-tracking', group: 'books', he: 'מעקב חשבוניות ספקים (דרייב מול ספרים)', ex: 'פתח את דף מעקב החשבוניות', member: 'bookkeeper', how: 'invoice_tracking → העמוד: התאמה לפי מספר הקצאה / מספר + תאריך + סכום', out: 'ספירות + כפתור לעמוד', count: 1 },
-  { id: 'drive-archive', group: 'books', he: 'ארכיון החשבוניות בדרייב / פתח חשבונית', ex: 'תראה לי את החשבוניות של אוטו דגים בארכיון', member: 'bookkeeper', how: 'drive_invoices (חברה → ספק → קבצים); קובץ נפתח דרך השרת', out: 'רשימת הקבצים, קישורים', count: 1 },
+  { id: 'invoice-tracking', group: 'books', tool: '/invoices/tracking', he: 'מעקב חשבוניות ספקים (דרייב מול ספרים)', ex: 'פתח את דף מעקב החשבוניות', member: 'bookkeeper', how: 'invoice_tracking → העמוד: התאמה לפי מספר הקצאה / מספר + תאריך + סכום', out: 'ספירות + כפתור לעמוד', count: 1 },
+  { id: 'drive-archive', group: 'books', tool: '/invoices', he: 'ארכיון החשבוניות בדרייב / פתח חשבונית', ex: 'תראה לי את החשבוניות של אוטו דגים בארכיון', member: 'bookkeeper', how: 'drive_invoices (חברה → ספק → קבצים); קובץ נפתח דרך השרת', out: 'רשימת הקבצים, קישורים', count: 1 },
   { id: 'latest-invoices', group: 'books', he: 'החשבוניות האחרונות שהסוכן מצא', ex: 'מה 50 החשבוניות האחרונות של פרימיום איטליה', member: 'bookkeeper', how: 'latest_invoices (לפי זמן המציאה)', out: 'טבלה', count: 0 },
-  { id: 'books-fresh', group: 'books', he: 'עד מתי הספרים / הבנק מעודכנים', ex: 'מה מצב הספרים של פסטה לינה, עד מתי הם מעודכנים', member: 'bookkeeper', how: 'finance_status (+ bank_summary לקובץ הבנק); עמוד סטטוס מערכת', out: 'תאריך הסנכרון, שלמות כל חודש', count: 6 },
+  { id: 'books-fresh', group: 'books', tool: '/system', he: 'עד מתי הספרים / הבנק מעודכנים', ex: 'מה מצב הספרים של פסטה לינה, עד מתי הם מעודכנים', member: 'bookkeeper', how: 'finance_status (+ bank_summary לקובץ הבנק); עמוד סטטוס מערכת', out: 'תאריך הסנכרון, שלמות כל חודש', count: 6 },
   { id: 'pnl', group: 'books', he: 'רווח והפסד', ex: 'רווח והפסד של החודש שעבר לעומת אותו חודש אשתקד', member: 'bookkeeper', how: 'pnl (לפי חודש / סניף / חשבון, compare)', out: 'טבלת רו"ה', count: 1 },
   { id: 'aging', group: 'books', he: 'יתרות ספקים / לקוחות לפי גיל חוב', ex: 'דוח יתרות ספקים', member: 'bookkeeper', how: 'aging (side ספקים/לקוחות)', out: 'טבלה לפי גיל', count: 1 },
   { id: 'journal', group: 'books', he: 'פקודות יומן / סוגי תנועה', ex: 'פקודות יומן של מנה 258', member: 'bookkeeper', how: 'journal_search', out: 'טבלת פקודות', count: 3 },
   { id: 'cash', group: 'books', he: 'תזרים / מצב מזומנים', ex: 'תזרים מזומנים לשלושת החודשים הקרובים', member: 'cpa', how: 'cash_position (יתרה, שיקים לפרעון, חשבוניות לקוח פתוחות); הערכת רו"ח כשמבקשים "איך לבנות"', out: 'יתרה היום וב-30/60/90 יום + הערכה', count: 2 },
   { id: 'cpa-advice', group: 'books', he: 'שאלת שיקול דעת: מס / מבנה / דיבידנד', ex: 'האם כדאי לנו למשוך דיבידנד או שכר מהחברה', member: 'cpa', how: 'הנתונים הרלוונטיים (ספרים) + הערכת רו"ח (Opus) מקובץ הידע, עם משפט סיום קבוע', out: 'תשובה קצרה, הכלל והסעיף, המשמעות לנו, מה לבדוק', count: 1 },
   // ---- cheques
-  { id: 'shaklap', group: 'cheques', he: 'שקלפ — שיקים לפרעון לפי יום', ex: 'שקלפ', member: 'bookkeeper', how: 'תשובה מיידית עם קישור לעמוד שיקים לפרעון או כאן בצ׳אט (cheques + priority_cheques, יתרת בנק לכל יום; קובץ קבוע בדרייב)', out: 'העמוד / טבלה לפי יום עם היתרה הצפויה', count: 23 },
+  { id: 'shaklap', group: 'cheques', tool: '/cheques', he: 'שקלפ — שיקים לפרעון לפי יום', ex: 'שקלפ', member: 'bookkeeper', how: 'תשובה מיידית עם קישור לעמוד שיקים לפרעון או כאן בצ׳אט (cheques + priority_cheques, יתרת בנק לכל יום; קובץ קבוע בדרייב)', out: 'העמוד / טבלה לפי יום עם היתרה הצפויה', count: 23 },
   { id: 'cheque-lookup', group: 'cheques', he: 'שיק לפי מספר / השיקים של מוטב / תמונות', ex: 'שיק מספר 16800 — ספר לי עליו', member: 'bookkeeper', how: 'cheques + priority_cheques + cheque_archive (חשבשבת, פריוריטי, הסריקות בדרייב)', out: 'פרטי השיק; תמונות ככרטיסים עם העתקה ושיתוף', count: 18 },
   { id: 'cheque-worklist', group: 'cheques', he: 'שיקים שירדו בבנק ולא נרשמו בחשבשבת', ex: 'תן לי את רשימת העבודה של מנהלת החשבונות', member: 'bookkeeper', how: 'cheque_archive (books=missing)', out: 'שם, סכום, יום הבנק, תמונה, החשבון המתאים', count: 1 },
   { id: 'cheques-file', group: 'cheques', he: 'קובץ השיקים המלא בדרייב', ex: 'תן לי את הקישור לקובץ השיקים המלא', member: 'bookkeeper', how: 'cheques_file — הגיליון הקבוע נכתב מחדש ונותן את הקישור', out: 'קישור קבוע', count: 1 },
   // ---- payments
-  { id: 'pay-plan', group: 'payments', he: 'תשלום מתוכנן / הוראת תשלום חוזרת', ex: 'תשלם לאימפורט 20 אלף ב-5 תשלומים בשבוע השלישי בכל חודש', member: 'bookkeeper', how: 'הצעת שינוי (payments ops) שמחכה לאישור בצ׳אט; נסמן "שולם" רק מקובץ הבנק', out: 'הצעה לאישור, לוח התשלומים', count: 4 },
-  { id: 'pay-due', group: 'payments', he: 'מה לשלם היום / השבוע', ex: 'מה צריך לשלם השבוע', member: 'bookkeeper', how: 'payments_due', out: 'רשימת התשלומים המתוכננים', count: 0 },
+  { id: 'pay-plan', group: 'payments', tool: '/payments', he: 'תשלום מתוכנן / הוראת תשלום חוזרת', ex: 'תשלם לאימפורט 20 אלף ב-5 תשלומים בשבוע השלישי בכל חודש', member: 'bookkeeper', how: 'הצעת שינוי (payments ops) שמחכה לאישור בצ׳אט; נסמן "שולם" רק מקובץ הבנק', out: 'הצעה לאישור, לוח התשלומים', count: 4 },
+  { id: 'pay-due', group: 'payments', tool: '/payments', he: 'מה לשלם היום / השבוע', ex: 'מה צריך לשלם השבוע', member: 'bookkeeper', how: 'payments_due', out: 'רשימת התשלומים המתוכננים', count: 0 },
   // ---- manpower
   { id: 'employees', group: 'manpower', he: 'עובדים: רשימה, שכר, חדשים, חסר 101', ex: 'רשימת העובדים הפעילים ברעננה עם השכר', member: 'payroll', how: 'employees (סינון סניף/תפקיד/תקופה; מספר מיכפל לכל עובד)', out: 'טבלה', count: 30 },
   { id: 'staff-changes', group: 'manpower', he: 'מי עזב ומי חדש', ex: 'מי עזב ומי חדש ברעננה בנובמבר', member: 'payroll', how: 'staff_changes (טאביט חודש מול חודש)', out: 'שם ומספר מיכפל בלבד', count: 5 },
@@ -62,9 +62,9 @@ export const REQUEST_TYPES = [
   { id: 'emp-number', group: 'manpower', he: 'מספר עובד במיכפל / שקלולית', ex: 'מה המספר של <שם העובד> במיכפל', member: 'payroll', how: 'employee_number (שם בכל איות ↔ מספר)', out: 'השם והמספר', count: 0 },
   { id: 'labor-law', group: 'manpower', he: 'שאלת דיני עבודה / זכאות', ex: 'האם מגיע לעובד פיצויים ומה הסכום', member: 'payroll', how: 'נתוני העובד + הערכת חשב/ת השכר (Opus) מקובץ הידע; הסבר על מונח — Sonnet', out: 'תשובה, החוק והסעיף, מה זה אומר אצלנו', count: 1 },
   // ---- legal
-  { id: 'case-status', group: 'legal', he: 'מה קרה בתיק / מה המצב', ex: 'מה הסיפור בתיק של <שם הצד שכנגד>', member: 'lawyer', how: 'legal_case (הארכיון: הסיפור, פסק הדין, ההחלטה האחרונה, הדיון הבא)', out: 'תקציר התיק', count: 11 },
-  { id: 'cases-list', group: 'legal', he: 'רשימת תיקים / דיונים קרובים', ex: 'אילו תיקים פתוחים יש כרגע', member: 'lawyer', how: 'legal_cases / legal_hearings', out: 'טבלה', count: 4 },
-  { id: 'papers', group: 'legal', he: 'מסמך מהתיק (כתב תביעה, פסק דין)', ex: 'אני צריך את כתב התביעה בתיק <מספר התיק>', member: 'lawyer', how: 'legal_documents → הקובץ מהארכיון', out: 'קישור למסמך', count: 2 },
+  { id: 'case-status', group: 'legal', tool: '/legal/manage', he: 'מה קרה בתיק / מה המצב', ex: 'מה הסיפור בתיק של <שם הצד שכנגד>', member: 'lawyer', how: 'legal_case (הארכיון: הסיפור, פסק הדין, ההחלטה האחרונה, הדיון הבא)', out: 'תקציר התיק', count: 11 },
+  { id: 'cases-list', group: 'legal', tool: '/legal/manage', he: 'רשימת תיקים / דיונים קרובים', ex: 'אילו תיקים פתוחים יש כרגע', member: 'lawyer', how: 'legal_cases / legal_hearings', out: 'טבלה', count: 4 },
+  { id: 'papers', group: 'legal', tool: '/legal/manage', he: 'מסמך מהתיק (כתב תביעה, פסק דין)', ex: 'אני צריך את כתב התביעה בתיק <מספר התיק>', member: 'lawyer', how: 'legal_documents → הקובץ מהארכיון', out: 'קישור למסמך', count: 2 },
   { id: 'legal-advice', group: 'legal', he: 'הערכה משפטית (פלילי / מסחרי / מיסים)', ex: '<אחד הבעלים> כנראה ייכנס למעצר בית — מה עושים עם הדיונים', member: 'lawyer', how: 'עובדות מהארכיון + הערכה משפטית כללית (Opus) בהתמחות לפי המילים, עם משפט סיום קבוע', out: 'הערכה מסומנת, אינה תחליף לעו"ד', count: 1 },
   // ---- stock and purchasing
   { id: 'orders', group: 'stock', he: 'רשימת הזמנה / שינוי כמויות / חוסרים', ex: 'תוריד את העגבניות ל-5', member: 'analyst', how: 'בעמוד רשימת ההזמנה: order_list + הצעת שינוי לאישור; shortages; item_patterns', out: 'הצעה לאישור / רשימה', count: 2 },
@@ -74,6 +74,33 @@ export const REQUEST_TYPES = [
   { id: 'team-rule', group: 'system', he: 'כלל קבוע לצוות / שינוי התנהגות', ex: 'מעכשיו תציג תמיד סכומים ללא מע"מ', member: 'gm', how: 'סופר-אדמין בלבד: משימה למנכ"ל → הצעת כלל לאישור → נשמר ב-team_rules ונשלח לכל חבר צוות', out: 'הצעה לאישור; הכלל פעיל מהשאלה הבאה', count: 4 },
   { id: 'clarify', group: 'system', he: 'בקשה חסרה (למי? איזה סכום?)', ex: 'תשלם לו 5,000', member: 'ceo', how: 'המנכ"ל שואל שאלת הבהרה אחת; התשובה בצ׳אט ממשיכה', out: 'שאלת הבהרה', count: 2 },
 ];
+
+/** The tools — the app's pages a request can be sent to with a link under the answer (owner 2026-12-05: "if the best is a tool, process the
+ * answer, send it back with the link to the tool"). path → the name. A type's `tool` names one of these. */
+export const TOOLS = {
+  '/bank/lines': { he: 'תנועות בנק', en: 'Bank lines' },
+  '/accounting/bank-recon': { he: 'דוח התאמת בנק מפורט', en: 'Detailed bank reconciliation' },
+  '/accounting/statement-recon': { he: 'התאמת כרטסות', en: 'Statement reconciliation' },
+  '/payments': { he: 'תשלומים', en: 'Payments' },
+  '/cheques': { he: 'שיקים לפרעון', en: 'Cheques payable' },
+  '/invoices': { he: 'ארכיון חשבוניות', en: 'Invoice archive' },
+  '/invoices/tracking': { he: 'מעקב חשבוניות ספקים', en: 'Supplier invoice tracking' },
+  '/legal/manage': { he: 'ניהול משפטי', en: 'Legal management' },
+  '/system': { he: 'סטטוס מערכת', en: 'System status' },
+};
+export const toolLabel = (path, lang = 'he') => TOOLS[path]?.[lang === 'en' ? 'en' : 'he'] ?? null;
+
+/**
+ * The map as the CEO reads it (one line per type the user may ask for; owner 2026-12-05: "the CEO uses that map when analyzing the
+ * request and, if it fits, follows the process"): id, the type, the member, what the system does, the tool when there is one.
+ */
+export function ceoMapLines(allowedMembers) {
+  const ok = new Set([...(allowedMembers || []), 'gm']);
+  return REQUEST_TYPES
+    .filter((t) => ok.has(t.member) && t.group !== 'system')
+    .map((t) => `- ${t.id} (${t.member}): ${t.he} — ${t.how}${t.tool ? ` · tool ${t.tool}` : ''}`)
+    .join('\n');
+}
 
 export const GROUPS = {
   he: { sales: 'מכירות וביצועים', cards: 'קופה, אשראי ומע"מ', bank: 'בנק', books: 'הנהלת חשבונות', cheques: 'שיקים', payments: 'תשלומים', manpower: 'כוח אדם ושכר', legal: 'משפטי', stock: 'מלאי ורכש', system: 'המערכת עצמה' },

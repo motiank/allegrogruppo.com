@@ -521,6 +521,24 @@ await t('CEO: the merge can drop a task and order a second round; a task that fa
   assert.ok(team.made['writer-analyst+payroll'].calls[0].includes('בלי הבנק'));
 });
 
+await t('CEO: a request type and a tool — the planner gets the type\'s hint, the answer carries the tool link, unknown ids and paths are dropped', async () => {
+  const hub = teamHub({ question: 'דוח התאמת בנקים לשנת 2026' });
+  const team = fakeTeam({ ceoText: '{"tasks":[{"id":1,"member":"bookkeeper","task":"דוח התאמת בנק מפורט 2026","type":"bank-recon","mode":"data"}],"tool":"/accounting/bank-recon","note":"להוביל בסיכום הסעיפים"}' });
+  await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  const plan = team.made.bookkeeper.planner.calls[0];
+  assert.ok(plan.includes('The CEO matched it to the request type "דוח התאמת בנק מפורט"'));
+  const a = answerPosted(hub);
+  assert.deepEqual(a.meta.team.tool, { path: '/accounting/bank-recon', label: 'דוח התאמת בנק מפורט' });
+  assert.deepEqual(a.meta.team.types, ['bank-recon']);
+  assert.ok(team.made['writer-bookkeeper'].calls[0].includes('A link to the tool "דוח התאמת בנק מפורט"'));
+  const hub2 = teamHub({ question: 'x' });
+  const team2 = fakeTeam({ ceoText: '{"tasks":[{"id":1,"member":"analyst","task":"y","type":"no-such-type"}],"tool":"/evil"}' });
+  await handle({ id: 7, hub: hub2, planner: model('x'), writer: model('x'), log: {}, team: team2 });
+  const b = answerPosted(hub2);
+  assert.equal(b.meta.team.tool, undefined);
+  assert.equal(b.meta.team.types, undefined);
+});
+
 await t('CEO: a task whose planner never answers JSON fails alone; when every task fails the request fails cleanly', async () => {
   const hub = teamHub({ question: 'כמה מכרנו אתמול' });
   const team = fakeTeam({ ceoText: '{"tasks":[{"id":1,"member":"analyst","task":"מכירות אתמול","mode":"data"}]}', planText: 'no json here' });

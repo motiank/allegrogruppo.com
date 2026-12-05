@@ -132,3 +132,8 @@ simple question ≈ the old flow + the CEO's triage (~$0.01); a multi-member que
 `JOYA_CEO_MODEL` (sonnet). The Haiku router (`team/router.js`) is no longer started by `index.js` (the CEO decides; the word rules
 are its hint and fallback) — the file stays for the tests. Tests: `npm run test:runner` ("the CEO flow": clarification, the no-twice
 rule, two tasks + merge + Writer, a dropped task and a second round, every task failed, the CEO failed).
+
+**The CEO and the request map** (2026-12-05, owner): the CEO's system prompt lists the request types of `hq/lib/requestMap.js` the
+user may ask for (`ceoMapLines`); each task may carry the type it follows (`type`, the planner gets the type's description as a hint)
+and the triage may name a `tool` (one of the app's pages) — the answer is computed and written as usual and the app shows the tool's
+link under it (`meta.team.tool`). Keep the map current: a new capability = a new row there, and the CEO knows it on the next restart.

@@ -547,6 +547,16 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   "request map"), `requestMapAnswer(lang)` (an intro + one Markdown table per group). `ai.js` `ask` answers it at once for the SUPER ADMIN
   (`meta.requestMap`, left out of the history and the usage card); anyone else asking the same gets the team map. Add a row for every new
   capability. Test `test/test_request_map.mjs`.
+  **The CEO follows the map** (same day, owner: "the CEO uses that map when analyzing the request and, if it fits, follows the process; if
+  the best is a tool, process the answer and send it back with the link to the tool"): `ceoMapLines(allowedMembers)` puts one line per
+  type (id, member, what the system does, `tool`) in the CEO's system prompt (~6.9K input tokens, cached: ~$0.007 a triage); the triage
+  JSON gets `type` per task (a map id; `normalizeTriage` drops unknown ids) and a top-level `tool` (a path of `TOOLS` — the app's pages;
+  unknown paths dropped). The runner gives the member's planner the type's hint in `<task>` (`task.typeHint`), tells the Writer a tool
+  link sits under the answer, and stores `meta.team.tool { path, label }` + `meta.team.types`; the chat shows "🔧 לכלי: …" under the answer
+  (`AskBox.js` `ToolLink`). The answer is still computed and written — the tool is added, never a redirect (the שקלפ / bank-lines
+  two-links instant answer of 2026-11-28 stays as it was). Live check 2026-12-05: bank recon → bookkeeper / bank-recon / tool
+  /accounting/bank-recon; staff changes, missing invoices, yesterday's sales → the right type, no tool. Tests `test_request_map.mjs`,
+  `npm run test:runner` (35).
 - Planner eval: see the books (2026-11-07) for the latest run. Unit 34, runner 12, smoke 63 + 1 known failure ("the raised quantity
   moves the next recommendation" — a weighted median of 8 lists cannot move on one raised list; test/design
   mismatch, not a bug).

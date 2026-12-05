@@ -284,6 +284,7 @@ export default {
   'joya.ask.keepNote': 'Only the last {n} questions are kept',
   'joya.ask.resend': 'Ask this question again',
   'joya.ask.choice.lead': 'Where to show it?',
+  'joya.ask.tool.open': '🔧 Open the tool: {name}',
   'joya.ask.choice.cheques': '📅 On the cheques due page',
   'joya.ask.choice.bankLines': '🏦 On the bank lines page',
   'joya.ask.choice.here': '💬 Here in the chat',

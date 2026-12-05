@@ -15,6 +15,7 @@ import { useJoya } from './context.js';
 import { splitAnswer, cellNumber, cellTone, floorMoney } from '../lib/answerTables.js';
 import ChequeCards from './ChequeCards.js';
 import TeamMap from './TeamMap.js';
+import { toolLabel } from '../lib/requestMap.js';
 
 const useStyles = createUseStyles((theme) => ({
   box: { border: `1px solid ${theme.border}`, borderRadius: 10, padding: '0.7rem 0.85rem', background: theme.surface, marginBottom: '0.7rem' },
@@ -454,6 +455,22 @@ function ChequesPage({ r, classes }) {
  * A question with a page of its own (meta.choice, owner 2026-11-28: שקלפ or the bank moves): the answer is two links — the
  * page, or "show it here in the chat" (the same question again, answered the normal way).
  */
+// the tool the CEO chose (owner 2026-12-05): the answer was computed as usual, and the page with the full view is one click away
+function ToolLink({ r, classes }) {
+  const { t, lang } = useT();
+  const navigate = useNavigate();
+  const tool = r.meta?.team?.tool;
+  if (!tool?.path) return null;
+  const label = tool.label || toolLabel(tool.path, lang) || tool.path;
+  return (
+    <div className={classes.files}>
+      <a className={classes.fileBtn} href={tool.path} onClick={(e) => { e.preventDefault(); navigate(tool.path); }}>
+        {t('joya.ask.tool.open', { name: label })}
+      </a>
+    </div>
+  );
+}
+
 function PageChoice({ r, classes, onHere }) {
   const { t } = useT();
   const navigate = useNavigate();
@@ -540,6 +557,7 @@ export function Answer({ r, onChanged, onAskHere = null, head = true }) {
       <InvoiceTrackingPage r={r} classes={classes} />
       <ChequeCards r={r} />
           {r.meta?.teamMap ? <TeamMap /> : null}
+          <ToolLink r={r} classes={classes} />
           <TeamBadge r={r} classes={classes} />
           {unverified.length ? (
             <div className={classes.warn}>
