@@ -499,7 +499,7 @@ assert.deepEqual(SHIK_HEADERS, [
 // ─── Tlush round-trip ───────────────────────────────────────────────────────
 // The tlush is the source of truth for the export: rebuilding the export rows
 // from the tlush must reproduce the direct buildShikRowsForEmployee output
-// exactly (Shiklulit), and tlushToMicRows must give one Micpal row per kept real rate.
+// exactly (Shiklulit), and tlushToMicRows must give the one Micpal row.
 const tShik = buildTlush(hourlyRow, "shik", { workMonth });
 assert.deepEqual(
   tlushToShikRows(tShik, workMonth),
@@ -508,30 +508,39 @@ assert.deepEqual(
 );
 const tMic = buildTlush(hourlyRow, "mic", { workMonth });
 const micRows = tlushToMicRows(tMic);
-// Three gross rates: each gets a row (same employee number, travel only on
-// the first, most hours first).
-assert.equal(micRows.length, 3, "three kept rates → three Micpal rows");
+// Micpal pays ONE rate per employee (owner 2026-12-07: rows per rate rolled
+// back — Micpal priced a second row's hours at the first row's rate). One
+// row: every hour at the default rate, travel on it.
+assert.equal(micRows.length, 1, "one Micpal row per employee");
 assert.deepEqual(
-  micRows.map((r) => [r.keyName, r.hourlyWage, r.hours100, r.hours125, r.hours150, r.net]),
-  [
-    [hourlyRow.keyName, 40, 50, 6, 2, ""], // מלצר + ראנר
-    [hourlyRow.keyName, 50, 20, 3, 1, ""], // בר
-    [hourlyRow.keyName, 35.4, 20, "", "", ""], // מתלמד
-  ],
-  "tlush mic rows split by real rate",
+  [micRows[0].keyName, micRows[0].hourlyWage, micRows[0].hours100, micRows[0].hours125, micRows[0].hours150, micRows[0].net],
+  [hourlyRow.keyName, hourlyRow.hourlyWage, hourlyRow.hours100, hourlyRow.hours125, hourlyRow.hours150, hourlyRow.net],
+  "the one row = the export row's merged totals at the default rate",
 );
-assert.equal(micRows[0].travel, hourlyRow.travel, "travel on the first row");
-assert.equal(micRows[1].travel, "", "travel not repeated on the second row");
-assert.equal(micRows[2].travel, "", "travel not repeated on the third row");
-assert.deepEqual(tMic.excludedRateGroups, [], "3 rates fit — nothing excluded");
-// A 4th rate is still left out for manual payment.
-const tMic4 = buildTlush(
-  { ...hourlyRow, roleBreakdown: [...hourlyRow.roleBreakdown, { role: "שוטף", rate: 45, h100: 5, h125: 0, h150: 0, isNet: false, isHourlyMin: false }] },
+assert.equal(micRows[0].travel, hourlyRow.travel, "travel on the row");
+// The תלוש shows what the file pays — the same hours at the same rate.
+const micBase = tMic.components.find((c) => c.code === 1);
+assert.deepEqual([micBase.quantity, micBase.wage], [hourlyRow.hours100, hourlyRow.hourlyWage], "תלוש base line = the file");
+assert.ok(!tMic.components.some((c) => c.code === 31), "no second-rate line in the תלוש");
+// The other real rates are reported with the difference to pay by hand:
+// בר 20/3/1 h at ₪50 vs ₪40 → (20 + 3.75 + 1.5) × 10 = 252.5;
+// מתלמד 20 h at ₪35.4 vs ₪40 → 20 × −4.6 = −92.
+assert.equal(tMic.mixedRates, true, "mixedRates flags the other rates");
+assert.deepEqual(
+  tMic.otherRates.map((g) => [g.rate, g.hours, g.diff]),
+  [
+    [50, 24, 252.5],
+    [35.4, 20, -92],
+  ],
+  "other rates with the signed difference, most hours first",
+);
+// One rate only → nothing to report.
+const tMic1 = buildTlush(
+  { ...hourlyRow, roleBreakdown: hourlyRow.roleBreakdown.filter((r) => r.rate === hourlyRow.hourlyWage) },
   "mic",
   { workMonth },
 );
-assert.equal(tlushToMicRows(tMic4).length, 3, "4 rates → still 3 Micpal rows");
-assert.deepEqual(tMic4.excludedRateGroups.map((g) => [g.rate, g.hours]), [[45, 5]], "4th rate (fewest hours) excluded");
+assert.deepEqual([tMic1.mixedRates, tMic1.otherRates, tlushToMicRows(tMic1).length], [false, [], 1], "one rate → no warning, one row");
 console.log("✓ tlush round-trip assertions passed");
 
 const xl = new ShikImportXL({ year: "2026", month: String(workMonth) });

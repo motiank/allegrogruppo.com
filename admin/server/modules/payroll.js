@@ -958,10 +958,9 @@ export async function renderImportFile(classified, opts) {
   // Rate-conflict alerts: same recordType+componentCode with differing rates
   // for one employee (can't merge into a single Shiklulit line).
   const alerts = [];
-  // Micpal only: a 3rd+ distinct rate for an employee, excluded from the
-  // export entirely (see buildMicRows/groupRoleBreakdownByRate — only 2
-  // rate slots exist) and needing manual handling.
-  const excludedRates = [];
+  // Micpal only: the roles paid at another real rate than the one rate the
+  // file pays (see tlush.js otherRateGroups) — the difference is paid by hand.
+  const otherRates = [];
   if (payrollSoft === "shik") {
     const allRows = [];
     for (const t of exportableTlushes) {
@@ -984,8 +983,7 @@ export async function renderImportFile(classified, opts) {
     filename = `siklulit_import_${safeRest}_${month || "month"}.xlsx`;
   } else {
     const xl = new MicpImportXL({ company, year: y || "", month: monthInt });
-    // Sorted by employee number (מס עובד) — a stable sort keeps a
-    // multi-row employee's rows adjacent since they share a number.
+    // Sorted by employee number (מס עובד).
     const sortedTlushes = [...exportableTlushes].sort((a, b) => {
       const an = Number(a.employeeNumber);
       const bn = Number(b.employeeNumber);
@@ -996,16 +994,18 @@ export async function renderImportFile(classified, opts) {
     });
     buf = await xl.generate(sortedTlushes.flatMap(tlushToMicRows));
     filename = `micpal_import_${safeRest}_${month || "month"}.xlsx`;
-    // 3rd+ distinct rate for an employee — excluded from the export
-    // entirely (Micpal's row format only fits 2), needs manual handling.
+    // A role at another real rate — the file pays its hours at the default
+    // rate; the difference is paid by hand.
     for (const t of exportableTlushes) {
-      for (const g of t.excludedRateGroups || []) {
-        excludedRates.push({
+      for (const g of t.otherRates || []) {
+        otherRates.push({
           employeeNumber: t.employeeNumber ?? null,
           name: t.name || "",
           ID_nmbr: t.ID_nmbr || "",
+          defaultRate: t.micRows?.[0]?.hourlyWage ?? null,
           rate: g.rate,
           hours: g.hours,
+          diff: g.diff,
         });
       }
     }
@@ -1015,7 +1015,7 @@ export async function renderImportFile(classified, opts) {
     filename,
     exported: exportableTlushes.length,
     alerts,
-    excludedRates,
+    otherRates,
   };
 }
 
@@ -1056,8 +1056,11 @@ export function fillTlushSheet(ws, employees) {
     employeeCount++;
     let netTotal = 0;
     let grossTotal = 0;
-    const excludedHours = (e.excludedRateGroups || []).reduce(
-      (s, g) => s + (Number(g.hours) || 0),
+    // The difference the Micpal file does not pay (roles at another real
+    // rate — the file pays every hour at the default rate; tlush.js
+    // otherRateGroups).
+    const otherDiff = (e.otherRates || []).reduce(
+      (s, g) => s + (Number(g.diff) || 0),
       0,
     );
     comps.forEach((c, ci) => {
@@ -1069,17 +1072,14 @@ export function fillTlushSheet(ws, employees) {
       const row = ws.addRow({
         // Name/employee number only on the first row of this employee's
         // block — blank on the rest, matching the on-screen table. A ⚠
-        // suffix flags employees with a genuine second rate (exported as a
-        // real second Micpal row, same employee number — see
-        // buildMicRows); a second ⚠ flags hours excluded entirely (a 4th+
-        // rate — more than the 3 rates the export supports) that still
-        // need to be paid manually.
+        // suffix flags an employee who worked at another real rate: the
+        // Micpal file pays every hour at the default rate, and the
+        // difference (signed) is paid by hand.
         name:
           ci === 0
             ? (e.name || "") +
-              (e.mixedRates ? " ⚠ (תעריפים מעורבים)" : "") +
-              (excludedHours > 0
-                ? ` ⚠ (${excludedHours.toFixed(2)}ש לא כלולות)`
+              (e.mixedRates
+                ? ` ⚠ (תעריפים מעורבים: הפרש ₪${otherDiff.toFixed(2)} לתשלום בנפרד)`
                 : "")
             : "",
         employeeNumber: ci === 0 ? (e.employeeNumber ?? "") : "",
@@ -1192,7 +1192,7 @@ export async function savedPayrollFile(rest, month, kind, restLabel) {
     employees: file.exported,
     withoutNumber: tlushes.length - withNumber.length,
     alerts: file.alerts.length,
-    excludedRates: file.excludedRates.length,
+    otherRates: file.otherRates.length,
   };
 }
 
@@ -1452,7 +1452,7 @@ export async function builtPayrollFile(build, kind, restLabel) {
     return { buf: Buffer.from(await wb.xlsx.writeBuffer()), filename: `tlush_${safeRest || "export"}_${build.month}.xlsx`, employees: tlushes.length, withoutNumber: tlushes.length - withNumber.length };
   }
   const file = await renderImportFile(build.classified, { rest: build.rest, month: build.month, restLabel: label, payrollSoft: build.payrollSoft });
-  return { buf: Buffer.from(file.buf), filename: file.filename, payrollSoft: build.payrollSoft, employees: file.exported, withoutNumber: tlushes.length - withNumber.length, alerts: file.alerts.length, excludedRates: file.excludedRates.length };
+  return { buf: Buffer.from(file.buf), filename: file.filename, payrollSoft: build.payrollSoft, employees: file.exported, withoutNumber: tlushes.length - withNumber.length, alerts: file.alerts.length, otherRates: file.otherRates.length };
 }
 
 // One branch-month's payroll as the Shifts page builds a new one from the stored Tabit Shift reports
@@ -3186,12 +3186,12 @@ const Router = () => {
           exportable: c.exportable,
           reasons: c.reasons,
           components: c.tlush ? c.tlush.components : [],
-          // Multiple hourly rates were split for display, but Micpal's real
-          // export merges them back into one rate — see tlush.js.
+          // The employee worked at more than one real rate; the Micpal file
+          // pays every hour at the default rate — see tlush.js.
           mixedRates: !!(c.tlush && c.tlush.mixedRates),
-          // Rate groups beyond the 2 supported slots — excluded from pay
-          // here, reported so the office can handle them manually.
-          excludedRateGroups: (c.tlush && c.tlush.excludedRateGroups) || [],
+          // The roles at another rate, with the difference the file does
+          // not pay (paid by hand).
+          otherRates: (c.tlush && c.tlush.otherRates) || [],
           // Gross pay from hourly-min (tip-based) roles at their real
           // effective rate (national minimum + bonus top-up) — shown next to
           // the total gross in the תלוש view.
@@ -3282,7 +3282,7 @@ const Router = () => {
 
       // Save only (the Save button) → no file. The file comes from /export-file.
       const file = req.body?.noFile
-        ? { exported: 0, alerts: [], excludedRates: [] }
+        ? { exported: 0, alerts: [], otherRates: [] }
         : await renderImportFile(classified, {
             rest,
             month,
@@ -3315,7 +3315,7 @@ const Router = () => {
         exported: file.exported,
         unexportable,
         alerts: file.alerts,
-        excludedRates: file.excludedRates,
+        otherRates: file.otherRates,
       });
     } catch (err) {
       console.error("payroll/save-export error:", err);
@@ -3385,7 +3385,7 @@ const Router = () => {
           .filter((c) => !c.exportable)
           .map((c) => ({ name: c.name, ID_nmbr: c.ID_nmbr, reasons: c.reasons })),
         alerts: file.alerts,
-        excludedRates: file.excludedRates,
+        otherRates: file.otherRates,
       });
     } catch (err) {
       console.error("payroll/export-file error:", err);
