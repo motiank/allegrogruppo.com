@@ -1372,7 +1372,7 @@ const Router = () => {
           components: t.components || [],
           hourlyMinGross: t.hourlyMinGross || 0,
           mixedRates: !!t.mixedRates,
-          otherRates: t.otherRates || [],
+          excludedRateGroups: t.excludedRateGroups || [],
         },
         updatedAt: r.updated_at,
       };
@@ -1383,7 +1383,7 @@ const Router = () => {
   // The files of a SAVED payroll month, as the Shifts page's Export makes them (payroll.js savedPayrollFile):
   // tlush.xlsx = the payslip Excel (sheets with / without a Micpal number), import.xlsx = the Micpal / Shiklulit
   // import file (employees with a number only). Headers: X-Employees, X-Without-Number (+ X-Payroll-Soft,
-  // X-Alerts, X-Other-Rates for the import file). 404 not_saved when the month has no saved payroll.
+  // X-Alerts, X-Excluded-Rates for the import file). 404 not_saved when the month has no saved payroll.
   for (const kind of ["tlush", "import"]) {
     router.get(`/payroll/${kind}.xlsx`, async (req, res) => {
       try {
@@ -1399,7 +1399,7 @@ const Router = () => {
           "X-Employees": String(file.employees),
           "X-Without-Number": String(file.withoutNumber),
           ...(kind === "import"
-            ? { "X-Payroll-Soft": file.payrollSoft, "X-Alerts": String(file.alerts), "X-Other-Rates": String(file.otherRates) }
+            ? { "X-Payroll-Soft": file.payrollSoft, "X-Alerts": String(file.alerts), "X-Excluded-Rates": String(file.excludedRates) }
             : {}),
         });
         res.send(file.buf);
@@ -1451,7 +1451,7 @@ const Router = () => {
         "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
         "X-Employees": String(file.employees),
         "X-Without-Number": String(file.withoutNumber),
-        ...(kind === "import" ? { "X-Payroll-Soft": file.payrollSoft, "X-Alerts": String(file.alerts), "X-Other-Rates": String(file.otherRates) } : {}),
+        ...(kind === "import" ? { "X-Payroll-Soft": file.payrollSoft, "X-Alerts": String(file.alerts), "X-Excluded-Rates": String(file.excludedRates) } : {}),
       });
       res.send(file.buf);
     } catch (err) {

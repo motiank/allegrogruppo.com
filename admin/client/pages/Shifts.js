@@ -675,7 +675,7 @@ const Shifts = () => {
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [exportFormat, setExportFormat] = useState("micpal");
   const [exportEmpNumbers, setExportEmpNumbers] = useState("");
-  // Rate warnings of the last Micpal / Shiklulit file ({ alerts, otherRates }).
+  // Rate warnings of the last Micpal / Shiklulit file ({ alerts, excludedRates }).
   const [exportWarnings, setExportWarnings] = useState(null);
   // After a Micpal XL download: employees that were skipped because no
   // Micpal keyName (מס עובד) was found for them.
@@ -2060,7 +2060,7 @@ const Shifts = () => {
               allEmployees.find((x) => x.name === e.name) || { name: e.name },
             ),
             mixedRates: !!e.mixedRates,
-            otherRates: e.otherRates || [],
+            excludedRateGroups: e.excludedRateGroups || [],
             components: (e.components || []).map((c) => ({
               code: c.code,
               label: c.label,
@@ -2096,7 +2096,7 @@ const Shifts = () => {
           },
           { withCredentials: true },
         );
-        const { xlsxBase64, filename, unexportable, alerts, otherRates } =
+        const { xlsxBase64, filename, unexportable, alerts, excludedRates } =
           res.data || {};
         if (xlsxBase64)
           downloadXlsx(xlsxBase64, filename || `export_${month}.xlsx`);
@@ -2111,8 +2111,8 @@ const Shifts = () => {
             })),
           );
         }
-        if ((alerts || []).length > 0 || (otherRates || []).length > 0)
-          setExportWarnings({ alerts, otherRates });
+        if ((alerts || []).length > 0 || (excludedRates || []).length > 0)
+          setExportWarnings({ alerts, excludedRates });
       }
     } catch (err) {
       console.error("export error:", err);
@@ -3426,18 +3426,12 @@ const Shifts = () => {
       );
     }
 
-    // Employees who worked at more than one real rate. Micpal pays one rate
-    // per employee (a second row with the same number was priced at the
-    // first row's rate — owner 2026-12-07), so the file and this תלוש pay
-    // every hour at the default rate; the difference is paid by hand.
+    // Employees with rate groups excluded from pay because they have more
+    // than the 3 rate slots this payroll's תלוש supports (base + two others).
     // Computed from the full (unfiltered/unsorted) employee list so the
     // warning stays visible regardless of the on-screen search/sort.
-    const otherRateWarnings = (tlushData?.employees || []).filter(
-      (e) => (e.otherRates || []).length > 0,
-    );
-    const otherRateDiff = otherRateWarnings.reduce(
-      (s, e) => s + (e.otherRates || []).reduce((t, g) => t + (Number(g.diff) || 0), 0),
-      0,
+    const excludedRateWarnings = (tlushData?.employees || []).filter(
+      (e) => (e.excludedRateGroups || []).length > 0,
     );
 
     const payment = (c) => (Number(c.quantity) || 0) * (Number(c.wage) || 0);
@@ -3453,14 +3447,12 @@ const Shifts = () => {
 
     return (
       <>
-        {otherRateWarnings.length > 0 && (
+        {excludedRateWarnings.length > 0 && (
           <div style={{ ...styles.errorBox, marginBottom: "12px" }}>
             <div style={{ fontWeight: 600, marginBottom: "6px" }}>
-              ⚠️ {otherRateWarnings.length} employee
-              {otherRateWarnings.length === 1 ? "" : "s"} worked at another
-              rate — Micpal pays one rate per employee, so the file pays every
-              hour at the default rate; pay the difference by hand (total ₪
-              {fmtNum(otherRateDiff)})
+              ⚠️ {excludedRateWarnings.length} employee
+              {excludedRateWarnings.length === 1 ? "" : "s"} with more than 3
+              rate types — extra hours excluded from תלוש, pay manually
             </div>
             <div
               style={{
@@ -3483,19 +3475,17 @@ const Shifts = () => {
                 <thead>
                   <tr>
                     <th style={styles.th}>employee</th>
-                    <th style={styles.th}>real rate</th>
+                    <th style={styles.th}>excluded rate</th>
                     <th style={styles.th}>hours</th>
-                    <th style={styles.th}>difference (₪)</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {otherRateWarnings.flatMap((e) =>
-                    (e.otherRates || []).map((g, gi) => (
+                  {excludedRateWarnings.flatMap((e) =>
+                    (e.excludedRateGroups || []).map((g, gi) => (
                       <tr key={`${e.name}::${gi}`}>
                         <td style={styles.td}>{gi === 0 ? e.name : ""}</td>
                         <td style={styles.td}>{fmtNum(g.rate)}</td>
                         <td style={styles.td}>{fmtNum(g.hours)}</td>
-                        <td style={styles.td}>{fmtNum(g.diff)}</td>
                       </tr>
                     )),
                   )}
@@ -3553,17 +3543,26 @@ const Shifts = () => {
                             <span>{e.name}</span>
                             {e.mixedRates && (
                               <span
-                                title={`עובד זה עבד ביותר מתעריף אחד. מיקפל משלם תעריף אחד לעובד, ולכן הקובץ והתלוש משלמים את כל השעות בתעריף הבסיס. לשלם בנפרד את ההפרש: ${(e.otherRates || [])
-                                  .map(
-                                    (g) =>
-                                      `${fmtNum(g.hours)} ש' בתעריף ₪${fmtNum(g.rate)} → הפרש ₪${fmtNum(g.diff)}`,
-                                  )
-                                  .join(", ")}`}
-                                style={{ color: "#c62828", cursor: "help" }}
+                                title="עובד זה עבד ביותר מתעריף אחד. קובץ ה-Micpal בפועל מייצא שורה לכל תעריף (עד שלוש) עם אותו מס' עובד, כל אחת בתעריף האמיתי שלה."
+                                style={{ color: "#e65100", cursor: "help" }}
                               >
                                 ⚠
                               </span>
                             )}
+                            {e.excludedRateGroups &&
+                              e.excludedRateGroups.length > 0 && (
+                                <span
+                                  title={`עובד זה עבד ביותר משלושה תעריפים. השעות הבאות אינן כלולות בתלוש ויש לשלמן בנפרד: ${e.excludedRateGroups
+                                    .map(
+                                      (g) =>
+                                        `${fmtNum(g.hours)}h @ ₪${fmtNum(g.rate)}`,
+                                    )
+                                    .join(", ")}`}
+                                  style={{ color: "#c62828", cursor: "help" }}
+                                >
+                                  ⚠
+                                </span>
+                              )}
                           </span>
                         ) : (
                           ""
@@ -3688,7 +3687,7 @@ const Shifts = () => {
     );
   };
 
-  // Rate warnings of a Micpal / Shiklulit file: { alerts, otherRates }.
+  // Rate warnings of a Micpal / Shiklulit file: { alerts, excludedRates }.
   const renderRateWarnings = (r) => (
     <>
       {r.alerts && r.alerts.length > 0 && (
@@ -3709,19 +3708,18 @@ const Shifts = () => {
           </ul>
         </div>
       )}
-      {r.otherRates && r.otherRates.length > 0 && (
+      {r.excludedRates && r.excludedRates.length > 0 && (
           <div style={{ marginTop: "8px", color: "#b26a00" }}>
             <strong>
-              ⚠️ תעריף נוסף לעובד — קובץ מיקפל משלם את כל השעות בתעריף הבסיס,
-              יש לשלם את ההפרש בנפרד ({r.otherRates.length}):
+              ⚠️ יותר משלושה תעריפים לעובד — שעות לא כלולות בקובץ מיקפל, יש
+              לשלם בנפרד ({r.excludedRates.length}):
             </strong>
             <ul style={{ margin: "4px 0 0", paddingRight: "20px" }}>
-              {r.otherRates.map((e, i) => (
+              {r.excludedRates.map((e, i) => (
                 <li key={i}>
                   {e.name || "(ללא שם)"}
                   {e.employeeNumber ? ` · מס' ${e.employeeNumber}` : ""} —{" "}
-                  {fmtNum(e.hours)}ש בתעריף ₪{fmtNum(e.rate)} (בקובץ ₪
-                  {fmtNum(e.defaultRate)}) → הפרש ₪{fmtNum(e.diff)}
+                  {fmtNum(e.hours)}ש בתעריף ₪{fmtNum(e.rate)}
                 </li>
               ))}
             </ul>

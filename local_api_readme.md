@@ -505,7 +505,7 @@ The saved payroll for each employee (with `branch` and `month` on each row). The
     ],
     "hourlyMinGross": 190,
     "mixedRates": false,
-    "otherRates": []
+    "excludedRateGroups": []
   },
   "updatedAt": "2026-10-08T10:18:13.000Z"
 }
@@ -518,8 +518,8 @@ The saved payroll for each employee (with `branch` and `month` on each row). The
 | `tlush` | `null` if the month was saved before tlush storage existed (before 2026-06), or if the employee wasn't exportable. |
 | `tlush.components[]` | Payslip lines: `code` (payroll-software component code), `label`, `wage` (rate), `quantity`, `netGross`. The line amount is `wage × quantity`. |
 | `tlush.hourlyMinGross` | Gross of the tip-based (hourly-min) roles at their real effective rate. |
-| `tlush.mixedRates` | `true` if the employee worked at more than one real hourly rate. Micpal pays one rate per employee, so the file (and the components above) pay every hour at the default rate. |
-| `tlush.otherRates[]` | The roles at another rate: `rate`, `hours` (`h100` / `h125` / `h150`), `diff` = what the file does not pay for them (signed) — paid by hand. Empty when there is one rate. (Until 2026-12-07 the file carried a row per rate — Micpal priced them all at the first row's rate, so it was rolled back.) |
+| `tlush.mixedRates` | `true` if the employee had several hourly rates that Micpal merges into one. |
+| `tlush.excludedRateGroups` | Rate groups beyond the three supported slots. They're left out of the export and need manual handling. |
 
 > **Don't sum `components` into a "salary" without care.** Some lines are benefits-in-kind that are taxed but not paid in cash, e.g. `שווי ארוחות` (meal worth). The payroll software computes the actual gross and net. The calculation rules are in `payroll_calc_rules.md`.
 
@@ -570,7 +570,7 @@ The answer is the `.xlsx` file itself (`Content-Disposition` has the file name),
 - One person = one employee number (else ID number): when a month has saved rows under two names, the row saved
   last counts. Employees without payslip lines (contractors, no wage) are left out.
 - Headers: `X-Employees` (people in the file), `X-Without-Number`; the import file also `X-Payroll-Soft`,
-  `X-Alerts` (Shiklulit rate conflicts) and `X-Other-Rates` (employees with a role at another rate — the file pays every hour at the default rate, the difference is paid by hand).
+  `X-Alerts` (Shiklulit rate conflicts) and `X-Excluded-Rates` (a 4th+ rate, not exported — pay by hand).
 - `404 not_saved` when the month has no saved payroll; `400` for a bad month.
 
 ---

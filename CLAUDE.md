@@ -524,14 +524,10 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   team (chain admin) writes a response / motion / statement of defence / warning letter from the case facts in the archive on Opus, saves
   it as a Google Doc in the owner's Drive folder (Word / PDF through Joya), and the chat can switch to work directly with it on that Doc
   (no CEO) until "סיום". `hq/CLAUDE.md` → "The legal writer". No admin change. Deploy: hq build, `joya-hq` + `joya-runner`.
-- **Micpal pays one rate per employee** (2026-12-07, owner: "we started to support more than 2 wage types per employee in one
-  payroll — Micpal does not support it as we thought: 10h at 40 + 20h at 50 printed as 30h at 40; roll it back"): the Micpal import
-  file is ONE row per employee again (every hour at the employee's default rate, the employee's נטו flag — as before 2026-10-24; the
-  rows per rate of `d3c1d1c` / `fe63cd4` are gone). The תלוש shows what the file pays; a role at another real rate is reported in
-  `tlush.otherRates` (`tlush.js` `otherRateGroups`: hours, rate, signed `diff` the file does not pay) — ⚠ with the difference on the
-  Shifts page (a box above the תלוש, the tooltip, the export dialog), in the payslip Excel's name column, `otherRates` /
-  `X-Other-Rates` on the export and Local API answers (was `excludedRates` / `X-Excluded-Rates`). The office pays the difference by hand.
-  Test `node scripts/test_shik_export.js`. Deploy: root build, `allegro-admin` restarted.
+- **Micpal: a row per rate stays** (2026-12-07/08): the owner asked to roll the rows per real rate (up to 3, same employee number)
+  back to one row per employee, because a test file seemed to price every hour at the first row's rate; deployed as `f7b1edc`, then
+  the owner found he was wrong and the rollback was reverted the next morning (`13ba136`). The rule in `payroll_calc_rules.md` (a row per
+  rate, up to 3, a 4th excluded and reported) is the one in force. Deploy: root build, `allegro-admin` restarted.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.
