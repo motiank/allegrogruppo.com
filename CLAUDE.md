@@ -7,12 +7,13 @@ The Allegro group's web systems. One repo, one root `package.json` (except `hq/`
 | Order system (customer ordering sites) | `order_sys/` | 3020 | allegrogruppo.com |
 | Admin (payroll, Beecomm, uploads, Local Data API) | `admin/` | 3021 | https://admin.allegrogruppo.com — `allegro-admin.service` |
 | Events pages (SSR, read-only) | `events/` | 3023 | events.allegrogruppo.com |
+| **Joya site** (the Joya restaurants' public site, React SSR, built 2026-12-08 from the old WordPress site) | `joya.co.il/` (root `package.json`; `npm run joyaDev` / `joya:build` / `joya`) | 3025 | not deployed yet — will replace joya.co.il (WordPress) when the owner switches the DNS |
 | **Joya HQ** (the restaurants' AI headquarters) | `hq/` (own `package.json`, AI runner `hq/runner/`) | 4300 | https://hq.allegrogruppo.com — `joya-hq.service` + `joya-runner.service` |
 | Hashavshevet sync (SQL Server → MySQL `allegro_finance`, every company and year in one DB, no data dropped) | `hash-sync/` (own `package.json`; Windows install package: `npm run package:windows` → `dist/`, guide `windows/INSTALL.md`) | none (by hand so far; nightly Task Scheduler job on the Hashavshevet Windows server once the package is installed) | `allegro_finance` on the production MySQL server (loaded 2026-11-06, Pastalina 2025–2026); dev = local `allegro_finance_dev`; source = local SQL Server 2025 Express, DB `PastaLina`; passwords and tokens not copied |
 | Invoice agent (Gmail invoices → Google Drive, `claude -p`, no API key) | `invoice-agent/` (own `package.json`) | none (cron job every 15 minutes on the owner's machine, not on the server) | live since 2026-11-05; Google project `allegro-invoice-agent` (owner motiank@gmail.com, published, unverified); main mailbox accountant@allegrogruppo.com; folder not in git |
 
 Read the service's own docs first: `README.md` (repo), `local_api_readme.md` (the admin's Local Data API),
-`events/README.md`, `hq/CLAUDE.md` + `hq/README.md`, `invoice-agent/README.md`, `hash-sync/README.md`.
+`events/README.md`, `joya.co.il/README.md`, `hq/CLAUDE.md` + `hq/README.md`, `invoice-agent/README.md`, `hash-sync/README.md`.
 
 ## Language rules (always follow)
 
@@ -528,6 +529,17 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   back to one row per employee, because a test file seemed to price every hour at the first row's rate; deployed as `f7b1edc`, then
   the owner found he was wrong and the rollback was reverted the next morning (`13ba136`). The rule in `payroll_calc_rules.md` (a row per
   rate, up to 3, a 4th excluded and reported) is the one in force. Deploy: root build, `allegro-admin` restarted.
+- **The new joya.co.il** (2026-12-08, owner: "copy the content of our site joya.co.il and rebuild with React (SSR) and a fresh modern
+  design, under the folder joya.co.il"): `joya.co.il/` — Express + Vite SSR (React 18 `renderToString`, `hydrateRoot`; no react-router:
+  page changes are full loads; JSX in `.js` through the folder's own `vite.config.js`), port 3025. Every word and fact lives in
+  `joya.co.il/content/*.json` (branches, menus, home texts, reviews, events, careers, privacy, blog), copied from the WordPress site that
+  day (58 pages crawled through `wp-json`; menus parsed from the menu pages; 284 pictures → WebP in `public/img`; the PDF menus
+  compressed with Ghostscript into `public/menus`, 27 MB). Pages: home with the "branch board", branch, branch menu, events, careers,
+  delivery, business lunch, book, gift card (BUYME iframe), accessibility, privacy, blog. Forms → `POST /api/lead` → `data/leads.jsonl`
+  (+ optional `JOYA_SITE_LEADS_WEBHOOK_URL`); no email yet. Old WordPress addresses 301 to the new pages (`REDIRECTS` in
+  `server/data.js`). Herzliya is in the content with `listed: false` (the old home page no longer shows it). Not deployed: needs a
+  `joya-site.service`, an nginx block for joya.co.il, certbot and the DNS change (owner). Design: Frank Ruhl Libre + Heebo, green
+  #17402B / red #C8202F / mint #E9F0E6, the branch board as the main element; `joya.co.il/README.md`.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

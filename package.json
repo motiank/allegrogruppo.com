@@ -16,7 +16,10 @@
     "eventsDev": "EVENTS_PORT=3023 NODE_ENV=development node events/server/server.js",
     "events:test": "EVENTS_PORT=3024 NODE_ENV=test node events/server/server.js",
     "events:schema": "node events/scripts/apply-schema.js",
-    "users": "node scripts/users.js"
+    "users": "node scripts/users.js",
+    "joya": "node joya.co.il/server/server.js",
+    "joyaDev": "NODE_ENV=development node joya.co.il/server/server.js",
+    "joya:build": "vite build --config joya.co.il/vite.config.js && vite build --ssr src/entry-server.js --config joya.co.il/vite.config.js --outDir dist/server"
   },
   "dependencies": {
     "@tanstack/react-table": "^8.21.3",

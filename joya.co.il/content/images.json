@@ -1,0 +1,532 @@
+{
+ "tel-aviv": [
+  {
+   "src": "/img/branches/tel-aviv/01",
+   "w": 1618,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/tel-aviv/02",
+   "w": 1618,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/tel-aviv/03",
+   "w": 1618,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/tel-aviv/04",
+   "w": 1618,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/tel-aviv/05",
+   "w": 1618,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/tel-aviv/06",
+   "w": 721,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/tel-aviv/07",
+   "w": 1918,
+   "h": 1280
+  },
+  {
+   "src": "/img/branches/tel-aviv/08",
+   "w": 1918,
+   "h": 1280
+  }
+ ],
+ "raanana": [
+  {
+   "src": "/img/branches/raanana/01",
+   "w": 1000,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/raanana/02",
+   "w": 1000,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/raanana/03",
+   "w": 1000,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/raanana/04",
+   "w": 1000,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/raanana/05",
+   "w": 1000,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/raanana/06",
+   "w": 1000,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/raanana/07",
+   "w": 1000,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/raanana/08",
+   "w": 1920,
+   "h": 1280
+  },
+  {
+   "src": "/img/branches/raanana/09",
+   "w": 719,
+   "h": 480
+  },
+  {
+   "src": "/img/branches/raanana/10",
+   "w": 719,
+   "h": 480
+  },
+  {
+   "src": "/img/branches/raanana/11",
+   "w": 1620,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/raanana/12",
+   "w": 720,
+   "h": 480
+  }
+ ],
+ "petah-tikva": [
+  {
+   "src": "/img/branches/petah-tikva/01",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/petah-tikva/02",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/petah-tikva/03",
+   "w": 1000,
+   "h": 1500
+  },
+  {
+   "src": "/img/branches/petah-tikva/04",
+   "w": 1000,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/petah-tikva/05",
+   "w": 1000,
+   "h": 1500
+  },
+  {
+   "src": "/img/branches/petah-tikva/06",
+   "w": 1000,
+   "h": 1500
+  },
+  {
+   "src": "/img/branches/petah-tikva/07",
+   "w": 1000,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/petah-tikva/08",
+   "w": 1000,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/petah-tikva/09",
+   "w": 1000,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/petah-tikva/10",
+   "w": 1000,
+   "h": 1500
+  },
+  {
+   "src": "/img/branches/petah-tikva/11",
+   "w": 1000,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/petah-tikva/12",
+   "w": 1000,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/petah-tikva/13",
+   "w": 1000,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/petah-tikva/14",
+   "w": 1000,
+   "h": 667
+  }
+ ],
+ "modiin": [
+  {
+   "src": "/img/branches/modiin/01",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/modiin/02",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/modiin/03",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/modiin/04",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/modiin/05",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/modiin/06",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/modiin/07",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/modiin/08",
+   "w": 1918,
+   "h": 1280
+  }
+ ],
+ "netanya": [
+  {
+   "src": "/img/branches/netanya/01",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/netanya/02",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/netanya/03",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/netanya/04",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/netanya/05",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/netanya/06",
+   "w": 1001,
+   "h": 667
+  },
+  {
+   "src": "/img/branches/netanya/07",
+   "w": 1620,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/netanya/08",
+   "w": 1618,
+   "h": 1080
+  }
+ ],
+ "rosh-pina": [
+  {
+   "src": "/img/branches/rosh-pina/01",
+   "w": 1626,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/rosh-pina/02",
+   "w": 1626,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/rosh-pina/03",
+   "w": 1626,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/rosh-pina/04",
+   "w": 1626,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/rosh-pina/05",
+   "w": 1626,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/rosh-pina/06",
+   "w": 1626,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/rosh-pina/07",
+   "w": 1626,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/rosh-pina/08",
+   "w": 1626,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/rosh-pina/09",
+   "w": 1626,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/rosh-pina/10",
+   "w": 1626,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/rosh-pina/11",
+   "w": 1620,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/rosh-pina/12",
+   "w": 1620,
+   "h": 1080
+  }
+ ],
+ "or-yam": [
+  {
+   "src": "/img/branches/or-yam/01",
+   "w": 900,
+   "h": 600
+  },
+  {
+   "src": "/img/branches/or-yam/02",
+   "w": 900,
+   "h": 600
+  },
+  {
+   "src": "/img/branches/or-yam/03",
+   "w": 900,
+   "h": 600
+  },
+  {
+   "src": "/img/branches/or-yam/04",
+   "w": 900,
+   "h": 1350
+  },
+  {
+   "src": "/img/branches/or-yam/05",
+   "w": 900,
+   "h": 600
+  },
+  {
+   "src": "/img/branches/or-yam/06",
+   "w": 900,
+   "h": 600
+  },
+  {
+   "src": "/img/branches/or-yam/07",
+   "w": 900,
+   "h": 600
+  },
+  {
+   "src": "/img/branches/or-yam/08",
+   "w": 900,
+   "h": 600
+  }
+ ],
+ "reut": [
+  {
+   "src": "/img/branches/reut/01",
+   "w": 1400,
+   "h": 933
+  },
+  {
+   "src": "/img/branches/reut/02",
+   "w": 1400,
+   "h": 933
+  },
+  {
+   "src": "/img/branches/reut/03",
+   "w": 1400,
+   "h": 933
+  },
+  {
+   "src": "/img/branches/reut/04",
+   "w": 1400,
+   "h": 933
+  },
+  {
+   "src": "/img/branches/reut/05",
+   "w": 1400,
+   "h": 933
+  },
+  {
+   "src": "/img/branches/reut/06",
+   "w": 1400,
+   "h": 933
+  },
+  {
+   "src": "/img/branches/reut/07",
+   "w": 1400,
+   "h": 933
+  },
+  {
+   "src": "/img/branches/reut/08",
+   "w": 1400,
+   "h": 933
+  }
+ ],
+ "herzliya": [
+  {
+   "src": "/img/branches/herzliya/01",
+   "w": 854,
+   "h": 1280
+  },
+  {
+   "src": "/img/branches/herzliya/02",
+   "w": 1920,
+   "h": 1280
+  },
+  {
+   "src": "/img/branches/herzliya/03",
+   "w": 854,
+   "h": 1280
+  },
+  {
+   "src": "/img/branches/herzliya/04",
+   "w": 854,
+   "h": 1280
+  },
+  {
+   "src": "/img/branches/herzliya/05",
+   "w": 1618,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/herzliya/06",
+   "w": 1618,
+   "h": 1080
+  },
+  {
+   "src": "/img/branches/herzliya/07",
+   "w": 1620,
+   "h": 1080
+  }
+ ],
+ "home": {
+  "hero": {
+   "src": "/img/home/hero",
+   "w": 1921,
+   "h": 1280
+  },
+  "terrace": {
+   "src": "/img/home/terrace",
+   "w": 1920,
+   "h": 1280
+  },
+  "interior": {
+   "src": "/img/home/interior",
+   "w": 1918,
+   "h": 1280
+  },
+  "neon": {
+   "src": "/img/home/neon",
+   "w": 1626,
+   "h": 1080
+  },
+  "bar": {
+   "src": "/img/home/bar",
+   "w": 1599,
+   "h": 899
+  },
+  "salad": {
+   "src": "/img/home/salad",
+   "w": 721,
+   "h": 1080
+  },
+  "cheers": {
+   "src": "/img/home/cheers",
+   "w": 854,
+   "h": 1280
+  },
+  "bartender": {
+   "src": "/img/home/bartender",
+   "w": 1920,
+   "h": 1280
+  },
+  "dessert": {
+   "src": "/img/home/dessert",
+   "w": 854,
+   "h": 1280
+  },
+  "events-1": {
+   "src": "/img/home/events-1",
+   "w": 854,
+   "h": 1280
+  },
+  "events-2": {
+   "src": "/img/home/events-2",
+   "w": 719,
+   "h": 480
+  },
+  "careers-1": {
+   "src": "/img/home/careers-1",
+   "w": 666,
+   "h": 480
+  },
+  "careers-2": {
+   "src": "/img/home/careers-2",
+   "w": 720,
+   "h": 480
+  },
+  "careers-3": {
+   "src": "/img/home/careers-3",
+   "w": 1620,
+   "h": 1080
+  },
+  "careers-4": {
+   "src": "/img/home/careers-4",
+   "w": 1920,
+   "h": 1280
+  },
+  "modiin-home": {
+   "src": "/img/home/modiin-home",
+   "w": 1500,
+   "h": 1000
+  },
+  "netanya-home": {
+   "src": "/img/home/netanya-home",
+   "w": 1500,
+   "h": 1000
+  }
+ }
+}
