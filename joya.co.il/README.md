@@ -86,9 +86,12 @@ site no longer lists it on the home page) — set `listed` to true to show it ag
   and, if `JOYA_SITE_LEADS_WEBHOOK_URL` is set, forwarded to that webhook.
 - Gift card: the BUYME page is embedded in an iframe (same as the old site).
 
-## Deploy (not done yet)
+## Deploy
 
-A `joya-site.service` on the droplet running `npm run joya` from the repo, nginx
-server block for `joya.co.il` → `http://127.0.0.1:3025`, certbot, and the DNS change
-at the registrar when the owner is ready to switch. Build with `npm run joya:build`
-after every pull.
+On the droplet (2026-12-08): `joya-site.service` runs `npm run joya` as user `twit`
+from the repo; nginx `sites-available/joya.co.il` proxies `joya.co.il` and `www` to
+`http://127.0.0.1:3025`. After every pull: `npm run joya:build` then
+`systemctl restart joya-site`. HTTPS: once the DNS A records of joya.co.il and
+www.joya.co.il point to 157.245.241.116, run
+`certbot --nginx -d joya.co.il -d www.joya.co.il` (it adds the 443 block and the
+redirect from http).

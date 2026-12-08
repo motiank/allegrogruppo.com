@@ -7,7 +7,7 @@ The Allegro group's web systems. One repo, one root `package.json` (except `hq/`
 | Order system (customer ordering sites) | `order_sys/` | 3020 | allegrogruppo.com |
 | Admin (payroll, Beecomm, uploads, Local Data API) | `admin/` | 3021 | https://admin.allegrogruppo.com — `allegro-admin.service` |
 | Events pages (SSR, read-only) | `events/` | 3023 | events.allegrogruppo.com |
-| **Joya site** (the Joya restaurants' public site, React SSR, built 2026-12-08 from the old WordPress site) | `joya.co.il/` (root `package.json`; `npm run joyaDev` / `joya:build` / `joya`) | 3025 | not deployed yet — will replace joya.co.il (WordPress) when the owner switches the DNS |
+| **Joya site** (the Joya restaurants' public site, React SSR, built 2026-12-08 from the old WordPress site) | `joya.co.il/` (root `package.json`; `npm run joyaDev` / `joya:build` / `joya`) | 3025 | droplet `joya-site.service` (user twit, `npm run joya`) + nginx `sites-available/joya.co.il` (joya.co.il, www) since 2026-12-08; HTTPS pending: the DNS still points to the old WordPress host (88.218.116.165) — after the owner moves the A records to 157.245.241.116 run `certbot --nginx -d joya.co.il -d www.joya.co.il` |
 | **Joya HQ** (the restaurants' AI headquarters) | `hq/` (own `package.json`, AI runner `hq/runner/`) | 4300 | https://hq.allegrogruppo.com — `joya-hq.service` + `joya-runner.service` |
 | Hashavshevet sync (SQL Server → MySQL `allegro_finance`, every company and year in one DB, no data dropped) | `hash-sync/` (own `package.json`; Windows install package: `npm run package:windows` → `dist/`, guide `windows/INSTALL.md`) | none (by hand so far; nightly Task Scheduler job on the Hashavshevet Windows server once the package is installed) | `allegro_finance` on the production MySQL server (loaded 2026-11-06, Pastalina 2025–2026); dev = local `allegro_finance_dev`; source = local SQL Server 2025 Express, DB `PastaLina`; passwords and tokens not copied |
 | Invoice agent (Gmail invoices → Google Drive, `claude -p`, no API key) | `invoice-agent/` (own `package.json`) | none (cron job every 15 minutes on the owner's machine, not on the server) | live since 2026-11-05; Google project `allegro-invoice-agent` (owner motiank@gmail.com, published, unverified); main mailbox accountant@allegrogruppo.com; folder not in git |
@@ -537,8 +537,9 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   compressed with Ghostscript into `public/menus`, 27 MB). Pages: home with the "branch board", branch, branch menu, events, careers,
   delivery, business lunch, book, gift card (BUYME iframe), accessibility, privacy, blog. Forms → `POST /api/lead` → `data/leads.jsonl`
   (+ optional `JOYA_SITE_LEADS_WEBHOOK_URL`); no email yet. Old WordPress addresses 301 to the new pages (`REDIRECTS` in
-  `server/data.js`). Herzliya is in the content with `listed: false` (the old home page no longer shows it). Not deployed: needs a
-  `joya-site.service`, an nginx block for joya.co.il, certbot and the DNS change (owner). Design: Frank Ruhl Libre + Heebo, green
+  `server/data.js`). Herzliya is in the content with `listed: false` (the old home page no longer shows it). Deployed 2026-12-08 (`418f36b`: pull, `npm run joya:build`,
+  `joya-site.service` created and enabled, nginx block on port 80); certbot waits for the owner's DNS change (joya.co.il and www still
+  point to the WordPress host). Deploy later: pull, `npm run joya:build`, `systemctl restart joya-site`. Design: Frank Ruhl Libre + Heebo, green
   #17402B / red #C8202F / mint #E9F0E6, the branch board as the main element; `joya.co.il/README.md`.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
