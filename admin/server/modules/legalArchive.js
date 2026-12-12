@@ -26,6 +26,7 @@
 // Settings: LEGAL_ARCHIVE_FOLDER = the root folder id in Drive (default: the owner's "legal" folder); the Google
 // files are the agent's (INVOICE_DRIVE_CREDENTIALS, INVOICE_DRIVE_TOKEN).
 import { driveFiles, driveQuote, driveUnavailable, readDriveJson } from "./invoiceDrive.js";
+import { caseTimeline, calendar as calendarOf, OFF } from "./legalCalendar.js";
 
 const FOLDER = "application/vnd.google-apps.folder";
 const CACHE_MS = 5 * 60 * 1000; // the catalog is rebuilt by hand after a download; 5 minutes is soon enough
@@ -80,7 +81,6 @@ const VERDICT = /^(פסק דין|גזר דין|הכרעת דין)/;
 const DECISION = /^(החלטה|פסק דין|גזר דין|הכרעת דין)/;
 const HEARING_NOTICE = /^(זימון|הזמנה לדין|הזמנה לנאשם)/;
 const isMain = (d) => d.kind !== "attachment";
-const OFF = /בוטל|נדחה/; // a sitting that was cancelled or moved to another date is not a hearing ahead
 
 /** The dates after `from` that a text mentions, each with its sentence: [{ date, text }] (a hearing set in a decision). */
 export function datesAhead(text, from = today()) {
@@ -101,30 +101,34 @@ const paper = (d) =>
   };
 
 /**
- * What a reader asks first about a case (pure): the verdict, the last decision, the hearings ahead.
- * { verdict, lastDecision, nextHearing, hearings (scheduled, from the court's list), datesMentioned (future dates in
- * the last decisions — a hearing or a deadline, by the sentence), hearingNotices (the last summons papers) }
+ * What a reader asks first about a case (pure): the verdict, the last decision, the timetable.
+ * { verdict, lastDecision, nextHearing, hearings (the court's list merged with the papers — legalCalendar.js caseTimeline:
+ * date, time, type, status, judge, hall, source "court" | "paper", papers, check), tasks (deadlines and follow-up dates the
+ * papers set), checks (disagreements between the papers and the court's list), courtAt (the court list's date), hasEvents,
+ * datesMentioned (the old loose reading: future dates in the last decisions' descriptions — only for a case whose papers
+ * were not read for events yet), hearingNotices (the last summons papers) }
  */
 export function keyFacts(c, day = today()) {
   const docs = (c.documents || []).filter(isMain);
   const verdicts = docs.filter((d) => VERDICT.test(d.type || ""));
   const decisions = docs.filter((d) => DECISION.test(d.type || ""));
   const last = decisions[decisions.length - 1] || null;
-  const hearings = (c.sittings || [])
-    .map((s) => ({ date: isoDate(s.date), time: s.time || "", type: s.type || "", status: s.status || "", judge: s.judge || "" }))
-    .filter((s) => s.date)
-    .sort((a, b) => (a.date < b.date ? -1 : 1));
-  const ahead = hearings.filter((s) => s.date >= day && !OFF.test(s.status));
+  const t = caseTimeline(c, day);
   const mentioned = [];
-  for (const d of decisions.slice(-4).reverse()) {
-    for (const x of datesAhead(`${d.result || ""} ${d.description || ""}`, day)) if (!mentioned.some((y) => y.date === x.date)) mentioned.push({ ...x, from: { documentID: d.documentID, date: d.date, type: d.type } });
-  }
+  if (!t.hasEvents)
+    for (const d of decisions.slice(-4).reverse()) {
+      for (const x of datesAhead(`${d.result || ""} ${d.description || ""}`, day)) if (!mentioned.some((y) => y.date === x.date)) mentioned.push({ ...x, from: { documentID: d.documentID, date: d.date, type: d.type } });
+    }
   mentioned.sort((a, b) => (a.date < b.date ? -1 : 1));
   return {
     verdict: paper(verdicts[verdicts.length - 1]) || null,
     lastDecision: paper(last) || null,
-    nextHearing: ahead[0] || null,
-    hearings,
+    nextHearing: t.nextHearing,
+    hearings: t.hearings,
+    tasks: t.tasks,
+    checks: t.checks,
+    courtAt: t.courtAt,
+    hasEvents: t.hasEvents,
     datesMentioned: mentioned,
     hearingNotices: docs.filter((d) => HEARING_NOTICE.test(d.type || "")).slice(-3).map((d) => ({ documentID: d.documentID, date: d.date, type: d.type, detail: d.detail || "" })),
   };
@@ -136,7 +140,17 @@ export function caseHead(c, day = today()) {
   const k = c.downloaded ? keyFacts(c, day) : null;
   return {
     ...head,
-    ...(k ? { verdictDate: k.verdict?.date || null, lastDecisionDate: k.lastDecision?.date || null, nextHearing: k.nextHearing, nextDateMentioned: k.nextHearing ? null : k.datesMentioned[0] || null } : {}),
+    ...(k
+      ? {
+          verdictDate: k.verdict?.date || null,
+          lastDecisionDate: k.lastDecision?.date || null,
+          nextHearing: k.nextHearing ? { date: k.nextHearing.date, time: k.nextHearing.time, type: k.nextHearing.type, status: k.nextHearing.status, judge: k.nextHearing.judge, hall: k.nextHearing.hall, source: k.nextHearing.source, ...(k.nextHearing.check ? { check: k.nextHearing.check } : {}) } : null,
+          nextDateMentioned: k.nextHearing ? null : k.datesMentioned[0] || null,
+          nextTask: k.tasks.find((x) => x.date >= day) || null,
+          tasksAhead: k.tasks.filter((x) => x.date >= day).length,
+          checks: k.checks.length,
+        }
+      : {}),
   };
 }
 
@@ -229,21 +243,42 @@ export function findCase(catalogs, number, person = null, day = today()) {
 }
 
 /**
- * The hearings ahead (or in a period), over all cases: the court's scheduled sittings, and — for a case with no
- * sittings list — the future dates its last decisions mention (source "decision": may be a hearing or a deadline).
+ * The timetable over all cases (legalCalendar.js): { hearings, tasks, checks } in the period (from = today by default).
+ * p: person, from, to, cancelled (also the cancelled / moved hearings), kind ("hearings" | "tasks").
  */
-export function hearings(catalogs, p = {}, day = today()) {
-  const from = p.from || day, to = p.to || "9999-12-31";
-  const out = [];
-  for (const c of allCases(catalogs, p.person || null)) {
-    if (!c.downloaded) continue;
-    const k = keyFacts(c, from < day ? from : day);
-    const base = { number: c.number, name: c.name, court: c.court, status: c.status, person: c.person };
-    const sched = k.hearings.filter((s) => s.date >= from && s.date <= to && (p.cancelled || !OFF.test(s.status)));
-    for (const s of sched) out.push({ ...base, ...s, source: "court" });
-    if (!k.hearings.length && c.status === "פתוח") for (const m of k.datesMentioned.filter((x) => x.date >= from && x.date <= to)) out.push({ ...base, date: m.date, time: "", type: "", status: "", text: m.text, source: "decision", from: m.from });
+export function calendar(catalogs, p = {}, day = today()) {
+  // a joined case (the court shows the LEAD case's list under its number — `alsoNumbers` of the lead) is decided by the lead case's
+  // papers too: its timetable is built over both cases' papers, so a decision filed only under the lead moves its hearings as well
+  const cases = allCases(catalogs, p.person || null);
+  const byNumber = new Map(allCases(catalogs).map((c) => [c.number, c]));
+  const leads = new Map();
+  for (const c of byNumber.values()) for (const n of c.alsoNumbers || []) if (n !== c.number) leads.set(n, [...(leads.get(n) || []), c]);
+  const joined = cases.map((c) => {
+    const lead = leads.get(c.number);
+    if (!lead) return c;
+    const have = new Set((c.documents || []).map((d) => d.documentID));
+    const extra = lead.flatMap((x) => (x.documents || []).filter((d) => d.kind !== "attachment" && Array.isArray(d.events) && d.events.length && !have.has(d.documentID) && have.add(d.documentID))); // the same decision sits in several lead cases: once
+    return extra.length ? { ...c, documents: [...(c.documents || []), ...extra], joinedWith: lead.map((x) => x.number) } : c;
+  });
+  const out = calendarOf(joined, p, day);
+  // the old loose reading, as a last resort: a case whose papers were not read for events yet and that has no court list —
+  // the future dates its last decisions mention (source "decision": a hearing or a deadline, by the sentence)
+  if (p.kind !== "tasks") {
+    const from = p.from || day, to = p.to || "9999-12-31";
+    for (const c of allCases(catalogs, p.person || null)) {
+      if (!c.downloaded || c.status !== "פתוח") continue;
+      const k = keyFacts(c, from < day ? from : day);
+      if (k.hasEvents || k.hearings.length) continue;
+      for (const m of k.datesMentioned.filter((x) => x.date >= from && x.date <= to)) out.hearings.push({ number: c.number, name: c.name, court: c.court, caseStatus: c.status, person: c.person, people: c.people || [c.person], date: m.date, time: "", type: "", status: "", judge: "", hall: "", text: m.text, source: "decision", from: m.from, papers: [] });
+    }
+    out.hearings.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.time || "") < (b.time || "") ? -1 : 1));
   }
-  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return out;
+}
+
+/** The hearings ahead (or in a period), over all cases — the `hearings` part of the timetable (kept for the old callers). */
+export function hearings(catalogs, p = {}, day = today()) {
+  return calendar(catalogs, { ...p, kind: "hearings" }, day).hearings.map(({ caseStatus, ...h }) => ({ ...h, status: h.status, caseStatus }));
 }
 
 /** Papers by words (type, detail, sender, description), over all cases or one: person, number, q, type, key, from, to, limit. */
@@ -339,7 +374,13 @@ export function splitCatalog(cat, file = {}) {
 export function syncPlan(catalogs, person) {
   const cat = catalogs.find((c) => c.person === person);
   if (!cat) return null;
-  const peopleOfCase = new Map(allCases(catalogs).map((c) => [c.number, c.people]));
+  const all = allCases(catalogs);
+  const peopleOfCase = new Map(all.map((c) => [c.number, c.people]));
+  // the old court interface shows a joined case under the searched number but with the LEAD case's list (its papers are
+  // stored under the lead case, `alsoNumbers` names the other numbers): the lead case's papers count as held for them too,
+  // else the same papers are fetched and skipped on every run (14 of them on every run of 2026-12-05)
+  const extraIds = new Map();
+  for (const c of all) for (const n of c.alsoNumbers || []) extraIds.set(n, [...(extraIds.get(n) || []), ...(Array.isArray(c.documents) ? c.documents : []).map((d) => d.documentID).filter(Boolean)]);
   const rank = (c) => (c.status === "פתוח" ? 0 : 2) + (c.downloaded ? 0 : 1);
   const probes = (cat.cases || [])
     .filter((c) => (peopleOfCase.get(c.number) || []).length === 1 && /^\d+-\d\d-\d\d$/.test(c.number || ""))
@@ -358,7 +399,7 @@ export function syncPlan(catalogs, person) {
       name: c.name || "",
       open: !/סגור/.test(c.status || ""),
       downloaded: !!c.downloaded,
-      ids: (Array.isArray(c.documents) ? c.documents : []).map((d) => d.documentID).filter(Boolean),
+      ids: [...new Set([...(Array.isArray(c.documents) ? c.documents : []).map((d) => d.documentID).filter(Boolean), ...(extraIds.get(c.number) || [])])],
     })),
   };
 }

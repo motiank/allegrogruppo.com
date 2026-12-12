@@ -151,7 +151,7 @@ test('every calc of the catalogue has a group; a member sees only its groups plu
   assert.ok(pay.includes('employees') && pay.includes('team_rules') && pay.includes('sales_by_shift'));
   assert.ok(!pay.includes('pnl') && !pay.includes('legal_case'));
   const law = calcsFor('lawyer', cat).map((c) => c.name);
-  assert.deepEqual(law.filter((n) => n.startsWith('legal_')).length, 5);
+  assert.deepEqual(law.filter((n) => n.startsWith('legal_')).length, 6); // + legal_tasks (2026-12-13)
   assert.ok(!law.includes('employees'));
   const bk = calcsFor('bookkeeper', cat).map((c) => c.name);
   assert.ok(bk.includes('bank_recon_report') && bk.includes('payments_summary') && bk.includes('payments_due') && bk.includes('bank_transactions'));

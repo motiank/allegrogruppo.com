@@ -85,7 +85,7 @@ export default function LegalUpdate() {
   if (!state || (!ext && !active)) return null;
   const line = () => {
     if (!prog) return null;
-    if (prog.phase === 'done') return t('joya.legalSync.phase.done', { cases: prog.summary?.casesChecked ?? 0, papers: prog.summary?.newPapers ?? 0 });
+    if (prog.phase === 'done') return t('joya.legalSync.phase.done', { cases: prog.summary?.casesChecked ?? 0, papers: prog.summary?.newPapers ?? 0, calendar: prog.summary?.calendarCases ?? 0 });
     if (prog.phase === 'nomatch') return t('joya.legalSync.phase.nomatch', { people: (state.people || []).join(' / ') });
     if (prog.phase === 'error' && /context invalidated/i.test(prog.text || '')) return t('joya.legalSync.phase.reload'); // the extension was reloaded under the open page
     if (/tab was closed/.test(prog.text || '')) return t('joya.legalSync.tabClosed', { papers: prog.summary?.newPapers ?? 0 });

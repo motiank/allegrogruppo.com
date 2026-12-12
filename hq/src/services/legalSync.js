@@ -142,23 +142,43 @@ export function setPerson(id, { person, siteUser } = {}) {
 
 const CASE_FIELDS = ['caseID', 'number', 'name', 'court', 'type', 'subject', 'status'];
 const ROW_FIELDS = ['DocumentID', 'DocumentType', 'DocumentDesc', 'PresentationDate', 'CasePartyDisplayName', 'attachmentOf'];
+const SITTING_FIELDS = { date: 10, time: 5, type: 80, status: 40, judge: 80, hall: 80 }; // the court's own hearing list (2026-12-13)
+const str = (v, n) => String(v ?? '').slice(0, n);
 
-/** One case as the extension read it from the site: its details and the full list of its papers. */
+/**
+ * One case as the extension read it from the site: its details, the full list of its papers (`rows`), and — since
+ * 2026-12-13 — the court's own hearing list (`sittings`, with `sittingsAt`) read from the new interface for every open case.
+ * A call with sittings and no rows keeps the rows an earlier call of this run sent (and the other way round).
+ */
 export function putCase(id, c) {
   const b = load(id);
   if (b.state !== 'open') throw err('CONFLICT', 'this update run is closed');
   if (!b.person) throw err('CONFLICT', 'whose archive this run is was not told yet (setPerson)');
   if (!/^\d+-\d\d-\d\d$/.test(String(c?.number || '')) || !Number.isInteger(Number(c?.caseID))) throw err('BAD_REQUEST', 'bad case');
-  const rows = (Array.isArray(c.rows) ? c.rows : []).slice(0, 5000).map((r) => {
-    const o = {};
-    for (const k of ROW_FIELDS) o[k] = k === 'DocumentID' || k === 'attachmentOf' ? Number(r?.[k]) || 0 : String(r?.[k] ?? '').slice(0, 400);
-    return o;
-  }).filter((r) => r.DocumentID > 0);
+  const prev = b.cases[String(c.number)] || {};
+  const rows = Array.isArray(c.rows) && c.rows.length
+    ? c.rows.slice(0, 5000).map((r) => {
+        const o = {};
+        for (const k of ROW_FIELDS) o[k] = k === 'DocumentID' || k === 'attachmentOf' ? Number(r?.[k]) || 0 : str(r?.[k], 400);
+        return o;
+      }).filter((r) => r.DocumentID > 0)
+    : prev.rows || [];
   const o = { rows };
-  for (const k of CASE_FIELDS) o[k] = k === 'caseID' ? Number(c.caseID) : String(c[k] ?? '').slice(0, 300);
+  for (const k of CASE_FIELDS) o[k] = k === 'caseID' ? Number(c.caseID) : str(c[k] || prev[k], 300);
+  if (Array.isArray(c.sittings)) {
+    o.sittings = c.sittings.slice(0, 400).map((s) => {
+      const x = {};
+      for (const [k, n] of Object.entries(SITTING_FIELDS)) x[k] = str(s?.[k], n);
+      if (Number(s?.documentID) > 0) x.documentID = Number(s.documentID);
+      if (s?.isFuture != null) x.isFuture = !!s.isFuture;
+      return x;
+    }).filter((x) => /^\d\d\/\d\d\/\d{4}$|^\d{4}-\d\d-\d\d$/.test(x.date));
+    o.sittingsAt = new Date().toISOString();
+    if (c.judges) o.judges = str(c.judges, 200);
+  } else if (prev.sittings) Object.assign(o, { sittings: prev.sittings, sittingsAt: prev.sittingsAt, ...(prev.judges ? { judges: prev.judges } : {}) });
   b.cases[o.number] = o;
   save(b);
-  return { ok: true, rows: rows.length };
+  return { ok: true, rows: rows.length, ...(o.sittings ? { sittings: o.sittings.length } : {}) };
 }
 
 /** A piece of one paper; the last piece closes the file after a check that it is a PDF. */
@@ -231,11 +251,11 @@ export function finish(id, summary) {
     b.doneAt = b.finishedAt;
     b.error = 'the court login did not match any archive';
     removeFiles(b);
-  } else if (!Object.keys(b.files).length && !b.summary?.newCases) {
+  } else if (!Object.keys(b.files).length && !b.summary?.newCases && !Object.values(b.cases || {}).some((c) => c.sittings)) {
     b.state = 'done';
     b.doneAt = b.finishedAt;
     b.result = { nothingNew: true };
-  } else b.state = 'ready';
+  } else b.state = 'ready'; // new papers, or the court's hearing lists to refresh — the agent files them
   save(b);
   return brief(b);
 }

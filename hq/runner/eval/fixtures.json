@@ -2921,6 +2921,18 @@
       }
     },
     {
+      "key": "l-tasks",
+      "kind": "LEGAL",
+      "lang": "he",
+      "question": "מה המשימות הפתוחות שלנו מההחלטות של בתי המשפט החודש?",
+      "expect": {
+        "calcs": [
+          "legal_tasks"
+        ],
+        "maxCalcs": 2
+      }
+    },
+    {
       "key": "l-open-cases",
       "kind": "LEGAL",
       "lang": "he",

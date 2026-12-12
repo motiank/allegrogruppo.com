@@ -15,7 +15,7 @@
 //                                                + probes (cases of this person alone); person=all → { plans: [...] }
 import express from "express";
 import { localOnly, ApiError, badRequest, isIsoDate } from "./localApi.js";
-import { loadLegalArchive, peopleOf, listCases, findCase, hearings, searchDocuments, readLegalFile, readLegalText, syncPlan, forgetLegalArchive } from "./legalArchive.js";
+import { loadLegalArchive, peopleOf, listCases, findCase, hearings, calendar, searchDocuments, readLegalFile, readLegalText, syncPlan, forgetLegalArchive } from "./legalArchive.js";
 
 const unavailable = (why) => new ApiError(503, "legal_archive_unavailable", why);
 const dateParam = (q, name) => {
@@ -92,6 +92,21 @@ const Router = () => {
     return {
       data: rows,
       meta: { ...metaOf(a), count: rows.length, note: 'source "court" = the court\'s list of sittings (kept only for the cases read from the new court site); source "decision" = a future date that a recent decision of an open case mentions — a hearing or a deadline, read the text' },
+    };
+  });
+
+  // the timetable (legalCalendar.js): the hearings in the period, the tasks of the open cases, the disagreements to check
+  route("/calendar", async (req) => {
+    const a = await archive();
+    const q = req.query;
+    const kind = ["hearings", "tasks"].includes(String(q.kind || "")) ? String(q.kind) : null;
+    const out = calendar(a.catalogs, { person: personOf(a, q.person), from: dateParam(q, "from"), to: dateParam(q, "to"), cancelled: flag(q.cancelled), kind });
+    return {
+      data: out,
+      meta: {
+        ...metaOf(a), hearings: out.hearings.length, tasks: out.tasks.length, checks: out.checks.length,
+        note: 'hearings: source "court" = the court\'s own list (date, hour, kind, status, judge), "paper" = set by a decision / protocol / summons whose text names the date (papers = which), "decision" = the old loose reading of a case not read for events yet; status נדחה / בוטל only with cancelled=1. tasks = deadlines (kind deadline: a party must do something by the date — who us / other / all / court), follow-up dates of the court (followup) and other dates, from the open cases, each with the paper and the quote. checks = a paper and the court\'s list disagree — read both.',
+      },
     };
   });
 

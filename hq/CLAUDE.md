@@ -557,6 +557,27 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   two-links instant answer of 2026-11-28 stays as it was). Live check 2026-12-05: bank recon → bookkeeper / bank-recon / tool
   /accounting/bank-recon; staff changes, missing invoices, yesterday's sales → the right type, no tool. Tests `test_request_map.mjs`,
   `npm run test:runner` (35).
+- **The legal timetable — דיונים ומשימות** (2026-12-13, owner: "I see that some discussions are missing … it is crucial to be accurate about
+  when and where discussions are going to take place; extend this page to contain tasks and their schedule so we won't miss anything;
+  tasks are generated from decisions in the file"). What was wrong: the court's hearing list (`sittings`) existed only for the 7 cases
+  downloaded with the first owner's login on 2026-11-16 — the extension never sent it, so 29 of the second owner's 36 open cases had none; the fallback read
+  only the last 4 decisions' AI descriptions with a loose regex, and not at all when a (stale) court list existed — 51710-09-26
+  (hearing set in the 5th-last decision), 47567-02-26 (14.2.2027 in an older decision), 19663-09-25 and 14556-08-25 (moved by a
+  decision after a cancelled court row) were missing from the דיונים tab. Now: (1) the extension (1.5.0, phase `calendar`) reads the
+  court's own Sittings lists of EVERY open case in the new interface on every run and sends them as the case's `sittings`
+  (`putCase` accepts them without rows; a run with lists and no papers is still `ready` for the agent; `file_in.mjs` replaces the stored
+  list, `sittingsAt`); (2) the owner's machine reads the dated events out of every decision / verdict / protocol / summons / clerk
+  notice of the open cases (`~/legal/_tools/events.mjs`, haiku; a date not written in the paper's text is DROPPED — 677 kept, 175
+  dropped on the first run; `_cache/event`, catalog `documents[].events`; `sync_agent.mjs` runs it after describe); (3) the admin merges
+  both per case (`admin/server/modules/legalCalendar.js`, the newer statement wins, disagreements → `checks`; `GET /legal/calendar`,
+  `legal_api_readme.md`); (4) Joya: `GET /api/joya/legal/calendar` + `POST /api/joya/legal/tasks/:key` (`services/legal.js` — the task's
+  state done / open / dismissed in `joya_settings` "legalTasks", the task itself comes from the archive, key = case | paper | date | words),
+  the "לוח זמנים" tab of `/legal/manage` (`pages/Legal.js` `Calendar`: by day, month / 3 months / all, hearings + tasks, overdue first,
+  tick box, "⚠ לבדוק"), the case page's timetable, calc `legal_tasks` (+ `legal_hearings` rebuilt on the same data; PLAN / WRITE rules in
+  `team/parts/legal.js`, request map `legal-tasks`, eval `l-tasks`). The sync plan also counts a lead case's papers for its joined
+  numbers (`alsoNumbers`) — the 14 papers that were fetched and skipped on every run. Tests `scripts/test_legal_calendar.js`,
+  `test_legal_archive.js`, `hq/test/test_legal_sync.mjs`, `test_team_router.mjs`. First real run of the extension still to confirm the
+  Sittings rows' field names (`calendarSample` in the run summary). The owner reloads the extension.
 - **The legal writer** (2026-12-05, owner: "an entity legal writer — a lawyer whose role is to prepare legal documents (Word / PDF),
   responses to a legal situation that can go to lawyers / court; the best model available; e.g. a legal answer in the current case to
   stop the procedures; I want to switch to work directly with the writer to discuss and optimize the document"): member `drafter`

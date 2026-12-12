@@ -862,19 +862,24 @@ Main-menu area for the chain admin (owner 2026-11-18). The data is the legal arc
 נט המשפט, with a story of every case and a description of every key paper written by AI on the owner's machine — read
 through the admin's Legal API (`../legal_api_readme.md`). Joya keeps nothing and the user needs no Drive access.
 
-- **Page** `/legal` (`client/pages/Legal.js`), three tabs: **שאלות** = the area's chat (AREA 7 `LEGAL`); **תיקים** = the
-  case list (search by a name in Hebrew or Latin letters, a case number or words; open / closed; whose archive);
-  **דיונים** = the hearings ahead. `/legal/:number` = one case: the story, the verdict, the last decision, the hearings
-  and every paper, each with Open and Download.
-- **Routes** (`src/routes.js`, chain admin): `/api/joya/legal/people`, `/cases`, `/cases/:number`, `/hearings`,
-  `/files/:driveId[?download=1]` (the PDF, proxied from the admin).
+- **Page** `/legal` = the area's chat (AREA 7 `LEGAL`); `/legal/manage` (`client/pages/Legal.js`, under Tools), two tabs:
+  **תיקים** = the case list (search by a name in Hebrew or Latin letters, a case number or words; open / closed; whose
+  archive); **לוח זמנים** (2026-12-13) = the timetable — the hearings (the court's own calendar merged with the dates the
+  decisions, protocols and summons set) and the tasks the decisions set (deadlines, follow-up dates), by day, the next month /
+  3 months / all, overdue tasks first, a tick box marks a task done (Joya keeps only that mark — `joya_settings`
+  "legalTasks"); "⚠ לבדוק" when a paper and the court's calendar disagree. `/legal/:number` = one case: the story, the
+  verdict, the last decision, its timetable (hearings, tasks, checks) and every paper, each with Open and Download.
+- **Routes** (`src/routes.js`, chain admin): `/api/joya/legal/people`, `/cases`, `/cases/:number`, `/hearings`, `/calendar`
+  (`?from&to&person&cancelled&done`), `POST /tasks/:key` (`{ status: done | open | dismissed, note }`), `/files/:driveId[?download=1]`
+  (the PDF, proxied from the admin).
 - **Calcs** (`src/services/legal.js`, chain admin only — `LEGAL_CALCS`):
 
 | Calc | For | Params |
 |---|---|---|
 | `legal_case` | "מה הסיפור עם בלודמן", "what was the verdict", "the last decision", "when is the next hearing in the X case" | `q` (a name, any spelling; `a\|b` for several) or `number`; `papers: "all"` |
 | `legal_cases` | "which cases are open", "the labour cases", "the cases against X" | `q`, `status`, `person`, `from`, `to` |
-| `legal_hearings` | "the next hearings", "what do we have in court this month" | `from`, `to`, `person`, `cancelled` |
+| `legal_hearings` | "the next hearings", "what do we have in court this month" (the court's calendar + the dates the papers set, with the paper) | `from`, `to`, `person`, `cancelled` |
+| `legal_tasks` | "what do we have to do", "מה המשימות הפתוחות", "what must be filed this month", "did we miss anything" (the deadlines and follow-up dates the decisions set, who must act, the paper, done marks) | `from`, `to`, `person`, `done` |
 | `legal_documents` | "all the verdicts", "the decisions of last month" | `q`, `number`, `type`, `key`, `from`, `to` |
 | `legal_document` | "what exactly does the verdict say about …" (the paper's full text) | `documentId`, or `number` + `which` (`verdict`, `last_decision`, `claim`, `defence`) |
 

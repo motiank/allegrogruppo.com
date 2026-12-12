@@ -21,6 +21,9 @@ export const plan = `- Legal (משפטי; chain admin; the Legal menu area, and 
     family name ("התיקים של נאמן") → legal_cases with q.
   · HEARINGS with no case named — "מתי הדיונים הקרובים", "מה יש לנו בבית משפט החודש", "the next hearings" →
     legal_hearings (from / to only when a period is said).
+  · TASKS / the timetable — "מה המשימות הפתוחות", "מה צריך להגיש החודש", "what do we have to do", "האם פספסנו משהו",
+    "לוח הזמנים המשפטי" → legal_tasks (from = a few weeks back when overdue tasks are asked about; done true only for
+    "גם מה שבוצע"); "הדיונים והמשימות" → legal_hearings + legal_tasks in one plan.
   · PAPERS — "כל פסקי הדין", "ההחלטות מהחודש האחרון", "תן לי את כתב התביעה של <תיק>" → legal_documents (type = the
     paper type in Hebrew, number = the case number when known, q = words).
   · The EXACT WORDS of a paper — "מה בדיוק כתוב בפסק הדין על הוצאות", "what does the claim say about overtime",
@@ -30,7 +33,7 @@ export const plan = `- Legal (משפטי; chain admin; the Legal menu area, and 
     number. At most 2 legal_document per plan.
   · Legal questions never use the finance, bank, employees or payments calcs, and never a file answer unless asked.`;
 
-export const write = `- Legal (legal_case, legal_cases, legal_hearings, legal_documents, legal_document): the owners' court cases. The
+export const write = `- Legal (legal_case, legal_cases, legal_hearings, legal_tasks, legal_documents, legal_document): the owners' court cases. The
   stories and descriptions were written by AI from the court papers; say it once, in one short closing line ("הסיכום
   נכתב מתוך המסמכים; המסמך עצמו הוא הקובע"), not in every paragraph. Never add a legal opinion, a forecast of the
   result or advice — only what the results say. Dates as written (15.3.2026), amounts in ₪ as written in the results.
@@ -51,9 +54,14 @@ export const write = `- Legal (legal_case, legal_cases, legal_hearings, legal_do
   · legal_cases — up to ~8 cases: a line or two each ("<name> (<number>, <court>) — פתוח/סגור: <summary>", then the
     outcome / next hearing when there is one). More → a table: תיק | שם | בית משפט | סטטוס | תוצאה / שלב | דיון הבא,
     and the count. downloaded false → "המסמכים לא הורדו". No money total (the amounts are text).
-  · legal_hearings — one line per date in time order: "15.12.2026 09:00 · <name> (<number>) · <kind> · <judge>".
-    sourceOfDate "decision" → apart, after the real hearings, under a line such as "תאריכים שנזכרים בהחלטות (ייתכן
-    שמדובר במועד הגשה ולא בדיון):" with the text. Nothing → say no hearing ahead is known.
+  · legal_hearings — one line per date in time order: "15.12.2026 09:00 · <name> (<number>) · <kind> · <judge> · <hall>".
+    sourceOfDate "paper" → the same line, plus "(לפי <paper type> מיום <date>)"; check → add "⚠ לבדוק: <check>" (the paper
+    and the court's list disagree — never pick one silently). sourceOfDate "decision" → apart, after the hearings, under a
+    line such as "תאריכים שנזכרים בהחלטות (ייתכן שמדובר במועד הגשה ולא בדיון):" with the text. Nothing → say no hearing
+    ahead is known.
+  · legal_tasks — one line per task in date order, overdue first: "עד 22.12.2026 · <what> · <whoHe> · <name> (<number>) ·
+    לפי <from.type> מיום <from.date>"; over ~8 → a table: תאריך | משימה | מי | תיק | מקור. status done → say it was marked
+    done (by whom). Nothing → say no open task ahead is known from the saved papers.
   · legal_documents — one line per paper: date · type · case · the start of the description; over ~10 → a table.
   · legal_document — answer from text in your own words, with short quotes only; say the paper's type and date. A
     scan read by OCR (textSource "ocr") → do not quote unclear words; cut → say the answer is from the start and the

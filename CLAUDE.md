@@ -431,6 +431,15 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   the archive, not touched: the same invoice filed under the supplier AND under our own company's name (the model swapped buyer
   and seller once — 5 KSP invoices of אן-קור, 7 דרך ארץ of פסטה לינה). Index rows carry `pages`, `page_count`,
   `rotation`, `page_check`, `source_file`, `source_pages`. README → "One file, many invoices". Tests `npm test` in `invoice-agent/`.
+- **Annual reports in the invoice agent** (2026-12-12, owner: "search my email for annual reports, preferred signed, deploy to annual
+  reports folders per company; joya and premium to the accountant's drive, the rest to mine; the target is global/annual-reports; make it
+  part of the invoice agent"): `invoice-agent/src/annual.js` — the normal run also reads every email that speaks of annual statements
+  with a second prompt (kind: financial statements / tax return 1214; company, year, draft, and whether the auditor's report and the
+  balance sheet carry handwritten signatures) and files the PDF as `<target root>/global/annual-reports/<company>/<company> – דוחות
+  כספיים <year> – חתום (רו״ח ומנהל) | חתום ע״י המנהל בלבד | לא חתום | טיוטה.pdf` + `index.json` (the root = the company's target, so
+  ג'ויה רום / פרימיום איטליה → the accountant's `Invoices`, the owner's four companies → his folder); `npm run annual -- [--mailbox]`
+  searches a mailbox on purpose with capped exact searches (Gmail's Hebrew search is loose). First filing done by hand the same day:
+  33 documents 2011–2025 of 6 companies, signatures checked by eye; the restaurant companies have none yet. README → "Annual reports".
 - **The invoice archive in Joya HQ** (2026-12-03, owner: "make sure the HQ has access to the invoices folder of Pastalina,
   understands the structure and is able to navigate", folder `Invoices/פסטה לינה בע״מ`): Finance API `GET /finance/invoices/drive`
   (`shared/invoiceArchive.js` over the agent's `index.json` files: the companies → a company's suppliers / customers → the files,
@@ -541,6 +550,15 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   `joya-site.service` created and enabled, nginx block on port 80); certbot waits for the owner's DNS change (joya.co.il and www still
   point to the WordPress host). Deploy later: pull, `npm run joya:build`, `systemctl restart joya-site`. Design: Frank Ruhl Libre + Heebo, green
   #17402B / red #C8202F / mint #E9F0E6, the branch board as the main element; `joya.co.il/README.md`.
+- **The legal timetable** (2026-12-13, owner: "some discussions are missing … crucial to be accurate about when and where discussions
+  take place; extend this page to contain tasks and their schedule; tasks are generated from decisions"): the court's own hearing list of
+  every open case is read on every legal update (extension 1.5.0 → `sittings` in the inbox → `file_in.mjs`), the dated events of every
+  decision / protocol / summons of the open cases are read by AI on the owner's machine and checked against the paper's text
+  (`~/legal/_tools/events.mjs` → catalog `documents[].events`), and `admin/server/modules/legalCalendar.js` merges both into one
+  timetable (`GET /local-api/v1/legal/calendar`: hearings, tasks, checks — `legal_api_readme.md`). Joya: the "לוח זמנים" tab of
+  ניהול משפטי, calc `legal_tasks`, task done marks in `joya_settings`. Before: the second owner's cases had no court list at all and only the
+  last 4 decisions were scanned — four hearings were missing. Tests `node --test scripts/test_legal_calendar.js scripts/test_legal_archive.js`.
+  Deploy: pull, `allegro-admin` restart (no root build), hq build, `joya-hq` + `joya-runner`; the owner reloads the extension and runs an update.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

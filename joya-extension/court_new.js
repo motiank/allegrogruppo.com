@@ -100,21 +100,45 @@
     CasePartyDisplayName: '',
     attachmentOf: 0,
   }));
-  async function openCase({ caseId }) {
+  // The court's own hearing list (owner 2026-12-13: "it is crucial to be accurate about when and where discussions are going to
+  // take place"): the two Sittings lists (past, future) as { date dd/mm/yyyy, time, type, status, judge, hall, isFuture, documentID }.
+  // The field names were seen on 2026-11-16 (sittingDate, sittingTypeName, documentID); the others are read by their name's
+  // meaning, and the row's short scalar fields travel along as `raw` so a run shows what the site really sent.
+  const pick = (row, re) => { for (const [k, v] of Object.entries(row || {})) if (re.test(k) && (typeof v === 'string' || typeof v === 'number') && String(v).trim()) return String(v).trim(); return ''; };
+  const hhmm = (s) => { const m = /(\d{1,2}):(\d{2})/.exec(String(s || '')); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : ''; };
+  const sittingOf = (x, isFuture) => {
+    const when = pick(x, /^sittingDate$|sitting.*date|^date$/i) || pick(x, /date/i);
+    const stamp1 = stamp(when);   // "dd/mm/yyyy hh:mm:ss"
+    if (!stamp1) return null;
+    const timeField = pick(x, /sittingTime|sittingHour|startTime|^time$|^hour$/i);
+    const timeOfDate = stamp1.slice(11, 16) !== '00:00' ? stamp1.slice(11, 16) : '';
+    const raw = {}; for (const [k, v] of Object.entries(x)) if ((typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') && String(v).length <= 80) raw[k] = v;
+    return {
+      date: stamp1.slice(0, 10), time: hhmm(timeField) || timeOfDate, type: pick(x, /sittingTypeName|sittingType|typeName/i), status: pick(x, /statusName|sittingStatus|status/i),
+      judge: pick(x, /judge/i), hall: pick(x, /hall|courtRoom|room/i), isFuture, ...(Number(x.documentID) > 0 ? { documentID: Number(x.documentID) } : {}), raw,
+    };
+  };
+  const listIn = (v) => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v).find((x) => Array.isArray(x)) || [] : []);
+  async function openCase({ caseId, sittingsOnly = false }) {
     const c = `/Cases/${Number(caseId)}`;
-    const paths = [`${c}/Details`, `${c}/Decisions`, `${c}/Motions`, `${c}/Sittings?isFutureSittings=false`, `${c}/Sittings?isFutureSittings=true`,
+    const all = [`${c}/Details`, `${c}/Decisions`, `${c}/Motions`, `${c}/Sittings?isFutureSittings=false`, `${c}/Sittings?isFutureSittings=true`,
       `${c}/Documents?case`, `${c}/Decisions/Documents?Decisions`, `${c}/Motions/Documents?Motions`, `${c}/Sittings/Documents?Sittings`];
+    const paths = sittingsOnly ? all.filter((p) => /Details|Sittings\?/.test(p)) : all;   // the calendar phase needs only the hearing lists
     const kinds = { Details: '', Decisions: 'החלטה', Motions: '', Sittings: 'sitting', Documents: 'מסמך' };
-    const ids = new Set(); const errors = []; const rows = new Map();
+    const ids = new Set(); const errors = []; const rows = new Map(); const sittings = []; let details = null;
     for (const path of paths) {
       try {
         const list = await getJson(path);
         idsIn(list, ids);
-        const kind = kinds[path.slice(c.length + 1).split('?')[0].split('/').pop()] ?? 'מסמך';
+        const tail = path.slice(c.length + 1);
+        const kind = kinds[tail.split('?')[0].split('/').pop()] ?? 'מסמך';
         if (kind) for (const row of rowsIn(list, kind)) if (!rows.has(row.DocumentID)) rows.set(row.DocumentID, row);
+        if (/^Sittings\?/.test(tail)) for (const x of listIn(list)) { const s = sittingOf(x, /true/.test(tail)); if (s) sittings.push(s); }
+        if (tail === 'Details' && list && typeof list === 'object') details = { status: pick(list, /caseStatusName|statusName|status/i), judges: pick(list, /judge/i), raw: Object.fromEntries(Object.entries(list).filter(([, v]) => (typeof v === 'string' || typeof v === 'number') && String(v).length <= 80)) };
       } catch (e) { errors.push(path.slice(c.length + 1).split('?')[0] + ': ' + String(e.message || e).slice(0, 60)); }
     }
-    return { ok: errors.length < paths.length, ids: [...ids], rows: [...rows.values()], errors };
+    const sittingsOk = !errors.some((e) => /^Sittings/.test(e));   // both hearing lists answered — an empty list is then a real "no hearings"
+    return { ok: errors.length < paths.length, ids: [...ids], rows: [...rows.values()], sittings, sittingsOk, details, errors };
   }
 
   chrome.runtime.onMessage.addListener((m, _sender, reply) => {

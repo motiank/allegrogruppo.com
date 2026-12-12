@@ -831,9 +831,14 @@ export const CALCS = {
     run: legalCalc(legal.caseStory),
   },
   legal_hearings: {
-    params: '{ from?: "YYYY-MM-DD" (default today), to?: "YYYY-MM-DD", person?: "moti" | "itzik", cancelled?: boolean (also the cancelled ones) }',
-    about: 'the HEARINGS (דיונים) ahead over ALL the court cases, by date: the court\'s scheduled sittings (date, hour, kind, judge) and, for open cases without a sittings list, the future dates the last decisions mention. For "when is the next hearing" (no case named), "which hearings do we have this month", "מה הדיונים הקרובים", "what is coming up in court"',
+    params: '{ from?: "YYYY-MM-DD" (default today), to?: "YYYY-MM-DD", person?: "moti" | "itzik", cancelled?: boolean (also the cancelled / moved ones) }',
+    about: 'the HEARINGS (דיונים) ahead over ALL the court cases, by date: the court\'s own hearing list (date, hour, kind, judge, hall) merged with the hearings the decisions, protocols and summons set or moved (each with the paper that set it), and the disagreements to check. For "when is the next hearing" (no case named), "which hearings do we have this month", "מה הדיונים הקרובים", "what is coming up in court", "לוח הדיונים"',
     run: legalCalc(legal.hearings),
+  },
+  legal_tasks: {
+    params: '{ from?: "YYYY-MM-DD" (default today; a few weeks back for overdue ones), to?: "YYYY-MM-DD", person?: "moti" | "itzik", done?: boolean (also the tasks marked done) }',
+    about: 'the TASKS (משימות) the court decisions set over the OPEN cases, by date: deadlines a party must meet (file a reply, deposit a sum, hand in documents — who: our side / the other side / both), follow-up dates the court set, with the paper and its sentence, and whether a user marked the task done. For "what do we have to do", "מה המשימות / המטלות הפתוחות", "what must be filed this month", "מה צריך להגיש עד סוף החודש", "לוח הזמנים המשפטי", "did we miss anything"',
+    run: legalCalc(legal.tasks),
   },
   legal_documents: {
     params: '{ q?: "words of the paper\'s type, sender or description", number?: "a case number (only that case)", type?: "a paper type, e.g. פסק דין, החלטה, כתב תביעה, כתב הגנה, פרוטוקול", key?: boolean (true = only the papers the AI read), person?, from?, to? (the paper\'s date), limit? }',
@@ -890,7 +895,7 @@ const ACCOUNTANT_CALCS = new Set(['team_rules', 'vat_report', 'cards_vs_bank', '
 // the books (the Finance API): chain admin only (owner 2026-11-07); the accountant may get them later by adding them to ACCOUNTANT_CALCS
 export const FINANCE_CALCS = new Set(['finance_status', 'pnl', 'cash_position', 'branch_costs', 'sales_vs_books', 'spending', 'aging', 'intercompany', 'trial_balance', 'account_card', 'journal_search', 'bank_reconciliation', 'bank_recon_report', 'bank_open_items', 'bank_match_suggestions', 'customer_invoices', 'supplier_invoices', 'statement_compare', 'account_statement', 'cheques', 'priority_cheques', 'cheque_archive', 'cheques_file', 'vat_summary', 'withholding', 'allocation_numbers', 'missing_invoices', 'latest_invoices', 'drive_invoices', 'invoice_tracking', 'payroll_check', 'exceptions', 'change_history', 'payments_due']);
 // the owners' court cases (services/legal.js): chain admin only (owner 2026-11-18)
-export const LEGAL_CALCS = new Set(['legal_cases', 'legal_case', 'legal_hearings', 'legal_documents', 'legal_document']);
+export const LEGAL_CALCS = new Set(['legal_cases', 'legal_case', 'legal_hearings', 'legal_tasks', 'legal_documents', 'legal_document']);
 export const mayRun = (access, name) => (FINANCE_CALCS.has(name) || LEGAL_CALCS.has(name) ? !!access.isAdmin : access.role !== 'ACCOUNTANT' || ACCOUNTANT_CALCS.has(name));
 
 // ---------------------------------------------------------------- team rules

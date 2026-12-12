@@ -10,6 +10,7 @@
 //      a paper the old interface refuses is noted;
 //   3. switches the same tab to the NEW interface (the site's own link, same login) and asks its data service for the
 //      pages of every noted paper (court_new.js: page pictures → one PDF), which goes to the Joya page;
+//   3b. reads the court's OWN hearing list of every open case from the new interface (2026-12-13) and sends it to Joya;
 //   4. tells Joya it is done. Nothing is saved on this computer.
 //   job 'bank' (bank-run.js) — the Bank Hapoalim business site: the new moves and the new cheque pictures.
 //   job 'beecomm' (beecomm-run.js) — Beecomm's API, fetched from this browser with the server's token (no tab, no login).
@@ -395,6 +396,39 @@ async function update(r, m) {
           sum.failedPapers.push({ case: x.caseNumber, doc: x.doc, type: x.type, why });
         }
         await sleep(800);
+      }
+    }
+  }
+
+  // phase 3 (owner 2026-12-13: "it is crucial to be accurate about when and where discussions are going to take place"): the court's
+  // OWN hearing list of EVERY open case, from the new interface's two Sittings lists (3 small requests a case) — the timetable's
+  // first source in Joya. Sent as the case's `sittings`; the archive replaces its stored list with it on every run.
+  if (!r.stop) {
+    const open = cases.filter((c) => c.caseID);
+    if (open.length) {
+      say(r, 'calendar', `0/${open.length}`, { done: 0, total: open.length, newPapers: sum.newPapers });
+      let inNew = !!(await ask(r.tabId, { cmd: 'whereNew' }))?.ready;
+      if (!inNew) inNew = await switchToNewUi(r);
+      if (!inNew) { if (!r.stop) sum.calendarError = 'the new interface did not open — the hearing lists were not read'; }
+      else {
+        sum.calendarCases = 0; sum.calendarFailed = [];
+        for (let i = 0; i < open.length && !r.stop; i++) {
+          const c = open[i];
+          say(r, 'calendar', `${i + 1}/${open.length} ${c.number}`, { done: i, total: open.length, newPapers: sum.newPapers });
+          try {
+            const o = await ask(r.tabId, { cmd: 'openCase', caseId: c.caseID, sittingsOnly: true });
+            if (!o) { const t = await tabInfo(r.tabId); if (!t) throw new Error('the נט המשפט tab was closed'); throw new Error(/login\.gov\.il/.test(t.url || '') ? 'LOGIN' : 'the new interface page did not answer'); }
+            if (!o.sittingsOk) throw new Error((o.errors || []).join('; ').slice(0, 120) || 'the hearing lists did not answer');
+            await toJoya(r, `/legal/sync/${batchId}/case`, { json: { caseID: c.caseID, number: c.number, name: c.name || '', sittings: o.sittings, judges: o.details?.judges || '' } });
+            sum.calendarCases++;
+            if (!sum.calendarSample && o.sittings[0]) sum.calendarSample = o.sittings[0]; // the first real run shows the site's field names (raw)
+          } catch (e) {
+            if (e.message === 'LOGIN') { say(r, 'login', 'the login ended — log in again in the נט המשפט tab'); if (!(await switchToNewUi(r))) break; i--; continue; }
+            if (/tab was closed/.test(e.message || '')) throw e;
+            sum.calendarFailed.push({ case: c.number, why: String(e.message || e).slice(0, 120) });
+          }
+          await sleep(500);
+        }
       }
     }
   }

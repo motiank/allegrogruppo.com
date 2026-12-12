@@ -482,7 +482,7 @@ t('the legal calcs (the owners\' court cases) are for the chain admin only', () 
   const admin = { role: 'CHAIN_ADMIN', isAdmin: true };
   const manager = { role: 'LOCATION_MANAGER', isAdmin: false };
   const accountant = { role: 'ACCOUNTANT', isAdmin: false };
-  assert.deepEqual([...LEGAL_CALCS].sort(), ['legal_case', 'legal_cases', 'legal_document', 'legal_documents', 'legal_hearings']);
+  assert.deepEqual([...LEGAL_CALCS].sort(), ['legal_case', 'legal_cases', 'legal_document', 'legal_documents', 'legal_hearings', 'legal_tasks']);
   for (const name of LEGAL_CALCS) {
     assert.ok(CALCS[name] && typeof CALCS[name].run === 'function', `${name} is a calc`);
     assert.equal(mayRun(admin, name), true);

@@ -65,6 +65,18 @@ test('start without a person, setPerson from the login, finish: a run without a 
   assert.equal(sync.agentPoll({ host: 'pc' }).batch, null);
   const done = sync.finish(c.id, { casesChecked: 1, newPapers: 0 });
   assert.equal(done.state, 'done'); // nothing new → closed at once
+  // the court's hearing list (2026-12-13): a run with no new paper but with the lists is still handed to the agent, which refreshes them
+  const f = sync.start({ by: 'eatalia' });
+  sync.setPerson(f.id, { person: 'itzik' });
+  sync.putCase(f.id, { caseID: 8, number: '8-01-26', name: 'y', rows: [{ DocumentID: 9, DocumentType: 'החלטה' }] });
+  const put = sync.putCase(f.id, { caseID: 8, number: '8-01-26', sittings: [{ date: '21/12/2026', time: '09:00', type: 'קדם משפט', status: 'נקבע', judge: 'שופט א', hall: 'אולם 2', isFuture: true, extra: 'dropped' }, { date: 'bad' }], judges: 'שופט א' });
+  assert.deepEqual(put, { ok: true, rows: 1, sittings: 1 }); // the rows of the first call are kept, the bad date dropped
+  assert.equal(sync.finish(f.id, { casesChecked: 1, newPapers: 0 }).state, 'ready');
+  const polled = sync.agentPoll({ host: 'pc' }).batch;
+  const mc = polled.manifest.cases.find((x) => x.number === '8-01-26');
+  assert.deepEqual(mc.sittings, [{ date: '21/12/2026', time: '09:00', type: 'קדם משפט', status: 'נקבע', judge: 'שופט א', hall: 'אולם 2', isFuture: true }]);
+  assert.ok(mc.sittingsAt && mc.judges === 'שופט א' && mc.rows.length === 1);
+  sync.agentReport(f.id, { state: 'done', result: { sittingsCases: 1 } });
   // a run still open for itzik is replaced when a new run turns out to be itzik's too
   const d = sync.start({ by: 'eatalia' });
   const e = sync.start({ by: 'eatalia' });

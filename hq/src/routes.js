@@ -30,6 +30,7 @@ import { extractAttachment, MAX_FILE_BYTES } from './services/attachments.js';
 const askUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_BYTES, files: 1 } }).single('file');
 import { forecastWeek } from './services/demand.js';
 import * as legalSync from './services/legalSync.js';
+import * as legalService from './services/legal.js';
 import * as bankSync from './services/bankSync.js';
 import { bankLines } from './services/bank.js';
 import * as beecommSync from './services/beecommSync.js';
@@ -368,6 +369,18 @@ r.get(
 );
 r.get('/joya/legal/cases/:number', requireAdmin, h(async (req) => ({ case: (await legalGet(`/cases/${encodeURIComponent(req.params.number)}`, { person: req.query.person })).data })));
 r.get('/joya/legal/hearings', requireAdmin, h(async (req) => ({ hearings: (await legalGet('/hearings', { person: req.query.person, from: req.query.from, to: req.query.to })).data })));
+// the timetable (owner 2026-12-13): the hearings and the tasks the decisions set, with the tasks' Joya state; a user marks a task
+// done / open / dismissed (services/legal.js calendar / setTaskState — joya_settings "legalTasks"; the tasks themselves come from the archive)
+r.get(
+  '/joya/legal/calendar',
+  requireAdmin,
+  h(async (req) => {
+    const out = await legalService.calendar({ person: req.query.person || null, from: req.query.from || null, to: req.query.to || null, cancelled: ['1', 'true'].includes(String(req.query.cancelled || '')), done: ['1', 'true'].includes(String(req.query.done || '')) });
+    if (!out.available) throw Object.assign(new Error(out.reason), { code: 'NOT_LOADED' });
+    return out;
+  }),
+);
+r.post('/joya/legal/tasks/:key', requireAdmin, h(async (req) => legalService.setTaskState(decodeURIComponent(req.params.key), req.body || {}, req.joya.username)));
 r.get(
   '/joya/legal/files/:id',
   requireAdmin,

@@ -19,6 +19,7 @@ store by case number** with an index per person (owner: a case both owners are a
 | Download the papers from the court site | the Joya extension + `file_in.mjs` (the old download tools' notes stay in `people/<person>/_tools`) | `cases/<YY-MM number name>/`, one folder per case, every paper once; `index.json` (`people` per case) |
 | Text of every paper (OCR for scans) | `text.mjs` | `cases/<case>/.text/<documentID>.txt` |
 | AI description of the key papers | `describe.mjs` | cache in `~/legal/_cache/doc` |
+| The dated events of the open cases' decisions, protocols, summons (2026-12-13) | `events.mjs` | cache in `~/legal/_cache/event` — every hearing / deadline / follow-up date a paper states, each CHECKED against the paper's own text (a date not written in the paper is dropped) |
 | AI story of every case | `history.mjs` | cache in `~/legal/_cache/case/<caseID>.json` |
 | Build the catalog | `catalog.mjs` | **`catalog.json`** (everything, `people` per case), `cases/<case>/case.json`, `people/<person>/cases.json` |
 | Copy to Drive | `drive_upload.mjs` | the Drive folder "legal" (only new / changed files; `--migrate` once moved the old layout) |
@@ -49,7 +50,8 @@ configured / not reachable / no catalog).
 | `GET /people` | the person folders: `person`, `cases`, `saved` (cases with papers), `open`, `documents`, `builtAt` |
 | `GET /cases?person=&q=&status=open\|closed&downloaded=1\|0&from=&to=&limit=` | the case list, without the papers |
 | `GET /cases/:number?person=` | one case in full: details, story, `facts`, every paper |
-| `GET /hearings?person=&from=&to=&cancelled=1` | the hearings ahead, over all cases |
+| `GET /hearings?person=&from=&to=&cancelled=1` | the hearings ahead, over all cases (the `hearings` part of the timetable) |
+| `GET /calendar?person=&from=&to=&cancelled=1&kind=hearings\|tasks` | **the timetable** (2026-12-13): `{ hearings, tasks, checks }` — see below |
 | `GET /documents?person=&number=&q=&type=&key=1\|0&from=&to=&limit=` | papers by words, newest first |
 | `GET /documents/:documentID/text?max=` | the plain text of one paper (default 40,000 characters: the start and the end) |
 | `GET /files/:driveId?download=1` | the PDF itself (`inline`, or `attachment` with `download=1`) |
@@ -62,19 +64,21 @@ with more papers is used), `downloaded` (false = on the court site's list, paper
 `claim_and_verdict`: for a closed case only the opening paper and the verdict were saved — owner 2026-11-17),
 `complete`, `documents` (a count in the list, the papers in `/cases/:number`), `keyPapers`, `firstDate`, `lastDate`,
 `summary` (1–2 sentences), `history` (the long story), `outcome`, `amount`, `parties` `[{ role, name }]`, `judges`,
-`sittings` (the court's list, kept only for the cases read from the new court site), `missing` (papers the site
-refuses).
+`sittings` (the court's own hearing list — since 2026-12-13 read by the Joya extension for every open case on every update
+run; `sittingsAt` = when), `missing` (papers the site refuses).
 
-In the list each row also has `verdictDate`, `lastDecisionDate`, `nextHearing`, `nextDateMentioned`, and `match` (the
-score) when `q` is given.
+In the list each row also has `verdictDate`, `lastDecisionDate`, `nextHearing`, `nextDateMentioned`, `nextTask`,
+`tasksAhead`, `checks` (a count), and `match` (the score) when `q` is given.
 
 `facts` (in `/cases/:number`):
 
 - `verdict` — the last paper of type פסק דין / גזר דין / הכרעת דין: `documentID`, `date`, `type`, `description`, `result`, `file` (the Drive id).
 - `lastDecision` — the last החלטה or verdict.
-- `nextHearing` — the first sitting from today on that is not cancelled (בוטל) or moved (נדחה); `hearings` — all sittings.
-- `datesMentioned` — future dates that the last four decisions mention, each with its sentence (a hearing **or a
-  deadline** — for the cases with no sittings list).
+- `nextHearing` — the first hearing of the timetable from today on that is not cancelled (בוטל) or moved (נדחה);
+  `hearings` — the case's whole timetable of hearings (see `/calendar`); `tasks` — its deadlines and follow-up dates;
+  `checks` — the disagreements; `courtAt` — the date of the court list snapshot; `hasEvents` — its papers were read for dates.
+- `datesMentioned` — the OLD loose reading (future dates the last four decisions' descriptions mention, with the sentence);
+  only for a case whose papers were not read for dated events yet.
 - `hearingNotices` — the last three summons papers.
 
 ### A paper
@@ -82,7 +86,10 @@ score) when `q` is given.
 `documentID`, `date`, `type`, `detail`, `by`, `kind` (`document` / `attachment`), `attachmentOf`, `file` (the file
 name), `pages`, `hasText`, `textSource` (`pdf` / `ocr` / `copy`), `key` (a paper the AI read: claim, indictment, appeal,
 defence, decision, verdict), `description`, `descriptionSource` (`ai`, or `rule` = type + detail + sender), `result`,
-`amount`, `driveId`, `textDriveId`.
+`amount`, `driveId`, `textDriveId`, `events` (a decision / verdict / protocol / summons / clerk notice of an open case:
+the dated events the AI read out of it — `[{ kind: hearing | deadline | followup | other, date, time, what, who: us | other |
+court | all, status: set | moved | cancelled, movedFrom, where, quote, verified: written | counted }]`; `written` = the date is
+written in the paper, `counted` = computed from a count of days the paper gives).
 
 ### Finding a case by words (`q`)
 
@@ -91,11 +98,33 @@ a party, exact letters → the same name by its **consonant skeleton**, so anoth
 ("בלודמן" = "בלדמן" = "baldman" = "Bludman") → subject, court, type, judge → the summary and the story. Several
 spellings can be given apart by `|`; the best one counts.
 
+### `/calendar` — the timetable (owner 2026-12-13: "it is crucial to be accurate about when and where discussions take place … tasks are generated from decisions")
+
+`admin/server/modules/legalCalendar.js` (pure; tests `node --test scripts/test_legal_calendar.js`). Per case, two sources
+merged, **the newer statement wins**:
+
+1. the court's own hearing list (`sittings`, `sittingsAt`) — date, hour, kind, status, judge, hall;
+2. the dated `events` of its papers (`events.mjs`), oldest paper first so a later paper overrides an earlier one: a hearing
+   `moved` marks the old date נדחה (`movedTo`) and adds the new one; `cancelled` marks the date בוטל; `set` adds the date
+   (or fills the hour / kind / hall of the court's row). A paper NEWER than the court list snapshot may move or cancel a
+   court hearing; a court list newer than the paper wins and the disagreement goes to `checks` (`why`, the paper) — a
+   hearing a paper sets that the newer court list lacks also carries `check: "לא מופיע ביומן בית המשפט"`. The same day
+   appears once (the court's two rows of one day fold into one, `alsoStatuses`).
+
+`hearings[]`: `number, name, court, caseStatus, person, people, date, time, type, status, judge, hall, source ("court" |
+"paper" | "decision"), papers [{ documentID, date, type, quote, file }], movedTo, check, alsoStatuses`. Cancelled / moved
+rows only with `cancelled=1`. `source "decision"` = the old loose reading, only for an open case whose papers were not
+read for events yet and that has no court list.
+`tasks[]` (OPEN cases only): `key` (stable: case | paper | date | the words), `date, time, kind (deadline | followup |
+other), kindHe, what, who (us | other | court | all), whoHe, where, quote, from { documentID, date, type, file }, also` (the
+same task in a second paper — a decision and its stamped copy), `verified`. Nothing here is a task's state: Joya keeps
+the done marks (`joya_settings` "legalTasks").
+`checks[]`: `number, name, date, why, from, person`.
+Without `from` the list starts today; `kind=hearings|tasks` leaves the other part empty.
+
 ### `/hearings`
 
-`source: "court"` = a sitting on the court's list (date, hour, kind, status, judge). `source: "decision"` = a future
-date that a recent decision of an OPEN case mentions, with the sentence (`text`) — used only for cases that have no
-sittings list. Without `from` the list starts today.
+The `hearings` part of `/calendar` (kept for the old callers).
 
 ### `/files/:driveId`
 
@@ -104,5 +133,6 @@ Only Drive ids that a catalog lists are served; any other id answers 404. The ca
 ## Joya HQ
 
 `hq/src/services/source.js` `legal()` / `legalFile()` → `hq/src/services/legal.js` (calcs `legal_cases`, `legal_case`,
-`legal_hearings`, `legal_documents`, `legal_document`; chain admin only) and the routes `/api/joya/legal/*`
-(`hq/src/routes.js`) behind the Legal page (`hq/client/pages/Legal.js`). See `hq/README.md` → "Legal".
+`legal_hearings`, `legal_tasks`, `legal_documents`, `legal_document`; chain admin only) and the routes `/api/joya/legal/*`
+(`hq/src/routes.js`) behind the Legal page (`hq/client/pages/Legal.js`; the "לוח זמנים" tab = `/calendar` + the tasks' done
+marks). See `hq/README.md` → "Legal".

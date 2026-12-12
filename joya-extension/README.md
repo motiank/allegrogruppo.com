@@ -37,8 +37,17 @@ button of the site, and saves nothing on this computer.
    reported as "not in the new interface (only the old one has it)". A case with NO paper folder in the old interface
    (insolvency cases — חדל"ת, פר"ק; 2026-11-30) is listed here instead: the case's own lists (documents, decisions,
    motions, hearings) become its paper list, sent to Joya in the same row shape, and every missing paper comes as pages.
+3c. the COURT'S OWN HEARING LIST of every open case (since 1.5.0, owner 2026-12-13: "it is crucial to be accurate about when
+   and where discussions are going to take place"): in the new interface the extension reads each case's two Sittings lists
+   (past, future — date, hour, kind, status נקבע / נדחה / בוטל, judge, hall; `court_new.js` `openCase` with `sittingsOnly`) and
+   sends them as the case's `sittings` (`POST /legal/sync/:id/case`, no papers). The archive replaces its stored list with
+   them on every run, so the timetable in Joya always starts from the court's calendar; the papers' decisions add to it.
+   A run with no new paper but with the lists is still handed to the agent. Phase `calendar` on the card; the run summary
+   carries `calendarCases`, `calendarFailed` and `calendarSample` (the first row as the site sent it, with its raw field
+   names — read it after the first real run: the field names were last seen on 2026-11-16).
 4. Joya HQ keeps the papers in an inbox until the legal agent on the owner's computer (`~/legal/_tools/sync_agent.mjs`,
-   cron) files them, reads their text (OCR), writes the descriptions, rebuilds the catalog and copies them to Drive.
+   cron) files them, reads their text (OCR), writes the descriptions, reads the dated events out of every decision /
+   protocol / summons (`events.mjs`, 2026-12-13), rebuilds the catalog and copies them to Drive.
    The System page shows the state: בהורדה → ממתין לעיבוד → בעיבוד → הושלם.
 
 Not covered yet: closed cases, and cases that are not in the archive's list at all (a brand new case).

@@ -80,6 +80,7 @@ export const CALC_GROUPS = {
   legal_cases: 'legal',
   legal_case: 'legal',
   legal_hearings: 'legal',
+  legal_tasks: 'legal',
   legal_documents: 'legal',
   legal_document: 'legal',
   // for everyone

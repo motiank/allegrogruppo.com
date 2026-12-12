@@ -1,5 +1,6 @@
 // The legal archive (admin/server/modules/legalArchive.js) — the pure parts: finding a case by a name in any
 // spelling, the key facts of a case (verdict, last decision, hearings), the hearings ahead, the paper search.
+// The timetable rules (court list + the papers' events) are tested in test_legal_calendar.js.
 // No Drive and no DB.  Run: node --test scripts/test_legal_archive.js
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -66,7 +67,10 @@ test("the key facts of a case: verdict, last decision, the next hearing", () => 
   assert.equal(k.verdict, null);
   assert.equal(k.lastDecision.documentID, 13);
   assert.equal(k.lastDecision.file, "drv13");
-  assert.deepEqual(k.nextHearing, { date: "2027-03-29", time: "10:30", type: "דיון מוקדם", status: "נקבע", judge: "דפנה חסון זכריה" }); // not the postponed one, not the cancelled one
+  const { papers, hall, source, ...next } = k.nextHearing;
+  assert.deepEqual(next, { date: "2027-03-29", time: "10:30", type: "דיון מוקדם", status: "נקבע", judge: "דפנה חסון זכריה" }); // not the postponed one, not the cancelled one
+  assert.equal(source, "court");
+  assert.deepEqual(k.tasks, []); // no paper of this fixture was read for events
   assert.equal(k.hearings.length, 3);
   assert.deepEqual(k.datesMentioned.map((x) => x.date), ["2026-12-06", "2026-12-07"]);
   const c = keyFacts(closed, DAY);
