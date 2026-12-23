@@ -404,7 +404,7 @@ r.get(
   h(async (req) => {
     const people = await legalGet('/people').then((o) => o.data.map((p) => p.person)).catch(() => []);
     const me = String(req.joya.username || '').toLowerCase();
-    return { agent: legalSync.agentState(), batches: legalSync.listBatches(), people, mine: people.includes(me) ? me : null };
+    return { agent: legalSync.agentState(), batches: legalSync.listBatches(), people, mine: people.includes(me) ? me : null, extension: { required: legalSync.REQUIRED_EXTENSION } };
   }),
 );
 // no person → the plans of every person ({ plans }); the extension finds out whose login it is with the plans' probes

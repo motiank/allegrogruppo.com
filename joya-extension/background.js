@@ -242,7 +242,7 @@ async function update(r, m) {
   const pick = () => { cases = (plan?.cases || []).filter((c) => c.open && (!only || only.includes(c.number))); };
   // newest first: the case number ends with month-year
   const ym = (n) => { const m = /-(\d\d)-(\d\d)$/.exec(n || ''); return m ? Number(m[2]) * 100 + Number(m[1]) : 0; };
-  const sum = { person, casesPlanned: 0, casesChecked: 0, newPapers: 0, bytes: 0, failedCases: [], failedPapers: [], stopped: false };
+  const sum = { person, extension: chrome.runtime.getManifest().version, casesPlanned: 0, casesChecked: 0, newPapers: 0, bytes: 0, failedCases: [], failedPapers: [], stopped: false };
 
   // However the run ends, Joya is told: papers already fetched go on to processing; a run with none is closed,
   // so the update button is free again at once.
@@ -405,7 +405,8 @@ async function update(r, m) {
   // first source in Joya. Sent as the case's `sittings`; the archive replaces its stored list with it on every run.
   if (!r.stop) {
     const open = cases.filter((c) => c.caseID);
-    if (open.length) {
+    if (!open.length) { sum.calendarCases = 0; sum.calendarError = 'no open case with a case id in the plan'; }
+    else {
       say(r, 'calendar', `0/${open.length}`, { done: 0, total: open.length, newPapers: sum.newPapers });
       let inNew = !!(await ask(r.tabId, { cmd: 'whereNew' }))?.ready;
       if (!inNew) inNew = await switchToNewUi(r);
@@ -416,7 +417,8 @@ async function update(r, m) {
           const c = open[i];
           say(r, 'calendar', `${i + 1}/${open.length} ${c.number}`, { done: i, total: open.length, newPapers: sum.newPapers });
           try {
-            const o = await ask(r.tabId, { cmd: 'openCase', caseId: c.caseID, sittingsOnly: true });
+            let o = await ask(r.tabId, { cmd: 'openCase', caseId: c.caseID, sittingsOnly: true });
+            if (o && !o.sittingsOk) { await sleep(2500); o = await ask(r.tabId, { cmd: 'openCase', caseId: c.caseID, sittingsOnly: true }); } // the site answers 500 now and then — once more
             if (!o) { const t = await tabInfo(r.tabId); if (!t) throw new Error('the נט המשפט tab was closed'); throw new Error(/login\.gov\.il/.test(t.url || '') ? 'LOGIN' : 'the new interface page did not answer'); }
             if (!o.sittingsOk) throw new Error((o.errors || []).join('; ').slice(0, 120) || 'the hearing lists did not answer');
             await toJoya(r, `/legal/sync/${batchId}/case`, { json: { caseID: c.caseID, number: c.number, name: c.name || '', sittings: o.sittings, judges: o.details?.judges || '' } });

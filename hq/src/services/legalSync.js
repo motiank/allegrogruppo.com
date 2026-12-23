@@ -22,6 +22,29 @@ const MAX_BATCH_FILES = 3000;
 const OPEN_STALE_MS = 3 * 3600 * 1000; // an open batch nobody finished (the tab was closed)
 
 const err = (code, message) => Object.assign(new Error(message), { code });
+
+// The extension version this server's code expects = the repo's joya-extension/manifest.json (the same commit). An older
+// extension in the owner's Chrome runs with no warning otherwise: on 2026-12-22/23 two runs came from a copy loaded before
+// 30.11 — no file from the old interface, no court hearing list — and the page showed only "35 papers failed".
+const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../..');
+export const REQUIRED_EXTENSION = (() => {
+  try {
+    return String(JSON.parse(fs.readFileSync(path.join(REPO, 'joya-extension', 'manifest.json'), 'utf8')).version || '') || null;
+  } catch {
+    return null;
+  }
+})();
+const verParts = (v) => String(v || '').split('.').map((x) => Number(x) || 0);
+/** Is the loaded extension (`version`) at least the required one? `{ required, loaded, ok }`; unknown versions pass. */
+export function extensionCheck(version, required = REQUIRED_EXTENSION) {
+  if (!version || !required) return { required, loaded: version || null, ok: true };
+  const a = verParts(version), b = verParts(required);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] || 0) !== (b[i] || 0)) return { required, loaded: version, ok: (a[i] || 0) > (b[i] || 0) };
+  }
+  return { required, loaded: version, ok: true };
+}
+
 const readJson = (p, d = null) => {
   try {
     return JSON.parse(fs.readFileSync(p, 'utf8'));

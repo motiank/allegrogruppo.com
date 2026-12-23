@@ -24,6 +24,13 @@ const useStyles = createUseStyles((theme) => ({
 const TONE = { open: 'warn', ready: 'warn', taken: 'warn', done: 'ok', failed: 'bad' };
 const ACTIVE = ['open', 'ready', 'taken'];
 const extVersion = () => document.documentElement.dataset.joyaLegalExt || null;
+// the loaded extension against the version the server's code expects (its repo's manifest): older → the button is off and the
+// card says to load the extension again (2026-12-23: a copy from before 30.11 ran for weeks — no court hearing list, no old-interface files)
+const cmpVer = (a, b) => {
+  const x = String(a || '').split('.').map((v) => Number(v) || 0), y = String(b || '').split('.').map((v) => Number(v) || 0);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+};
 
 export default function LegalUpdate() {
   const theme = useTheme();
@@ -93,11 +100,15 @@ export default function LegalUpdate() {
     const s = t(key, { text: prog.text || '' });
     return s === key ? prog.text : s;
   };
-  const fails = prog?.summary ? (prog.summary.failedCases?.length || 0) + (prog.summary.failedPapers?.length || 0) : 0;
+  const required = state?.extension?.required || null;
+  const oldExt = !!(ext && required && cmpVer(ext, required) < 0);
+  const sum = prog?.summary || null;
+  const calFails = sum?.calendarFailed?.length || 0;
+  const fails = sum ? (sum.failedCases?.length || 0) + (sum.failedPapers?.length || 0) + calFails : 0;
   // why they failed, grouped: "the site answered 403 (277)" — the owner saw only the counts on 2026-11-28
   const whys = () => {
     const m = {};
-    for (const x of [...(prog.summary.failedCases || []), ...(prog.summary.failedPapers || [])]) m[x.why || '?'] = (m[x.why || '?'] || 0) + 1;
+    for (const x of [...(sum.failedCases || []), ...(sum.failedPapers || []), ...(sum.calendarFailed || [])]) m[x.why || '?'] = (m[x.why || '?'] || 0) + 1;
     return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([why, n]) => `${why} (${n})`).join(' · ');
   };
   return (
@@ -105,7 +116,7 @@ export default function LegalUpdate() {
       title={t('joya.legalSync.title')}
       right={
         ext ? (
-          busy ? <Btn small onClick={stop}>{t('joya.legalSync.stop')}</Btn> : <Btn small kind="primary" onClick={start}>{t('joya.legalSync.button')}</Btn>
+          busy ? <Btn small onClick={stop}>{t('joya.legalSync.stop')}</Btn> : <Btn small kind="primary" onClick={start} disabled={oldExt}>{t('joya.legalSync.button')}</Btn>
         ) : null
       }
     >
@@ -117,10 +128,13 @@ export default function LegalUpdate() {
           </Badge>
         </div>
       ) : null}
+      {oldExt ? <div className={c.err}>{t('joya.legalSync.oldExt', { version: ext, required })}</div> : null}
       {line() ? <div className={c.prog} dir="auto">{line()}</div> : null}
+      {sum?.calendarError ? <div className={c.err} dir="auto">{t('joya.legalSync.calendarError', { text: sum.calendarError })}</div> : null}
       {fails ? (
         <div className={c.err}>
-          {t('joya.legalSync.failed', { cases: prog.summary.failedCases?.length || 0, papers: prog.summary.failedPapers?.length || 0 })}
+          {t('joya.legalSync.failed', { cases: sum.failedCases?.length || 0, papers: sum.failedPapers?.length || 0 })}
+          {calFails ? <span> · {t('joya.legalSync.calendarFailed', { n: calFails })}</span> : null}
           <div dir="auto">{t('joya.legalSync.why', { why: whys() })}</div>
         </div>
       ) : null}

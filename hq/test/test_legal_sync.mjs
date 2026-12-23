@@ -1,7 +1,7 @@
 // node --test test/test_legal_sync.mjs — the run summary is stored as valid JSON however long it is
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compact } from '../src/services/legalSync.js';
+import { compact, extensionCheck, REQUIRED_EXTENSION } from '../src/services/legalSync.js';
 
 test('a summary with hundreds of failures is cut by rows, not as text, and keeps the counts', () => {
   const failedPapers = Array.from({ length: 277 }, (_, i) => ({ case: `${1000 + i}-10-26`, doc: 500000000 + i, type: 'החלטה', why: 'the site answered 403' }));
@@ -84,4 +84,15 @@ test('start without a person, setPerson from the login, finish: a run without a 
   sync.setPerson(e.id, { person: 'itzik' });
   assert.equal(sync.listBatches().find((x) => x.id === d.id).state, 'failed');
   fs.rmSync(inbox, { recursive: true, force: true });
+});
+
+test('the required extension version is the repo manifest\'s; an older loaded copy fails the check, a newer or unknown one passes', () => {
+  assert.match(String(REQUIRED_EXTENSION), /^\d+\.\d+\.\d+$/);
+  assert.equal(extensionCheck('1.3.4', '1.5.1').ok, false);
+  assert.equal(extensionCheck('1.5.0', '1.5.1').ok, false);
+  assert.equal(extensionCheck('1.5.1', '1.5.1').ok, true);
+  assert.equal(extensionCheck('1.10.0', '1.5.1').ok, true); // numeric parts, not text
+  assert.equal(extensionCheck('2.0', '1.5.1').ok, true);
+  assert.deepEqual(extensionCheck(null, '1.5.1'), { required: '1.5.1', loaded: null, ok: true });
+  assert.equal(extensionCheck(REQUIRED_EXTENSION).ok, true);
 });

@@ -559,6 +559,11 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   ניהול משפטי, calc `legal_tasks`, task done marks in `joya_settings`. Before: the second owner's cases had no court list at all and only the
   last 4 decisions were scanned — four hearings were missing. Tests `node --test scripts/test_legal_calendar.js scripts/test_legal_archive.js`.
   Deploy: pull, `allegro-admin` restart (no root build), hq build, `joya-hq` + `joya-runner`; the owner reloads the extension and runs an update.
+  **An old extension is refused** (2026-12-24, owner: "35 papers failed: not in the new interface"): the two runs after the deploy came from the
+  extension copy loaded before 30.11 (no `oldPapers` / `calendarCases` in the summary) — no court hearing list, no old-interface files, and the
+  page said nothing. Now `GET /joya/legal/sync/state` carries `extension.required` (the repo's `joya-extension/manifest.json`, `legalSync.js`
+  `REQUIRED_EXTENSION` / `extensionCheck`), the legal card turns the button off with a note when the loaded extension is older, the run summary
+  carries `extension`, `calendarFailed` / `calendarError` are shown, and a hearing list the site answers 500 to is asked once more (1.5.1).
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

@@ -99,6 +99,11 @@ gets through. So (owner 2026-11-28) the extension can do the Beecomm calls:
 3. Reload the Joya HQ page. The System page now shows the update cards (legal, bank, and the browser button on the Beecomm card).
    After every "reload" of the extension in `chrome://extensions`, refresh the Joya page too — an open page keeps a dead link to
    the old extension and the buttons do nothing (the cards say so after 6 seconds).
+4. **After every `git pull` that touches this folder, reload the extension** (`chrome://extensions` → ↻). Chrome keeps running the
+   copy it loaded last. The legal card compares the loaded version with the version the server's code expects (the repo's
+   `manifest.json` at the deployed commit) and turns the button off with a red note when the extension is older — on 2026-12-22/23
+   a copy from before 30.11 ran two updates with no court hearing list and no old-interface files, and nothing said so. Every run's
+   summary carries `extension` (the version that ran).
 
 ## Files
 
