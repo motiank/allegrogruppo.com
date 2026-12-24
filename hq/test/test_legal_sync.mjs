@@ -76,7 +76,19 @@ test('start without a person, setPerson from the login, finish: a run without a 
   const mc = polled.manifest.cases.find((x) => x.number === '8-01-26');
   assert.deepEqual(mc.sittings, [{ date: '21/12/2026', time: '09:00', type: 'קדם משפט', status: 'נקבע', judge: 'שופט א', hall: 'אולם 2', isFuture: true }]);
   assert.ok(mc.sittingsAt && mc.judges === 'שופט א' && mc.rows.length === 1);
+  assert.equal(mc.sittingsPartial, undefined);
+  // one of the site's two lists did not answer (2026-12-24): the half that did is stored with `sittingsPartial`; a Zoom link and the address come along, a non-http link is dropped
   sync.agentReport(f.id, { state: 'done', result: { sittingsCases: 1 } });
+  const g = sync.start({ by: 'eatalia' });
+  sync.setPerson(g.id, { person: 'itzik' });
+  const half = sync.putCase(g.id, { caseID: 8, number: '8-01-26', sittings: [{ date: '13/01/2027', time: '11:00', type: 'קדם משפט', status: 'נקבע', judge: 'שופט א', hall: 'רח\' הדוגמה 1, חיפה', link: 'https://zoom.example/j/1', typeNote: 'דיון מקדמי', court: 'המחוזי', isFuture: true }, { date: '01/01/2027', time: '', type: '', status: '', judge: '', hall: '', link: 'javascript:x' }], sittingsPartial: 'future' });
+  assert.deepEqual(half, { ok: true, rows: 0, sittings: 2 }); // a new run: no rows were sent yet
+  const stored = JSON.parse(fs.readFileSync(path.join(inbox, g.id, 'batch.json'), 'utf8')).cases['8-01-26'];
+  assert.equal(stored.sittingsPartial, 'future');
+  assert.deepEqual(stored.sittings[0], { date: '13/01/2027', time: '11:00', type: 'קדם משפט', status: 'נקבע', judge: 'שופט א', hall: 'רח\' הדוגמה 1, חיפה', typeNote: 'דיון מקדמי', court: 'המחוזי', link: 'https://zoom.example/j/1', isFuture: true });
+  assert.equal(stored.sittings[1].link, undefined);
+  assert.equal(sync.finish(g.id, { casesChecked: 1, newPapers: 0 }).state, 'ready');
+  sync.agentReport(g.id, { state: 'done', result: { sittingsCases: 1 } });
   // a run still open for itzik is replaced when a new run turns out to be itzik's too
   const d = sync.start({ by: 'eatalia' });
   const e = sync.start({ by: 'eatalia' });

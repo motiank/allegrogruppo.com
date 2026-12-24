@@ -564,6 +564,15 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   page said nothing. Now `GET /joya/legal/sync/state` carries `extension.required` (the repo's `joya-extension/manifest.json`, `legalSync.js`
   `REQUIRED_EXTENSION` / `extensionCheck`), the legal card turns the button off with a note when the loaded extension is older, the run summary
   carries `extension`, `calendarFailed` / `calendarError` are shown, and a hearing list the site answers 500 to is asked once more (1.5.1).
+  **The court list's real fields + one half only** (2026-12-24, the first 1.5.x run: 35 papers from the old interface, the list of 5 of 7 cases;
+  owner: "the hearing list was not read for 2 cases: the site answered 500 — investigate"): the raw row showed the first reading took
+  `sittingActivityStatusID` (a number) for the status and the long `sittingTypeToolTip` for the kind — fixed to `sittingActivityStatusName` /
+  `sittingTypeName`, plus `sittingAddress` → `hall`, `vcMeetingLink` → `link` (a Zoom link, shown in the timetable), `courtName`, `postponedDate`.
+  The 500: the site refuses ONE of the two Sittings lists (past / future) of the same cases on every run (two labour cases, two insolvency
+  cases). Now the half that answered is sent with `sittingsPartial`, `file_in.mjs` keeps the stored rows of the other half (and moves
+  `sittingsAt` on only when the future half is fresh), the catalog carries `sittingsPartial`, `legalCalendar.js` adds a check naming the older
+  half, the card shows "נקרא חלקית ב-N תיקים" with the site's answer (the error text now carries the body, up to 120 chars — read it in the
+  next run's `calendarPartial` to learn which half and why). Extension 1.5.2 (reload it). Tests `scripts/test_legal_calendar.js`, `hq/test/test_legal_sync.mjs`.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

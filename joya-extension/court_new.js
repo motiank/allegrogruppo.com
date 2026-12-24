@@ -102,22 +102,37 @@
   }));
   // The court's own hearing list (owner 2026-12-13: "it is crucial to be accurate about when and where discussions are going to
   // take place"): the two Sittings lists (past, future) as { date dd/mm/yyyy, time, type, status, judge, hall, isFuture, documentID }.
-  // The field names were seen on 2026-11-16 (sittingDate, sittingTypeName, documentID); the others are read by their name's
-  // meaning, and the row's short scalar fields travel along as `raw` so a run shows what the site really sent.
-  const pick = (row, re) => { for (const [k, v] of Object.entries(row || {})) if (re.test(k) && (typeof v === 'string' || typeof v === 'number') && String(v).trim()) return String(v).trim(); return ''; };
+  // The row's real field names, confirmed on the first 1.5.x run (2026-12-24): sittingDate "13/01/2027 00:00:00", sittingTime "11:00",
+  // sittingTypeName "קדם משפט " (sittingTypeToolTip = a long explanation of the kind), sittingActivityStatusName "נקבע"
+  // (sittingActivityStatusID = a number — the first reading took it for the status), judgeName, sittingAddress "רח' … היכל המשפט,
+  // חיפה" (there is no hall field), isVCMeeting + vcMeetingLink (a Zoom link), courtName, postponedDate / rejectionDate (empty
+  // strings when none), documentID (the protocol; 0 when none), sittingID. Unknown shapes still fall back to a name's meaning,
+  // never to a field whose name ends with "ID"; the row's short scalar fields travel along as `raw` so a run shows what the site sent.
+  const pick = (row, re, skip = /id$/i) => { for (const [k, v] of Object.entries(row || {})) if (re.test(k) && !skip.test(k) && (typeof v === 'string' || typeof v === 'number') && String(v).trim()) return String(v).trim(); return ''; };
+  const field = (row, names, re) => { for (const n of names) { const v = row?.[n]; if ((typeof v === 'string' || typeof v === 'number') && String(v).trim()) return String(v).trim(); } return re ? pick(row, re) : ''; };
   const hhmm = (s) => { const m = /(\d{1,2}):(\d{2})/.exec(String(s || '')); return m ? `${m[1].padStart(2, '0')}:${m[2]}` : ''; };
   const sittingOf = (x, isFuture) => {
-    const when = pick(x, /^sittingDate$|sitting.*date|^date$/i) || pick(x, /date/i);
+    const when = field(x, ['sittingDate'], /sitting.*date|^date$/i) || pick(x, /date/i);
     const stamp1 = stamp(when);   // "dd/mm/yyyy hh:mm:ss"
     if (!stamp1) return null;
-    const timeField = pick(x, /sittingTime|sittingHour|startTime|^time$|^hour$/i);
+    const timeField = field(x, ['sittingTime'], /sittingHour|startTime|^time$|^hour$/i);
     const timeOfDate = stamp1.slice(11, 16) !== '00:00' ? stamp1.slice(11, 16) : '';
     const raw = {}; for (const [k, v] of Object.entries(x)) if ((typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') && String(v).length <= 80) raw[k] = v;
+    const link = /^https?:\/\//.test(String(x.vcMeetingLink || '').trim()) ? String(x.vcMeetingLink).trim() : '';
+    const postponed = stamp(field(x, ['postponedDate']));
     return {
-      date: stamp1.slice(0, 10), time: hhmm(timeField) || timeOfDate, type: pick(x, /sittingTypeName|sittingType|typeName/i), status: pick(x, /statusName|sittingStatus|status/i),
-      judge: pick(x, /judge/i), hall: pick(x, /hall|courtRoom|room/i), isFuture, ...(Number(x.documentID) > 0 ? { documentID: Number(x.documentID) } : {}), raw,
+      date: stamp1.slice(0, 10), time: hhmm(timeField) || timeOfDate,
+      type: field(x, ['sittingTypeName', 'sittingType', 'typeName'], /sittingType(?!ToolTip)|typeName/i),
+      typeNote: field(x, ['sittingTypeToolTip']),
+      status: field(x, ['sittingActivityStatusName', 'sittingStatusName', 'statusName'], /statusName|sittingStatus|status/i),
+      judge: field(x, ['judgeName'], /judge/i),
+      hall: field(x, ['sittingAddress', 'hallName', 'courtRoom'], /hall|courtRoom|room|address/i) || (x.isVCMeeting ? 'היוועדות חזותית' : ''),
+      court: field(x, ['courtName']),
+      ...(link ? { link } : {}), ...(postponed ? { postponed: postponed.slice(0, 10) } : {}),
+      isFuture, ...(Number(x.documentID) > 0 ? { documentID: Number(x.documentID) } : {}), raw,
     };
   };
+  const halfOf = (p) => (/isFutureSittings=true/.test(p) ? 'future' : /isFutureSittings=false/.test(p) ? 'past' : '');
   const listIn = (v) => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v).find((x) => Array.isArray(x)) || [] : []);
   async function openCase({ caseId, sittingsOnly = false }) {
     const c = `/Cases/${Number(caseId)}`;
@@ -125,7 +140,7 @@
       `${c}/Documents?case`, `${c}/Decisions/Documents?Decisions`, `${c}/Motions/Documents?Motions`, `${c}/Sittings/Documents?Sittings`];
     const paths = sittingsOnly ? all.filter((p) => /Details|Sittings\?/.test(p)) : all;   // the calendar phase needs only the hearing lists
     const kinds = { Details: '', Decisions: 'החלטה', Motions: '', Sittings: 'sitting', Documents: 'מסמך' };
-    const ids = new Set(); const errors = []; const rows = new Map(); const sittings = []; let details = null;
+    const ids = new Set(); const errors = []; const rows = new Map(); const sittings = []; let details = null; const failedHalves = [];
     for (const path of paths) {
       try {
         const list = await getJson(path);
@@ -135,10 +150,18 @@
         if (kind) for (const row of rowsIn(list, kind)) if (!rows.has(row.DocumentID)) rows.set(row.DocumentID, row);
         if (/^Sittings\?/.test(tail)) for (const x of listIn(list)) { const s = sittingOf(x, /true/.test(tail)); if (s) sittings.push(s); }
         if (tail === 'Details' && list && typeof list === 'object') details = { status: pick(list, /caseStatusName|statusName|status/i), judges: pick(list, /judge/i), raw: Object.fromEntries(Object.entries(list).filter(([, v]) => (typeof v === 'string' || typeof v === 'number') && String(v).length <= 80)) };
-      } catch (e) { errors.push(path.slice(c.length + 1).split('?')[0] + ': ' + String(e.message || e).slice(0, 60)); }
+      } catch (e) {
+        const half = halfOf(path);
+        if (half) failedHalves.push(half);
+        errors.push((half ? `Sittings(${half})` : path.slice(c.length + 1).split('?')[0]) + ': ' + String(e.message || e).slice(0, half ? 120 : 60));
+      }
     }
-    const sittingsOk = !errors.some((e) => /^Sittings/.test(e));   // both hearing lists answered — an empty list is then a real "no hearings"
-    return { ok: errors.length < paths.length, ids: [...ids], rows: [...rows.values()], sittings, sittingsOk, details, errors };
+    // Both hearing lists answered → sittingsOk (an empty list is then a real "no hearings"). The site answers 500 to ONE of the two
+    // lists of some cases, the same cases on every run (2026-12-22..24: two labour cases, two insolvency cases): then the half that
+    // answered is still handed over as `sittingsHalf`, and the archive refreshes that half only, keeping what it knew of the other.
+    const sittingsOk = paths.some(halfOf) && !failedHalves.length;
+    const sittingsHalf = failedHalves.length === 1 ? (failedHalves[0] === 'past' ? 'future' : 'past') : '';
+    return { ok: errors.length < paths.length, ids: [...ids], rows: [...rows.values()], sittings, sittingsOk, sittingsHalf, details, errors };
   }
 
   chrome.runtime.onMessage.addListener((m, _sender, reply) => {

@@ -14,7 +14,7 @@ const ev = (kind, date, what, extra = {}) => ({ kind, date, time: "", what, who:
 // gives the other side a deadline; a decision of 2026-11-20 (older than the list) says a hearing of 30/12 that the list does not have
 const labour = {
   caseID: 1, number: "19663-09-25", name: "תובע א' נ' חברה א' ואח'", court: "אזורי לעבודה תל אביב", status: "פתוח", downloaded: true, person: "itzik", people: ["itzik", "moti"],
-  sittings: [{ date: "21/12/2026", time: "13:00", type: "דיון מוקדם", status: "נקבע", judge: "השופטת א'" }, { date: "25/11/2026", time: "13:00", type: "דיון מוקדם", status: "נדחה", judge: "השופטת א'" }, { date: "25/11/2026", time: "13:30", type: "קדם משפט", status: "בוטל", judge: "" }],
+  sittings: [{ date: "21/12/2026", time: "13:00", type: "דיון מוקדם", status: "נקבע", judge: "השופטת א'", link: "https://zoom.example/1" }, { date: "25/11/2026", time: "13:00", type: "דיון מוקדם", status: "נדחה", judge: "השופטת א'" }, { date: "25/11/2026", time: "13:30", type: "קדם משפט", status: "בוטל", judge: "" }],
   sittingsAt: "2026-12-01T06:00:00Z",
   documents: [
     doc(10, "2026-11-20", "החלטה", [ev("hearing", "2026-12-30", "דיון הוכחות", { time: "09:00", where: "אולם 3" })]),
@@ -60,6 +60,12 @@ test("a newer paper moves a court hearing; an older paper that the court list do
   assert.equal(byDate["2027-01-11"].check, undefined); // the paper is newer than the list — no disagreement
   assert.equal(byDate["2026-12-30"].check, "לא מופיע ביומן בית המשפט"); // set by a paper OLDER than the list, and the list lacks it
   assert.equal(byDate["2026-12-30"].hall, "אולם 3");
+  assert.equal(byDate["2026-12-21"].link, "https://zoom.example/1"); // the court's Zoom link travels with the row
+  // the last update got only the past half of the court's list: a check says the future half is an older snapshot
+  const half = caseTimeline({ ...labour, sittingsPartial: { half: "past", at: "2026-12-24T00:08:00Z" } }, "2026-12-10");
+  assert.equal(half.checks.length, 2);
+  assert.match(half.checks[0].why, /הדיונים העתידיים לא נענתה/);
+  assert.equal(half.checks[0].date, "2026-12-24");
   assert.deepEqual(t.ahead.map((h) => h.date), ["2026-12-30", "2027-01-11"]);
   assert.equal(t.nextHearing.date, "2026-12-30");
   assert.equal(t.checks.length, 1);

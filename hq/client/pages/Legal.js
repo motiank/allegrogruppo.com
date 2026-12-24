@@ -174,6 +174,7 @@ function HearingItem({ h, classes: c, t, onOpen }) {
             {[h.type, h.status, h.judge, h.hall].filter(Boolean).join(' · ')}
             {h.movedTo ? ` · ${t('joya.legal.cal.movedTo', { d: fmtDay(h.movedTo) })}` : ''}
           </span>
+          {h.link ? <a className={c.itemLink} href={h.link} target="_blank" rel="noopener noreferrer">{t('joya.legal.cal.zoom')}</a> : null}
         </div>
         <div className={c.paperSub} dir="auto">
           <Term>{h.case}</Term>
@@ -513,6 +514,7 @@ export function LegalCase() {
                         </Term>{' '}
                         · {[h.type, h.status, h.judge, h.hall].filter(Boolean).join(' · ')}
                         {h.movedTo ? ` · ${t('joya.legal.cal.movedTo', { d: fmtDay(h.movedTo) })}` : ''}
+                        {h.link ? <> · <a className={c.itemLink} href={h.link} target="_blank" rel="noopener noreferrer">{t('joya.legal.cal.zoom')}</a></> : null}
                         <span className={c.paperSub}> · {h.source === 'court' ? t('joya.legal.cal.src.court') : h.papers?.length ? t('joya.legal.cal.byPaper', { type: h.papers[h.papers.length - 1].type, d: fmtDay(h.papers[h.papers.length - 1].date) }) : t('joya.legal.cal.src.paper')}</span>
                         {h.check ? <span className={c.check}> ⚠ {h.check}</span> : null}
                       </div>

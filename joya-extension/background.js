@@ -412,7 +412,7 @@ async function update(r, m) {
       if (!inNew) inNew = await switchToNewUi(r);
       if (!inNew) { if (!r.stop) sum.calendarError = 'the new interface did not open — the hearing lists were not read'; }
       else {
-        sum.calendarCases = 0; sum.calendarFailed = [];
+        sum.calendarCases = 0; sum.calendarFailed = []; sum.calendarPartial = [];
         for (let i = 0; i < open.length && !r.stop; i++) {
           const c = open[i];
           say(r, 'calendar', `${i + 1}/${open.length} ${c.number}`, { done: i, total: open.length, newPapers: sum.newPapers });
@@ -420,9 +420,10 @@ async function update(r, m) {
             let o = await ask(r.tabId, { cmd: 'openCase', caseId: c.caseID, sittingsOnly: true });
             if (o && !o.sittingsOk) { await sleep(2500); o = await ask(r.tabId, { cmd: 'openCase', caseId: c.caseID, sittingsOnly: true }); } // the site answers 500 now and then — once more
             if (!o) { const t = await tabInfo(r.tabId); if (!t) throw new Error('the נט המשפט tab was closed'); throw new Error(/login\.gov\.il/.test(t.url || '') ? 'LOGIN' : 'the new interface page did not answer'); }
-            if (!o.sittingsOk) throw new Error((o.errors || []).join('; ').slice(0, 120) || 'the hearing lists did not answer');
-            await toJoya(r, `/legal/sync/${batchId}/case`, { json: { caseID: c.caseID, number: c.number, name: c.name || '', sittings: o.sittings, judges: o.details?.judges || '' } });
-            sum.calendarCases++;
+            if (!o.sittingsOk && !o.sittingsHalf) throw new Error((o.errors || []).join('; ').slice(0, 160) || 'the hearing lists did not answer');
+            await toJoya(r, `/legal/sync/${batchId}/case`, { json: { caseID: c.caseID, number: c.number, name: c.name || '', sittings: o.sittings, judges: o.details?.judges || '', ...(o.sittingsOk ? {} : { sittingsPartial: o.sittingsHalf }) } });
+            if (o.sittingsOk) sum.calendarCases++;
+            else sum.calendarPartial.push({ case: c.number, half: o.sittingsHalf, why: (o.errors || []).filter((x) => /^Sittings/.test(x)).join('; ').slice(0, 160) }); // one half answered, the other did not
             if (!sum.calendarSample && o.sittings[0]) sum.calendarSample = o.sittings[0]; // the first real run shows the site's field names (raw)
           } catch (e) {
             if (e.message === 'LOGIN') { say(r, 'login', 'the login ended — log in again in the נט המשפט tab'); if (!(await switchToNewUi(r))) break; i--; continue; }

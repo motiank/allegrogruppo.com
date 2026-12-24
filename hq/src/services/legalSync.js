@@ -165,7 +165,10 @@ export function setPerson(id, { person, siteUser } = {}) {
 
 const CASE_FIELDS = ['caseID', 'number', 'name', 'court', 'type', 'subject', 'status'];
 const ROW_FIELDS = ['DocumentID', 'DocumentType', 'DocumentDesc', 'PresentationDate', 'CasePartyDisplayName', 'attachmentOf'];
-const SITTING_FIELDS = { date: 10, time: 5, type: 80, status: 40, judge: 80, hall: 80 }; // the court's own hearing list (2026-12-13)
+// the court's own hearing list (2026-12-13; the site's real fields confirmed 2026-12-24): the first six always, the rest when the site gave them
+const SITTING_FIELDS = { date: 10, time: 5, type: 80, status: 40, judge: 80, hall: 120, typeNote: 160, court: 80, link: 300, postponed: 10 };
+const SITTING_CORE = new Set(['date', 'time', 'type', 'status', 'judge', 'hall']);
+const HALVES = new Set(['past', 'future']);
 const str = (v, n) => String(v ?? '').slice(0, n);
 
 /**
@@ -191,14 +194,19 @@ export function putCase(id, c) {
   if (Array.isArray(c.sittings)) {
     o.sittings = c.sittings.slice(0, 400).map((s) => {
       const x = {};
-      for (const [k, n] of Object.entries(SITTING_FIELDS)) x[k] = str(s?.[k], n);
+      for (const [k, n] of Object.entries(SITTING_FIELDS)) {
+        const v = k === 'link' && !/^https?:\/\//.test(String(s?.link || '')) ? '' : str(s?.[k], n);
+        if (v || SITTING_CORE.has(k)) x[k] = v;
+      }
       if (Number(s?.documentID) > 0) x.documentID = Number(s.documentID);
       if (s?.isFuture != null) x.isFuture = !!s.isFuture;
       return x;
     }).filter((x) => /^\d\d\/\d\d\/\d{4}$|^\d{4}-\d\d-\d\d$/.test(x.date));
     o.sittingsAt = new Date().toISOString();
+    // the site answered one of the two lists only (its 500 on some cases): `sittingsPartial` = the half this list IS; the archive keeps its stored rows of the other half
+    if (HALVES.has(c.sittingsPartial)) o.sittingsPartial = c.sittingsPartial;
     if (c.judges) o.judges = str(c.judges, 200);
-  } else if (prev.sittings) Object.assign(o, { sittings: prev.sittings, sittingsAt: prev.sittingsAt, ...(prev.judges ? { judges: prev.judges } : {}) });
+  } else if (prev.sittings) Object.assign(o, { sittings: prev.sittings, sittingsAt: prev.sittingsAt, ...(prev.sittingsPartial ? { sittingsPartial: prev.sittingsPartial } : {}), ...(prev.judges ? { judges: prev.judges } : {}) });
   b.cases[o.number] = o;
   save(b);
   return { ok: true, rows: rows.length, ...(o.sittings ? { sittings: o.sittings.length } : {}) };

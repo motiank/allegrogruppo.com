@@ -104,11 +104,12 @@ export default function LegalUpdate() {
   const oldExt = !!(ext && required && cmpVer(ext, required) < 0);
   const sum = prog?.summary || null;
   const calFails = sum?.calendarFailed?.length || 0;
-  const fails = sum ? (sum.failedCases?.length || 0) + (sum.failedPapers?.length || 0) + calFails : 0;
+  const calPartial = sum?.calendarPartial?.length || 0;
+  const fails = sum ? (sum.failedCases?.length || 0) + (sum.failedPapers?.length || 0) + calFails + calPartial : 0;
   // why they failed, grouped: "the site answered 403 (277)" — the owner saw only the counts on 2026-11-28
   const whys = () => {
     const m = {};
-    for (const x of [...(sum.failedCases || []), ...(sum.failedPapers || []), ...(sum.calendarFailed || [])]) m[x.why || '?'] = (m[x.why || '?'] || 0) + 1;
+    for (const x of [...(sum.failedCases || []), ...(sum.failedPapers || []), ...(sum.calendarFailed || []), ...(sum.calendarPartial || [])]) m[x.why || '?'] = (m[x.why || '?'] || 0) + 1;
     return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([why, n]) => `${why} (${n})`).join(' · ');
   };
   return (
@@ -135,6 +136,7 @@ export default function LegalUpdate() {
         <div className={c.err}>
           {t('joya.legalSync.failed', { cases: sum.failedCases?.length || 0, papers: sum.failedPapers?.length || 0 })}
           {calFails ? <span> · {t('joya.legalSync.calendarFailed', { n: calFails })}</span> : null}
+          {calPartial ? <span> · {t('joya.legalSync.calendarPartial', { n: calPartial })}</span> : null}
           <div dir="auto">{t('joya.legalSync.why', { why: whys() })}</div>
         </div>
       ) : null}

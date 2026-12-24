@@ -72,11 +72,17 @@ export function caseTimeline(c, day = today()) {
   for (const s of c.sittings || []) {
     const date = isoDay(s.date);
     if (!date) continue;
-    const row = { date, time: String(s.time || "").slice(0, 5), type: s.type || "", status: s.status || "", judge: s.judge || "", hall: s.hall || "", source: "court", papers: [] };
+    const row = { date, time: String(s.time || "").slice(0, 5), type: s.type || "", status: s.status || "", judge: s.judge || "", hall: s.hall || "", ...(s.link ? { link: s.link } : {}), source: "court", papers: [] };
     const prev = byDate.get(date);
     if (!prev) byDate.set(date, row);
     else if (OFF.test(prev.status) && !OFF.test(row.status)) byDate.set(date, { ...row, alsoStatuses: [...(prev.alsoStatuses || []), prev.status] });
     else (prev.alsoStatuses ||= []).push(row.status);
+  }
+  // the last update got only one of the court's two lists (the site answered 500 to the other, 2026-12-24): the other half is what an
+  // earlier update stored — say so, the future half above all (`half` = the half that WAS read)
+  if (c.sittingsPartial && c.sittingsPartial.half) {
+    const notRead = c.sittingsPartial.half === "past" ? "הדיונים העתידיים" : "הדיונים שעברו";
+    check(String(c.sittingsPartial.at || c.sittingsAt || "").slice(0, 10), `יומן בית המשפט: רשימת ${notRead} לא נענתה בעדכון האחרון — מוצגת הרשימה שנשמרה בעדכון קודם`, null);
   }
   // 2. the papers, oldest first: a later paper overrides an earlier one
   const dated = docs.filter((d) => Array.isArray(d.events) && d.events.length).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.documentID - b.documentID));

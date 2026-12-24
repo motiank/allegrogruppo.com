@@ -65,7 +65,11 @@ with more papers is used), `downloaded` (false = on the court site's list, paper
 `complete`, `documents` (a count in the list, the papers in `/cases/:number`), `keyPapers`, `firstDate`, `lastDate`,
 `summary` (1–2 sentences), `history` (the long story), `outcome`, `amount`, `parties` `[{ role, name }]`, `judges`,
 `sittings` (the court's own hearing list — since 2026-12-13 read by the Joya extension for every open case on every update
-run; `sittingsAt` = when), `missing` (papers the site refuses).
+run; `sittingsAt` = when; a row: `date` dd/mm/yyyy, `time`, `type` (the site's `sittingTypeName`), `status` (`sittingActivityStatusName`:
+נקבע / התקיים / לא התקיים / בוטל …), `judge`, `hall` (= the site's `sittingAddress` — the court's street address; the site has no hall
+field), `typeNote`, `court`, `link` (the Zoom link of a video hearing), `postponed`, `isFuture`, `documentID` (the protocol) — the field
+names confirmed on 2026-12-24), `sittingsPartial` `{ half: "past" | "future", at }` when the last update got only one of the site's two
+lists (it answers 500 to the other for some cases) — the other half is what an earlier update stored, `missing` (papers the site refuses).
 
 In the list each row also has `verdictDate`, `lastDecisionDate`, `nextHearing`, `nextDateMentioned`, `nextTask`,
 `tasksAhead`, `checks` (a count), and `match` (the score) when `q` is given.
@@ -103,7 +107,8 @@ spellings can be given apart by `|`; the best one counts.
 `admin/server/modules/legalCalendar.js` (pure; tests `node --test scripts/test_legal_calendar.js`). Per case, two sources
 merged, **the newer statement wins**:
 
-1. the court's own hearing list (`sittings`, `sittingsAt`) — date, hour, kind, status, judge, hall;
+1. the court's own hearing list (`sittings`, `sittingsAt`) — date, hour, kind, status, judge, hall (the court's address), the Zoom
+   `link`; a case whose last update got one half of the list only (`sittingsPartial`) gets a check that says which half is the older snapshot;
 2. the dated `events` of its papers (`events.mjs`), oldest paper first so a later paper overrides an earlier one: a hearing
    `moved` marks the old date נדחה (`movedTo`) and adds the new one; `cancelled` marks the date בוטל; `set` adds the date
    (or fills the hour / kind / hall of the court's row). A paper NEWER than the court list snapshot may move or cancel a
@@ -111,7 +116,7 @@ merged, **the newer statement wins**:
    hearing a paper sets that the newer court list lacks also carries `check: "לא מופיע ביומן בית המשפט"`. The same day
    appears once (the court's two rows of one day fold into one, `alsoStatuses`).
 
-`hearings[]`: `number, name, court, caseStatus, person, people, date, time, type, status, judge, hall, source ("court" |
+`hearings[]`: `number, name, court, caseStatus, person, people, date, time, type, status, judge, hall, link, source ("court" |
 "paper" | "decision"), papers [{ documentID, date, type, quote, file }], movedTo, check, alsoStatuses`. Cancelled / moved
 rows only with `cancelled=1`. `source "decision"` = the old loose reading, only for an open case whose papers were not
 read for events yet and that has no court list.

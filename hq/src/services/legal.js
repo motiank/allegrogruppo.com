@@ -72,7 +72,7 @@ function shapeCase(c, { papers = 'key', brief = false } = {}) {
     verdict: f.verdict ? paper(f.verdict, 2500) : null,
     lastDecision: f.lastDecision ? paper(f.lastDecision, 2500) : null,
     nextHearing: f.nextHearing || null,
-    hearings: (f.hearings || []).map((h) => ({ date: h.date, time: h.time || '', type: h.type || '', status: h.status || '', judge: h.judge || '', hall: h.hall || '', sourceOfDate: h.source, ...(h.check ? { check: h.check } : {}), ...(h.movedTo ? { movedTo: h.movedTo } : {}) })),
+    hearings: (f.hearings || []).map((h) => ({ date: h.date, time: h.time || '', type: h.type || '', status: h.status || '', judge: h.judge || '', hall: h.hall || '', sourceOfDate: h.source, ...(h.link ? { link: h.link } : {}), ...(h.check ? { check: h.check } : {}), ...(h.movedTo ? { movedTo: h.movedTo } : {}) })),
     tasks: (f.tasks || []).map((x) => ({ date: x.date, kind: x.kind, what: x.what, who: x.who, ...(x.where ? { where: x.where } : {}), fromPaper: { documentID: x.from.documentID, date: x.from.date, type: x.from.type } })),
     checks: f.checks || [],
     datesMentioned: f.datesMentioned || [],
@@ -137,7 +137,7 @@ export async function setTaskState(key, { status, note } = {}, by) {
   return { key, state: next[key] || { status: 'open' } };
 }
 const hearingRow = (h) => ({
-  date: h.date, time: h.time || '', case: h.number, name: h.name, court: h.court, type: h.type || '', status: h.status || '', judge: h.judge || '', hall: h.hall || '',
+  date: h.date, time: h.time || '', case: h.number, name: h.name, court: h.court, type: h.type || '', status: h.status || '', judge: h.judge || '', hall: h.hall || '', ...(h.link ? { link: h.link } : {}),
   sourceOfDate: h.source, ...(h.check ? { check: h.check } : {}), ...(h.movedTo ? { movedTo: h.movedTo } : {}), ...(h.text ? { text: h.text } : {}),
   ...(h.papers?.length ? { papers: h.papers.slice(-3).map((x) => ({ documentID: x.documentID, date: x.date, type: x.type, quote: cut(x.quote, 200), links: paperLinks(x.file) })) } : {}),
   ...(h.alsoCases?.length ? { alsoCases: h.alsoCases } : {}), ...(h.inferred ? { inferred: true } : {}), people: h.people || [], page: casePage(h.number),
