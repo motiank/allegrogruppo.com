@@ -159,7 +159,7 @@ const weekday = (ymd) => new Date(String(ymd).slice(0, 10) + 'T12:00:00Z').toLoc
 
 /** One hearing of the timetable: hour, the case, kind, judge, hall, where the date comes from, the check when the papers and the court disagree. */
 function HearingItem({ h, classes: c, t, onOpen }) {
-  const off = /בוטל|נדחה/.test(h.status || '');
+  const off = /בוטל|בטל|נדחה/.test(h.status || '');
   const src = h.sourceOfDate === 'court' ? t('joya.legal.cal.src.court') : h.sourceOfDate === 'paper' ? t('joya.legal.cal.src.paper') : t('joya.legal.hearings.fromDecision');
   return (
     <div className={`${c.item} ${off ? c.itemDone : ''}`}>
@@ -508,7 +508,7 @@ export function LegalCase() {
                     .slice()
                     .reverse()
                     .map((h, i) => (
-                      <div key={i} className={`${c.fact} ${/בוטל|נדחה/.test(h.status || '') ? c.itemDone : ''}`} dir="auto">
+                      <div key={i} className={`${c.fact} ${/בוטל|בטל|נדחה/.test(h.status || '') ? c.itemDone : ''}`} dir="auto">
                         <Term>
                           {fmtDay(h.date)} {h.time}
                         </Term>{' '}

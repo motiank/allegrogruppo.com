@@ -105,7 +105,7 @@ gets through. So (owner 2026-11-28) the extension can do the Beecomm calls:
    a copy from before 30.11 ran two updates with no court hearing list and no old-interface files, and nothing said so. Every run's
    summary carries `extension` (the version that ran), `calendarCases` (court lists read whole), `calendarPartial` (one of the site's
    two Sittings lists answered, the other gave 500 — the half that answered is sent with `sittingsPartial`; 2026-12-24) and
-   `calendarFailed`; `calendarSample` = the first raw row (the site's field names: `sittingDate`, `sittingTime`, `sittingTypeName`,
+   `calendarFailed`, `calendarNoFuture` (cases whose future list answered the site's 500-on-empty — read as no hearing ahead, 1.5.3); `calendarSample` = the first raw row (the site's field names: `sittingDate`, `sittingTime`, `sittingTypeName`,
    `sittingActivityStatusName`, `judgeName`, `sittingAddress`, `isVCMeeting` + `vcMeetingLink`, `courtName`, `documentID`).
 
 ## Files

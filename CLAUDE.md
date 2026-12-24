@@ -573,6 +573,11 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   `sittingsAt` on only when the future half is fresh), the catalog carries `sittingsPartial`, `legalCalendar.js` adds a check naming the older
   half, the card shows "נקרא חלקית ב-N תיקים" with the site's answer (the error text now carries the body, up to 120 chars — read it in the
   next run's `calendarPartial` to learn which half and why). Extension 1.5.2 (reload it). Tests `scripts/test_legal_calendar.js`, `hq/test/test_legal_sync.mjs`.
+  **The 500 explained** (same day, checked in the browser with the owner's login over his 12 cases): the future list answers 500 with an empty
+  body for EVERY case with no hearing ahead (the two labour cases, two closed ones) and 200 for every case that has one — the court's server
+  fails on an empty list; its own page shows "טרם נקבע דיון חדש" for them. Extension 1.5.3: that answer, twice, = an empty future list
+  (`noFuture`, the summary's `calendarNoFuture`), so the case counts as read whole and the stale "נקבע" rows go; a 500 with a body or on the
+  past list is still a partial read. `OFF` also matches the site's "התבטל".
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

@@ -10,7 +10,7 @@
     const res = await fetch(API + path, { credentials: 'include', headers: { accept: 'application/json' } });
     if (!res.ok) {
       const t = await res.text().catch(() => '');
-      throw new Error(`the site answered ${res.status}${t ? ': ' + t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) : ''}`);
+      throw Object.assign(new Error(`the site answered ${res.status}${t ? ': ' + t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) : ''}`), { status: res.status, bodyLength: t.length });
     }
     return res.json();
   }
@@ -140,10 +140,20 @@
       `${c}/Documents?case`, `${c}/Decisions/Documents?Decisions`, `${c}/Motions/Documents?Motions`, `${c}/Sittings/Documents?Sittings`];
     const paths = sittingsOnly ? all.filter((p) => /Details|Sittings\?/.test(p)) : all;   // the calendar phase needs only the hearing lists
     const kinds = { Details: '', Decisions: 'החלטה', Motions: '', Sittings: 'sitting', Documents: 'מסמך' };
-    const ids = new Set(); const errors = []; const rows = new Map(); const sittings = []; let details = null; const failedHalves = [];
+    const ids = new Set(); const errors = []; const rows = new Map(); const sittings = []; let details = null; const failedHalves = []; let noFuture = false;
+    // The site's server fails on an EMPTY future list: `Sittings?isFutureSittings=true` answers 500 with an empty body for every case that
+    // has no hearing ahead, and 200 for every case that has one (checked on 2026-12-24 over the 12 cases of one login, open and closed;
+    // the site's own page shows "טרם נקבע דיון חדש" for them). That answer, given twice, is read as "no future hearing" — a 500 with a
+    // body, or on the past list, is still a failure.
+    const emptyFuture = (e) => e && e.status === 500 && !e.bodyLength;
     for (const path of paths) {
       try {
-        const list = await getJson(path);
+        let list;
+        try { list = await getJson(path); } catch (e) {
+          if (halfOf(path) !== 'future' || !emptyFuture(e)) throw e;
+          await new Promise((r) => setTimeout(r, 1500));
+          try { list = await getJson(path); } catch (e2) { if (!emptyFuture(e2)) throw e2; list = []; noFuture = true; }
+        }
         idsIn(list, ids);
         const tail = path.slice(c.length + 1);
         const kind = kinds[tail.split('?')[0].split('/').pop()] ?? 'מסמך';
@@ -161,7 +171,7 @@
     // answered is still handed over as `sittingsHalf`, and the archive refreshes that half only, keeping what it knew of the other.
     const sittingsOk = paths.some(halfOf) && !failedHalves.length;
     const sittingsHalf = failedHalves.length === 1 ? (failedHalves[0] === 'past' ? 'future' : 'past') : '';
-    return { ok: errors.length < paths.length, ids: [...ids], rows: [...rows.values()], sittings, sittingsOk, sittingsHalf, details, errors };
+    return { ok: errors.length < paths.length, ids: [...ids], rows: [...rows.values()], sittings, sittingsOk, sittingsHalf, noFuture, details, errors };
   }
 
   chrome.runtime.onMessage.addListener((m, _sender, reply) => {

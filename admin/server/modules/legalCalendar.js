@@ -13,7 +13,7 @@
 // Tests: node --test scripts/test_legal_calendar.js
 
 const today = () => new Date().toISOString().slice(0, 10);
-export const OFF = /בוטל|נדחה|מבוטל/; // a hearing that was cancelled or moved is not ahead
+export const OFF = /בוטל|בטל|נדחה/; // a hearing that was cancelled or moved is not ahead
 
 /** "dd/mm/yyyy", "d.m.yy" or an ISO stamp → "YYYY-MM-DD", else null. */
 export function isoDay(s) {

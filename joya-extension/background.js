@@ -412,7 +412,7 @@ async function update(r, m) {
       if (!inNew) inNew = await switchToNewUi(r);
       if (!inNew) { if (!r.stop) sum.calendarError = 'the new interface did not open — the hearing lists were not read'; }
       else {
-        sum.calendarCases = 0; sum.calendarFailed = []; sum.calendarPartial = [];
+        sum.calendarCases = 0; sum.calendarFailed = []; sum.calendarPartial = []; sum.calendarNoFuture = []; // noFuture = the site's 500 on an empty future list (read as no hearing ahead)
         for (let i = 0; i < open.length && !r.stop; i++) {
           const c = open[i];
           say(r, 'calendar', `${i + 1}/${open.length} ${c.number}`, { done: i, total: open.length, newPapers: sum.newPapers });
@@ -422,7 +422,7 @@ async function update(r, m) {
             if (!o) { const t = await tabInfo(r.tabId); if (!t) throw new Error('the נט המשפט tab was closed'); throw new Error(/login\.gov\.il/.test(t.url || '') ? 'LOGIN' : 'the new interface page did not answer'); }
             if (!o.sittingsOk && !o.sittingsHalf) throw new Error((o.errors || []).join('; ').slice(0, 160) || 'the hearing lists did not answer');
             await toJoya(r, `/legal/sync/${batchId}/case`, { json: { caseID: c.caseID, number: c.number, name: c.name || '', sittings: o.sittings, judges: o.details?.judges || '', ...(o.sittingsOk ? {} : { sittingsPartial: o.sittingsHalf }) } });
-            if (o.sittingsOk) sum.calendarCases++;
+            if (o.sittingsOk) { sum.calendarCases++; if (o.noFuture) sum.calendarNoFuture.push(c.number); }
             else sum.calendarPartial.push({ case: c.number, half: o.sittingsHalf, why: (o.errors || []).filter((x) => /^Sittings/.test(x)).join('; ').slice(0, 160) }); // one half answered, the other did not
             if (!sum.calendarSample && o.sittings[0]) sum.calendarSample = o.sittings[0]; // the first real run shows the site's field names (raw)
           } catch (e) {

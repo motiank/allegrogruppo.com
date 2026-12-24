@@ -61,6 +61,7 @@ test("a newer paper moves a court hearing; an older paper that the court list do
   assert.equal(byDate["2026-12-30"].check, "לא מופיע ביומן בית המשפט"); // set by a paper OLDER than the list, and the list lacks it
   assert.equal(byDate["2026-12-30"].hall, "אולם 3");
   assert.equal(byDate["2026-12-21"].link, "https://zoom.example/1"); // the court's Zoom link travels with the row
+  assert.ok(OFF.test("התבטל") && OFF.test("בוטל") && OFF.test("נדחה") && !OFF.test("נקבע") && !OFF.test("התקיים")); // the site's own words
   // the last update got only the past half of the court's list: a check says the future half is an older snapshot
   const half = caseTimeline({ ...labour, sittingsPartial: { half: "past", at: "2026-12-24T00:08:00Z" } }, "2026-12-10");
   assert.equal(half.checks.length, 2);

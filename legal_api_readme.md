@@ -69,7 +69,8 @@ run; `sittingsAt` = when; a row: `date` dd/mm/yyyy, `time`, `type` (the site's `
 נקבע / התקיים / לא התקיים / בוטל …), `judge`, `hall` (= the site's `sittingAddress` — the court's street address; the site has no hall
 field), `typeNote`, `court`, `link` (the Zoom link of a video hearing), `postponed`, `isFuture`, `documentID` (the protocol) — the field
 names confirmed on 2026-12-24), `sittingsPartial` `{ half: "past" | "future", at }` when the last update got only one of the site's two
-lists (it answers 500 to the other for some cases) — the other half is what an earlier update stored, `missing` (papers the site refuses).
+lists — the other half is what an earlier update stored; note that the site answers 500 with an empty body to the FUTURE list of every case
+with no hearing ahead, which the extension reads as an empty list since 1.5.3, so a partial read is rare), `missing` (papers the site refuses).
 
 In the list each row also has `verdictDate`, `lastDecisionDate`, `nextHearing`, `nextDateMentioned`, `nextTask`,
 `tasksAhead`, `checks` (a count), and `match` (the score) when `q` is given.
