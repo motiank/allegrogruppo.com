@@ -974,6 +974,20 @@ each is accepted, dismissed or corrected with a required note.
 Final payroll approval stays in the payroll system. Data quality (`quality.js`): stale and missing data, unknown POS
 codes, unmatched Tabit names, unmapped role names, checks without diners/close time. What waits for a decision: `work.js`.
 
+## Bank moves missing from our books (תנועות בנק חסרות בספרים)
+
+Tools › "תנועות בנק חסרות בספרים" (`/accounting/bank-missing`, chain admin; owner 2026-12-25). Pick the company, the bank account and
+the period. The right box lists every bank move of the period that has no match number in Hashavshevet (the report's section 1):
+date, the payee or party, the card to book it on (an input when there is none or only a guess), the bank reference, the sum, and
+how many candidates it has. A click on a line fills the left box with the open book moves that could be its match: the sum must be
+the same or within ±5% and the date within ±14 days; the same card and the same reference (or the book reference inside the bank
+reference) make a candidate strong and list it first; the tags say what fits. The match itself is made in Hashavshevet — the tool
+only shows. When a line has no candidate, tick it; the bar at the bottom exports the ticked lines as a Hashavshevet import file
+(Excel with the `jurnal` range, or movein.dat for short references): one journal move per bank line on its card, with the bank's
+reference and day, so Hashavshevet's automatic bank reconciliation closes them after the import. The summary boxes (strong / weak /
+no candidate / no card) are also filters. Everything is computed by the admin (`GET /finance/bank/missing`, `POST
+/finance/bank/missing/export`, `../finance_api_readme.md`); Joya stores nothing.
+
 ## Deploy (the Allegro admin's server, hq.allegrogruppo.com)
 
 Not done yet — ask the owner before each step that touches the server.

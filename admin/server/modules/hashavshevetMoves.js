@@ -110,7 +110,7 @@ export const RANGE_NAME = "jurnal";
  * the defined name `jurnal` on the whole data range) and sheet "הסבר" (the import steps for the bookkeeper).
  * @returns {Promise<Buffer>}
  */
-export async function movesWorkbook(moves, { company = "", account = "", today } = {}) {
+export async function movesWorkbook(moves, { company = "", account = "", today, help = null } = {}) {
   const wb = new ExcelJS.Workbook();
   wb.creator = "Allegro admin";
   const ws = wb.addWorksheet("תנועות", { views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }] });
@@ -130,11 +130,11 @@ export async function movesWorkbook(moves, { company = "", account = "", today }
   const colLetter = (n) => { let s = ""; for (let x = n; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s; return s; };
   wb.definedNames.add(`'תנועות'!$A$1:$${colLetter(COLUMNS.length)}$${last}`, RANGE_NAME);
 
-  const help = wb.addWorksheet("הסבר", { views: [{ rightToLeft: true }] });
-  help.columns = [{ header: "קובץ ייבוא תנועות יומן לחשבשבת", key: "a", width: 120 }];
-  help.getRow(1).font = { bold: true, size: 13 };
+  const guide = wb.addWorksheet("הסבר", { views: [{ rightToLeft: true }] });
+  guide.columns = [{ header: "קובץ ייבוא תנועות יומן לחשבשבת", key: "a", width: 120 }];
+  guide.getRow(1).font = { bold: true, size: 13 };
   const lines = [
-    `חברה: ${company}${account ? `, חשבון בנק ${account}` : ""}. הופק ${heDate(today || new Date().toISOString().slice(0, 10))}. ${moves.length} תנועות ביטול, כל אחת בסכום שלילי בחובה ובזכות (סטורנו כפי שחשבשבת עצמה רושמת ביטול שיק).`,
+    `חברה: ${company}${account ? `, חשבון בנק ${account}` : ""}. הופק ${heDate(today || new Date().toISOString().slice(0, 10))}. ${help?.intro || `${moves.length} תנועות ביטול, כל אחת בסכום שלילי בחובה ובזכות (סטורנו כפי שחשבשבת עצמה רושמת ביטול שיק).`}`,
     "",
     "איך קולטים בחשבשבת:",
     "1. שומרים את הקובץ במחשב (מומלץ במחיצה המשותפת Rep).",
@@ -143,12 +143,12 @@ export async function movesWorkbook(moves, { company = "", account = "", today }
     "4. בפעם הראשונה משדכים כל עמודה לשדה בחשבשבת – שמות העמודות הם שמות השדות של חשבשבת (Reference = אסמכתא, ValueDate = תאריך ערך, DueDate = תאריך אסמכתא, Description = פרטים, DebID1 / DebsuF1 = חשבון וסכום חובה, CredID1 / CredsuF1 = חשבון וסכום זכות, DET2 = הערות). שומרים את השידוך לפעמים הבאות.",
     "5. תצוגה מקדימה, ואז \"יבוא תנועות יומן\". התנועות נכנסות למנה חדשה במאגר הזמני – בודקים ומעדכנים את המנה.",
     "",
-    "מה התנועה עושה: מחזירה את רישום הצ'ק – חובה לכרטיס הספק/העובד בסכום שלילי, זכות לחשבון הבנק בסכום שלילי, האסמכתא היא מספר הצ'ק. כרטיס הספק וחשבון הבנק חוזרים למצב שלפני הצ'ק.",
-    "שימו לב: תנועה מיובאת אינה מסומנת במודול הצ'קים של חשבשבת; כדי שהצ'ק ייעלם גם מרשימת הצ'קים של חשבשבת יש לבטלו שם (מודול צ'קים › ביטול). דוח התאמת הבנק באדמין מזהה את תנועת הביטול ומפסיק להציג את הצ'ק.",
+    help?.what || "מה התנועה עושה: מחזירה את רישום הצ'ק – חובה לכרטיס הספק/העובד בסכום שלילי, זכות לחשבון הבנק בסכום שלילי, האסמכתא היא מספר הצ'ק. כרטיס הספק וחשבון הבנק חוזרים למצב שלפני הצ'ק.",
+    help?.note || "שימו לב: תנועה מיובאת אינה מסומנת במודול הצ'קים של חשבשבת; כדי שהצ'ק ייעלם גם מרשימת הצ'קים של חשבשבת יש לבטלו שם (מודול צ'קים › ביטול). דוח התאמת הבנק באדמין מזהה את תנועת הביטול ומפסיק להציג את הצ'ק.",
     "",
     "העמודות: " + COLUMNS.map((c) => `${c.header} = ${c.he}`).join("; "),
   ];
-  for (const l of lines) help.addRow({ a: l });
+  for (const l of lines) guide.addRow({ a: l });
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 

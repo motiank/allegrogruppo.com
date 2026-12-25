@@ -714,6 +714,34 @@ in the totals; the Excel's summary sheet lists the filter and the counts. `GET /
 → `{ data: { kinds, parties }, meta }` for the pickers of Joya's page (the admin page takes them from the report itself).
 Tests: `node --test scripts/test_bank_recon_filter.js` (no DB), the filter test in `scripts/test_bank_recon.js`.
 
+### `GET /finance/bank/missing?company=[&account=][&from=][&to=]` and `POST /finance/bank/missing/export`
+
+The "bank moves missing from our books" tool of Joya HQ (page `/accounting/bank-missing`, owner 2026-12-25: "two boxes side by side —
+on the right every bank move without a match number: date, entity, card, reference, sum, a checkbox; a click fills the left box with
+the book moves that are candidates; no candidate → tick the line; export the ticked lines as Hashavshevet moves, the automatic
+reconciliation matches them"). `admin/server/modules/bankMissing.js` over the report of `/bank/report` (same `company`, `account`,
+`from`, `to` defaults), rules in `shared/bankMissingMatch.js` (pure). Not a JSON envelope with warnings: `{ data, meta: { company,
+account, from, to, count, rules } }`. `data`: `company`, `account`, `from`, `to`, `dataUpTo`, `lastSync`, `employees`, `rules` =
+`{ amountPct: 5, days: 14, minRefDigits: 3 }`, `summary` = `{ bank, bankTotal, book, strong, weak, none, noCard, olderLeftOut,
+noiseLeftOut, bookOpen, chequesOpen }`, `bank` = the report's section-1 lines dated in the period (`older` and `noise` rows left
+out) with the payee, the picture and the card of `/bank/open` plus `candidates` (best first), `candidateCount` and `best` (= the first
+candidate's `match`), `book` = the open book side the candidates come from: section 2 and the open cheques of 3ב / 3ג as book lines
+(`kind: "cheque"`, reference = the cheque number, date = the cheque's date). **A candidate** must have the same sign and a sum
+identical or within ±5% of the bank line's, and a date within ±14 days; the same card (`card`) and the same reference, or a book
+reference / אסמכתא 2 of 3+ digits inside the bank reference (`reference: { how: same | part, field }`), are strengths — `match` =
+`{ score, card, cardShared, reference, amount: { how, diff, pct }, days, why: [card | card_shared | reference | reference_part |
+amount | amount_close | same_day | days], strong }`; `strong` = a card or a reference agrees. The one employees card on both sides is
+only `card_shared` (weak), because every employee sits on it. `POST /bank/missing/export` (JSON body or a form field `payload`): `{
+company, account, from, to, ids: [bankLineId], cards: { bankLineId: accountKey }, format: "xlsx" | "movein" }` → the Hashavshevet
+import file (`hashavshevetMoves.js`, the same formats as the 3ג export): one journal move per bank line — money out = debit the card,
+credit the bank account; money in = debit the bank, credit the card; reference = the bank line's reference digits, both dates = the
+bank day, details = the bank text, DET2 = the payee — so Hashavshevet's automatic bank reconciliation pairs the move with the bank
+line. `cards` lets the user type the card of a line that has none (or replace a guessed one); a line still without a card, a card
+equal to the bank account, a 0 amount and an id that is not an open bank line of the period are skipped (header `X-Skipped`, JSON).
+Only open bank lines of the period can be exported. movein.dat refuses a reference longer than 5 digits (a bank transfer's reference
+usually is) — the page says to take the Excel then. On the local copy, 2026 as of 2026-11-07: 275 open bank lines, 8 with a strong
+candidate, 39 with a weak one, 228 with none, 56 without a card; 6.4 s. Tests: `node --test scripts/test_bank_missing.js` (no DB).
+
 ### `GET /finance/invoices?company=&from=&to=[&side=customer|supplier][&account=][&q=][&type=invoice|credit][&includeUnposted=1][&limit=][&offset=]`
 
 Use case 16: "all income invoices from X in the last year". Entries of the customer invoice types (`side=customer`,

@@ -273,6 +273,23 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   `cardSource` and `employeesCard` (the one card of all employees) on the bank and cheque rows (`bank_open_items` passes the raw
   `counterAccount` / `counterName` / `counterSource` / `counterEmployee`); the planner's WRITE rule says "כרטסת: עובד (450001)" after the payee,
   "כרטיס העובדים" for the shared card and "לבדיקה" for `employee_guess`.
+- **Bank moves missing from our books** (תנועות בנק חסרות בספרים, 2026-12-25, owner: "a new reconciliation tool; first the list of
+  bank moves missing from our books: two boxes side by side — the right box has every bank move without a match_num: date, entity,
+  card number, reference, sum, a checkbox per line; a click on a line fills the left box with the book moves that are candidates
+  (same card; same reference or the book reference inside the bank one; same sum or ±5%; date ±2 weeks); when the user is sure there
+  is no candidate he ticks the line; the ticked lines are exported as Hashavshevet moves to import, matched by the automatic
+  reconciliation"): Tools menu item → `/accounting/bank-missing` (`client/pages/BankMissing.js`, chain admin; company / account /
+  period pickers like the report page, summary boxes that double as filters — strong / weak / no candidate / no card —, a search box,
+  the two boxes: the bank table with a checkbox, the card cell as an input when the line has no card or only a guess, the candidates
+  table with "what fits" tags; an export bar with the format and the download) ← `GET /api/joya/finance/bank-missing` and
+  `POST /api/joya/finance/bank-missing/export` (`routes.js` → `source.financeBankMissing` / `financeBankMissingExport` → the admin's
+  Finance API `/bank/missing` + `/bank/missing/export`, `../finance_api_readme.md`). The rules (sum and date required; card and
+  reference make a candidate strong; the shared employees card is a weak sign) are `shared/bankMissingMatch.js`, the data is the
+  report's section 1 + section 2 + the open cheques (admin `bankMissing.js`); the file = `hashavshevetMoves.js` (money out: debit the
+  card, credit the bank; money in the other way; the bank's reference and day). Joya computes and stores nothing. Request map row
+  `bank-missing`, tool `/accounting/bank-missing`; strings `i18n/bankmissing.*.js`. Tests `scripts/test_bank_missing.js` (admin, no
+  DB). Needs an hq client build + `allegro-admin` restart on deploy. Not yet: a chat calc of its own (the CEO links the tool from
+  the request map), the second list the owner mentioned (the book moves missing from the bank).
 - **Cheque archive** (2026-11-16, owner: use the Drive cheques folder's `index.json` to cut the "לא נמצא בחשבשבת" cases — all use
   cases): the admin reads the scanned-cheque archive (`admin/server/modules/chequeArchive.js`, root `CLAUDE.md` → "Cheque archive in
   Drive"). In Joya: `payeeSource` `image` ("(מהצ'ק)" — the name read from the picture) / `image_guess` ("? (מהצ'ק, לא ודאי)") on every bank

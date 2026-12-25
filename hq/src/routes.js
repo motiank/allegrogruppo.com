@@ -38,7 +38,7 @@ import * as fin from './services/finance.js';
 import { addDays } from './lib/recommend.js';
 import logger from '../lib/log.js';
 import { clearCache as clearAllegroCache, get as allegroGet, postFiles, apiBase } from '../lib/allegro.js';
-import { financeBankAccounts, financeBankReport, financeBankReportFile, financeBankReportFacets, financeBankReportExport, financeChequeImage, financeInvoiceFile, finance as financeApi, systemFreshness, legal as legalApi, legalFile } from './services/source.js';
+import { financeBankAccounts, financeBankReport, financeBankReportFile, financeBankReportFacets, financeBankReportExport, financeBankMissing, financeBankMissingExport, financeChequeImage, financeInvoiceFile, finance as financeApi, systemFreshness, legal as legalApi, legalFile } from './services/source.js';
 import { uploadWorkbook } from './services/sheets.js';
 import { tableWorkbook, tableSheet } from './services/tableExport.js';
 import { refreshFixedSheet } from './services/fixedSheets.js';
@@ -303,6 +303,30 @@ r.post(
     const file = await financeBankReportExport(body);
     res.setHeader('Content-Type', file.headers['content-type'] || 'application/octet-stream');
     res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(file.fileName)}"; filename*=UTF-8''${encodeURIComponent(file.fileName)}`);
+    res.send(file.buffer);
+  }),
+);
+
+// the "bank moves missing from our books" tool (owner 2026-12-25): page /accounting/bank-missing — the open bank lines of a period with
+// the candidate book lines (admin bankMissing.js, rules shared/bankMissingMatch.js) and the Hashavshevet import file of the ticked lines.
+// Chain admin only; the admin computes everything, Joya passes it through and keeps nothing.
+r.get(
+  '/joya/finance/bank-missing',
+  requireAdmin,
+  h(async (req) => {
+    const out = await financeBankMissing({ company: req.query.company, account: req.query.account, from: req.query.from, to: req.query.to });
+    if (!out.available) throw Object.assign(new Error(out.reason), { code: out.badRequest ? 'BAD_REQUEST' : 'NOT_LOADED' });
+    return out.data;
+  }),
+);
+r.post(
+  '/joya/finance/bank-missing/export',
+  requireAdmin,
+  h(async (req, res) => {
+    const file = await financeBankMissingExport(req.body || {});
+    res.setHeader('Content-Type', file.headers['content-type'] || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(file.fileName)}"; filename*=UTF-8''${encodeURIComponent(file.fileName)}`);
+    if (file.headers['x-skipped']) res.setHeader('X-Skipped', file.headers['x-skipped']);
     res.send(file.buffer);
   }),
 );

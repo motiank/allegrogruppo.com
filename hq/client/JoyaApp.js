@@ -26,6 +26,7 @@ import Menu from './pages/Menu.js';
 import Employees from './pages/Employees.js';
 import Area, { AREAS } from './pages/Area.js';
 import BankRecon from './pages/BankRecon.js';
+import BankMissing from './pages/BankMissing.js';
 import System from './pages/System.js';
 import UpdateDialog from './UpdateDialog.js';
 import Payments from './pages/Payments.js';
@@ -94,6 +95,7 @@ function navGroups(isAdmin, isAccountant) {
             items: [
               ['/bank/lines', 'joya.nav.bankLines'],
               ['/accounting/bank-recon', 'joya.bankRecon.title'],
+              ['/accounting/bank-missing', 'joya.bm.title'],
               ['/accounting/statement-recon', 'joya.sr.title'],
               ['/payments', 'joya.nav.payments'],
               ['/cheques', 'joya.nav.cheques'],
@@ -267,6 +269,7 @@ function Shell() {
         ))}
         <Route path="bank/lines" element={me.isAdmin ? <BankLines /> : <Navigate to="/" replace />} />
         <Route path="accounting/bank-recon" element={me.isAdmin ? <BankRecon /> : <Navigate to="/" replace />} />
+        <Route path="accounting/bank-missing" element={me.isAdmin ? <BankMissing /> : <Navigate to="/" replace />} />
         <Route path="accounting/statement-recon" element={me.isAdmin ? <StatementRecon /> : <Navigate to="/" replace />} />
         <Route path="payments" element={me.isAdmin ? <Payments /> : <Navigate to="/" replace />} />
         <Route path="cheques" element={me.isAdmin ? <Cheques /> : <Navigate to="/" replace />} />

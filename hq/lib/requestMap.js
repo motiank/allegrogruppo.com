@@ -28,6 +28,7 @@ export const REQUEST_TYPES = [
   { id: 'bank-party', group: 'bank', he: 'כסף שעבר מגוף מסוים / בין החברות', ex: 'כמה כסף הועבר מאנקור לפסטה לינה בשנה האחרונה', member: 'bookkeeper', how: 'bank_transactions עם סינון שם / חשבון נגדי; בין החברות גם intercompany מהספרים', out: 'רשימת ההעברות וסה"כ', count: 6 },
   // ---- the books
   { id: 'bank-recon', group: 'books', tool: '/accounting/bank-recon', he: 'דוח התאמת בנק מפורט', ex: 'דוח התאמת בנקים לשנת 2026', member: 'bookkeeper', how: 'bank_recon_report (Finance API): סעיפים, סינונים, רעשים, כרטסת לכל שורה; הצ׳אט נותן קישור לעמוד + אקסל', out: 'הקישור לדוח, סיכום הסעיפים, רשימת לטיפול', count: 40 },
+  { id: 'bank-missing', group: 'books', tool: '/accounting/bank-missing', he: 'תנועות בנק שחסרות בספרים – מועמדים להתאמה וייצוא לחשבשבת', ex: 'אילו תנועות בנק עדיין לא נרשמו בספרים?', member: 'bookkeeper', how: 'bank_recon_report סעיף 1 (bank_open_items); הכלי מציג לכל תנועת בנק את המועמדים בספרים (כרטסת, אסמכתא, סכום ±5%, תאריך ±14 יום) ומייצא את המסומנות כתנועות יומן לייבוא', out: 'ספירה וסכום + הקישור לכלי', count: 0 },
   { id: 'ledger-card', group: 'books', he: 'כרטסת של ספק / לקוח / חשבון', ex: 'כרטסת של אמן הדגים', member: 'bookkeeper', how: 'account_card (חשבשבת) לפי שם או מספר חשבון, לתקופה', out: 'תנועות הכרטסת עם אסמכתא 1/2 ויתרה', count: 20 },
   { id: 'party-status', group: 'books', he: 'מצב ספק: חשבוניות פתוחות ותשלומים', ex: 'מה המצב עם הספק גמלא הראל', member: 'bookkeeper', how: 'account_statement', out: 'חשבוניות, תשלומים, יתרה', count: 3 },
   { id: 'statement-compare', group: 'books', tool: '/accounting/statement-recon', he: 'התאמת כרטסת ספק / לקוח (קובץ מצורף)', ex: 'מצורפת כרטסת של אוטו דגים, בצע התאמה', member: 'bookkeeper', how: 'הקובץ (PDF/Excel/CSV) → טקסט → statement_compare מול הכרטסת שלנו; עמוד התאמת כרטסות', out: 'מה חסר אצלנו, מה חסר אצלם, הפרשי סכום, פער יתרה + קישור לעמוד', count: 10 },
@@ -83,6 +84,7 @@ export const REQUEST_TYPES = [
 export const TOOLS = {
   '/bank/lines': { he: 'תנועות בנק', en: 'Bank lines' },
   '/accounting/bank-recon': { he: 'דוח התאמת בנק מפורט', en: 'Detailed bank reconciliation' },
+  '/accounting/bank-missing': { he: 'תנועות בנק חסרות בספרים', en: 'Bank moves missing from the books' },
   '/accounting/statement-recon': { he: 'התאמת כרטסות', en: 'Statement reconciliation' },
   '/payments': { he: 'תשלומים', en: 'Payments' },
   '/cheques': { he: 'שיקים לפרעון', en: 'Cheques payable' },

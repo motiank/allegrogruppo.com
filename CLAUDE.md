@@ -198,6 +198,18 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   the cheque number); an import cannot set cheque_id, so the cheques module still lists the cheque until cancelled there. Format facts in
   `finance_api_readme.md` → "What Hashavshevet imports". Tests `scripts/test_hashavshevet_moves.js` (no DB), `test_bank_recon.js`,
   `test_bank_recon_filter.js`.
+- **Bank moves missing from our books — the reconciliation tool in Joya HQ** (2026-12-25, owner: "a new reconciliation tool; focus first
+  on the list of bank moves missing from our books; two boxes side by side: right = every bank move without a match_num (date, entity,
+  כרטסת, reference, sum, a checkbox), a click fills the left box with the candidate book moves — same card, same reference or the book
+  reference inside the bank one, same sum or ±5%, date ±2 weeks; no candidate → tick; export the ticked lines as Hashavshevet moves for
+  the automatic reconciliation"): `shared/bankMissingMatch.js` (pure rules: sum and date required, card / reference = strong, the shared
+  employees card = weak `card_shared`; `bankLineMoves` = one journal move per bank line, money out debit the card / credit the bank, money
+  in the other way, the bank's reference and day) → `admin/server/modules/bankMissing.js` over the report (section 1 of the period +
+  section 2 + the open cheques as book lines) → Finance API `GET /finance/bank/missing`, `POST /finance/bank/missing/export` (`cards` =
+  typed cards for lines without one; Excel with the `jurnal` name or movein.dat — `movesWorkbook` got a `help` option for its guide sheet)
+  → Joya page `/accounting/bank-missing` under Tools (`hq/CLAUDE.md`). Local copy, 2026 as of 2026-11-07: 275 open bank lines, 8 strong /
+  39 weak / 228 no candidate, 56 without a card, 6.4 s. Tests `node --test scripts/test_bank_missing.js` (no DB). Deploy: pull,
+  `allegro-admin` restart (no root build), hq build, `joya-hq` restart. Not deployed yet.
 - **System page in Joya HQ** (2026-11-18, owner: "a system option in the main menu which displays this data" — the last update date of the
   bank, Hashavshevet and the rest): `admin/server/modules/dataFreshness.js` → Local Data API `GET /system/freshness` (read only: the
   Hashavshevet copy — sync run, bank page, matches, journal, cheques, batches; the bank files; Tabit; Beecomm; the Drive indexes; the Priority

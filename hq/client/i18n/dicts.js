@@ -28,6 +28,8 @@ import invoicesHe from './invoices.he.js';
 import invoicesEn from './invoices.en.js';
 import teamHe from './team.he.js';
 import teamEn from './team.en.js';
+import bankMissingHe from './bankmissing.he.js';
+import bankMissingEn from './bankmissing.en.js';
 
-export const joyaHe = { ...commonHe, ...ordersHe, ...staffingHe, ...mgmtHe, ...dataHe, ...paymentsHe, ...legalHe, ...bankSyncHe, ...beecommSyncHe, ...chequesHe, ...bankLinesHe, ...statementReconHe, ...invoicesHe, ...teamHe };
-export const joyaEn = { ...commonEn, ...ordersEn, ...staffingEn, ...mgmtEn, ...dataEn, ...paymentsEn, ...legalEn, ...bankSyncEn, ...beecommSyncEn, ...chequesEn, ...bankLinesEn, ...statementReconEn, ...invoicesEn, ...teamEn };
+export const joyaHe = { ...commonHe, ...ordersHe, ...staffingHe, ...mgmtHe, ...dataHe, ...paymentsHe, ...legalHe, ...bankSyncHe, ...beecommSyncHe, ...chequesHe, ...bankLinesHe, ...statementReconHe, ...invoicesHe, ...teamHe, ...bankMissingHe };
+export const joyaEn = { ...commonEn, ...ordersEn, ...staffingEn, ...mgmtEn, ...dataEn, ...paymentsEn, ...legalEn, ...bankSyncEn, ...beecommSyncEn, ...chequesEn, ...bankLinesEn, ...statementReconEn, ...invoicesEn, ...teamEn, ...bankMissingEn };

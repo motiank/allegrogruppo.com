@@ -4,6 +4,7 @@ import { financeSql } from "../sources/financePool.js";
 import { executeSql } from "../sources/dbpool.js";
 import { localOnly, ApiError, badRequest, isIsoDate, laborDays, loadBranches } from "./localApi.js";
 import { buildBankReconReport, renderBankReconXlsx, listBankReportAccounts, bankReconFacets, bankReconExport, parseExportBody } from "./bankRecon.js";
+import { buildBankMissing, exportBankMissing } from "./bankMissing.js";
 import { renderBankReconHtml } from "../../../shared/bankReconHtml.js";
 import { addChequePayees, isChequeLine } from "./chequePayees.js";
 import { addTransferEvents, fileAccountsOf } from "./bankEvents.js";
@@ -2407,6 +2408,23 @@ const Router = () => {
       const out = await bankReconExport(parseExportBody(req));
       res.setHeader("Content-Type", out.contentType);
       res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(out.fileName)}"; filename*=UTF-8''${encodeURIComponent(out.fileName)}`);
+      return res.send(out.buffer);
+    } catch (err) { sendError(res, err); }
+  });
+  // Joya's "bank moves missing from our books" tool (owner 2026-12-25; bankMissing.js, rules shared/bankMissingMatch.js): the open bank
+  // lines of the period with their candidate book lines, and the Hashavshevet import file of the chosen lines
+  router.get("/bank/missing", async (req, res) => {
+    try {
+      const data = await buildBankMissing(req.query);
+      res.json({ data, meta: { company: data.company.code, account: data.account.key, from: data.from, to: data.to, count: data.bank.length, rules: data.rules } });
+    } catch (err) { sendError(res, err); }
+  });
+  router.post("/bank/missing/export", async (req, res) => {
+    try {
+      const out = await exportBankMissing(parseExportBody(req));
+      res.setHeader("Content-Type", out.contentType);
+      res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(out.fileName)}"; filename*=UTF-8''${encodeURIComponent(out.fileName)}`);
+      if (out.skipped?.length) res.setHeader("X-Skipped", encodeURIComponent(JSON.stringify(out.skipped)));
       return res.send(out.buffer);
     } catch (err) { sendError(res, err); }
   });

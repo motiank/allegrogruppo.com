@@ -547,6 +547,16 @@ export async function financeBankReportExport(body) {
   return postFile('/finance/bank/report/export', body);
 }
 
+/** The "bank moves missing from our books" tool (owner 2026-12-25; admin bankMissing.js): the open bank lines with their candidate book lines. */
+export async function financeBankMissing(params) {
+  return finance('/bank/missing', params);
+}
+
+/** The Hashavshevet import file of the chosen missing bank lines → { buffer, fileName, headers }. */
+export async function financeBankMissingExport(body) {
+  return postFile('/finance/bank/missing/export', body);
+}
+
 /** The scanned cheque of the Drive archive (the report's 📷 links; admin chequeArchive.js) → { buffer, headers }. */
 export async function financeChequeImage(id) {
   return getFile(`/finance/cheques/image/${encodeURIComponent(String(id || ''))}`);
