@@ -209,7 +209,8 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   typed cards for lines without one; Excel with the `jurnal` name or movein.dat — `movesWorkbook` got a `help` option for its guide sheet)
   → Joya page `/accounting/bank-missing` under Tools (`hq/CLAUDE.md`). Local copy, 2026 as of 2026-11-07: 275 open bank lines, 8 strong /
   39 weak / 228 no candidate, 56 without a card, 6.4 s. Tests `node --test scripts/test_bank_missing.js` (no DB). Deploy: pull,
-  `allegro-admin` restart (no root build), hq build, `joya-hq` restart. Not deployed yet.
+  `allegro-admin` restart (no root build), hq build, `joya-hq` restart. Deployed 2026-12-25 (`93e3194`: pull, `allegro-admin`, hq build,
+  `joya-hq` restarted); on the droplet, 2026 as of 2026-12-25: 742 open bank lines, 154 strong / 207 weak / 381 no candidate, 120 without a card.
 - **System page in Joya HQ** (2026-11-18, owner: "a system option in the main menu which displays this data" — the last update date of the
   bank, Hashavshevet and the rest): `admin/server/modules/dataFreshness.js` → Local Data API `GET /system/freshness` (read only: the
   Hashavshevet copy — sync run, bank page, matches, journal, cheques, batches; the bank files; Tabit; Beecomm; the Drive indexes; the Priority
