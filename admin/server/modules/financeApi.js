@@ -1628,6 +1628,76 @@ route("/invoices", async (req, ctx) => {
   };
 });
 
+// Invoices entered more than once (owner 2026-12-26: "an API that pulls the invoices distinct and non-distinct from Hashavshevet
+// with the count — so we know which invoice was inserted more than once and how many times"). One row per DOCUMENT = the same
+// party account + the same document number (reference2, else reference; a document with no number is keyed by its date) + the
+// same amount; count = how many entries hold it. By default the documents entered more than once (minCount 2); all=1 lists every
+// distinct document with its count. extra = the amount entered too many times (amount × (count − 1)). dateField=entryDate filters
+// by the day the entries were keyed in (IssueDate, "הוזנו באוקטובר") instead of the invoice date.
+route("/invoices/duplicates", async (req, ctx) => {
+  const { from, to } = dateRange(req, { required: true });
+  const side = oneOf(req, "side", ["supplier", "customer"], "supplier");
+  const dateField = oneOf(req, "dateField", ["date", "entryDate"], "date");
+  const all = flag(req, "all");
+  const mc = req.query.minCount == null || req.query.minCount === "" ? 2 : Number(req.query.minCount);
+  if (!Number.isInteger(mc) || mc < 1) throw badRequest("minCount must be 1 or more");
+  const minCount = all ? 1 : mc;
+  const q = String(req.query.q ?? "").trim() || null;
+  const { limit, offset } = paging(req);
+  const includeUnposted = flag(req, "includeUnposted");
+  const supplier = side === "supplier";
+  const types = supplier ? ctx.rules.invoiceTypes.supplier || [] : [...(ctx.rules.invoiceTypes.customer || []), ...(ctx.rules.invoiceTypes.customerCredit || [])];
+  const params = { companyId: ctx.companyId };
+  const where = [`e.company_id = :companyId`, `e.deleted_at IS NULL`, inList("e.trans_type", types, params, "t"), rangeSql(dateField === "entryDate" ? "e.issue_date" : "e.value_date", from, to, params).replace(/^AND /, "")];
+  if (!includeUnposted) where.push("e.status = 1");
+  const accExpr = supplier ? "e.credit_account" : "e.debit_account";
+  if (q) {
+    params.q = `%${q}%`;
+    where.push(`(e.debit_name LIKE :q OR e.credit_name LIKE :q OR e.reference LIKE :q OR e.reference2 LIKE :q OR e.description LIKE :q)`);
+  }
+  const rows = await financeSql(
+    `SELECT e.fiscal_year, e.trans_id, e.batch_no, e.trans_type, e.reference, e.reference2, DATE_FORMAT(e.value_date, '%Y-%m-%d') AS d, DATE_FORMAT(e.issue_date, '%Y-%m-%d') AS entered,
+            e.amount, e.status, e.description, e.tax_alloc_number, ${accExpr} AS acc
+       FROM journal_entries e WHERE ${where.join(" AND ")} ORDER BY e.value_date, e.trans_id`,
+    params,
+  );
+  const clean = (v) => { const s = v == null ? "" : String(v).trim(); return s && !/^0+$/.test(s) ? s : null; };
+  const groups = new Map();
+  for (const r of rows) {
+    const doc = clean(r.reference2) ?? clean(r.reference);
+    const amount = round2(num(r.amount));
+    const key = `${r.acc}|${doc ?? `@${r.d}`}|${amount}`;
+    if (!groups.has(key)) groups.set(key, { accountKey: r.acc, partyName: ctx.account(r.acc).name ?? null, docNumber: doc, amount, count: 0, dates: [], entryDates: [], transIds: [], batches: [], types: [], allocationNumbers: [], unposted: 0, description: r.description || null });
+    const g = groups.get(key);
+    g.count++;
+    g.dates.push(r.d);
+    g.entryDates.push(r.entered);
+    g.transIds.push(r.trans_id);
+    g.batches.push(r.batch_no);
+    g.types.push(r.trans_type);
+    if (r.tax_alloc_number && !g.allocationNumbers.includes(r.tax_alloc_number)) g.allocationNumbers.push(r.tax_alloc_number);
+    if (r.status !== 1) g.unposted++;
+  }
+  const docs = [...groups.values()].map((g) => ({ ...g, total: round2(g.amount * g.count), extra: round2(g.amount * (g.count - 1)), sameDay: new Set(g.dates).size === 1 }));
+  const list = docs.filter((g) => g.count >= minCount).sort((a, b) => b.extra - a.extra || b.count - a.count || Math.abs(b.amount) - Math.abs(a.amount));
+  const dup = docs.filter((g) => g.count > 1);
+  const totals = {
+    entries: rows.length,
+    distinct: docs.length,
+    distinctAmount: round2(docs.reduce((a, g) => a + g.amount, 0)),
+    amount: round2(rows.reduce((a, r) => a + num(r.amount), 0)),
+    duplicated: dup.length,
+    extraEntries: dup.reduce((a, g) => a + g.count - 1, 0),
+    extraAmount: round2(dup.reduce((a, g) => a + g.extra, 0)),
+  };
+  return {
+    data: list.slice(offset, offset + limit),
+    meta: { from, to, side, dateField, minCount, all, q, includeUnposted, limit, offset, total: list.length, totals, withVat: true, identity: "one document = the same party account + the same document number (reference2, else reference; none → the date) + the same amount; count = entries that hold it; extra = amount × (count − 1)" },
+    codes: supplier ? ["before_data_start", "unposted_entries"] : ["income_not_posted", "before_data_start", "unposted_entries"],
+    range: { from, to },
+  };
+});
+
 route("/statement", async (req, ctx) => {
   const one = resolveOneAccount(req, ctx);
   if (one.ambiguous) return { data: null, meta: { ambiguous: true, accounts: one.ambiguous } };

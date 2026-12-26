@@ -515,8 +515,16 @@ t('vatInput: the expenses by group and supplier, the posted input VAT, and the a
     driveOnly: [{ date: '2026-11-15', number: '777', party: 'ירקות השדה', total: 350, driveFileId: 'f1', links: { open: '/api/joya/invoices/file/f1' } }, { date: '2026-10-30', number: '5', party: 'old', total: 10 }],
     booksOnly: [{ date: '2026-11-10', total: 590 }] }] };
   const vat = { companies: [{ companyKey: 'pastaLina', available: true, months: [{ month: '2026-11', inputVat: 240.5, salesVat: 0 }] }] };
-  const r = buildVatInput({ from: '2026-11-01', to: '2026-11-30', detail: true, companies, books, tracking, vat });
+  const duplicates = { companies: [{ companyKey: 'pastaLina', available: true, rows: [
+    { partyName: 'אוטו דגים', docNumber: '72146', amount: 1180, count: 2, dates: ['2026-11-30', '2026-11-30'], extra: 1180 },
+    { partyName: 'ישן', docNumber: '1', amount: 5, count: 3, dates: ['2026-10-02', '2026-10-02', '2026-10-03'], extra: 10 }, // another month
+  ] }] };
+  const r = buildVatInput({ from: '2026-11-01', to: '2026-11-30', detail: true, companies, books, tracking, vat, duplicates });
   assert.equal(r.alert, true);
+  assert.equal(r.duplicatesAlert, true);
+  assert.deepEqual([r.companies[0].months[0].duplicates.documents, r.companies[0].months[0].duplicates.extraEntries, r.companies[0].months[0].duplicates.extraAmount], [1, 1, 1180]);
+  assert.equal(r.companies[0].months[0].report.duplicatesExtra, 1180);
+  assert.equal(r.companies[1].months[0].duplicates.available, false);
   const m = r.companies[0].months[0];
   assert.equal(m.books.total, 1590); // 1180 − 180 + 590; December is out
   assert.deepEqual(m.books.credits, { count: 1, total: -180 });
@@ -527,7 +535,7 @@ t('vatInput: the expenses by group and supplier, the posted input VAT, and the a
   assert.deepEqual(m.archive.notInBooks.rows[0], { date: '2026-11-15', number: '777', supplier: 'ירקות השדה', total: 350, links: { open: '/api/joya/invoices/file/f1' }, driveUrl: null });
   assert.deepEqual(m.archive.booksWithoutFile, { count: 1, total: 590 });
   assert.equal(m.archive.page, '/invoices/tracking?company=pastaLina');
-  assert.deepEqual(m.report, { expensesWithVat: 1590, inputVatPosted: 240.5, vatIfAll18: Math.round(((1590 * 18) / 118) * 100) / 100, notInBooks: 350 });
+  assert.deepEqual(m.report, { expensesWithVat: 1590, inputVatPosted: 240.5, vatIfAll18: Math.round(((1590 * 18) / 118) * 100) / 100, notInBooks: 350, duplicatesExtra: 1180 });
   assert.equal(m.incomplete, undefined);
   const ea = r.companies[1].months[0];
   assert.deepEqual(ea.incomplete, ['books', 'vat', 'archive']);
@@ -542,6 +550,8 @@ t('vatInput: the expenses by group and supplier, the posted input VAT, and the a
   // no alert when the archive and the books agree
   const ok = buildVatInput({ from: '2026-11-01', to: '2026-11-30', companies: companies.slice(0, 1), books, tracking: { companies: [{ companyKey: 'pastaLina', available: true, driveOnly: [], booksOnly: [] }] }, vat });
   assert.equal(ok.alert, false);
+  assert.equal(ok.duplicatesAlert, false); // the check was not read: no alert, available false
+  assert.equal(ok.companies[0].months[0].duplicates.available, false);
   assert.equal(groupRows([], () => 1, () => ({})).length, 0);
 });
 
@@ -617,7 +627,7 @@ t('the books are for the chain admin only; every finance calc is in the catalogu
   const admin = { role: 'CHAIN_ADMIN', isAdmin: true };
   const manager = { role: 'LOCATION_MANAGER', isAdmin: false };
   const accountant = { role: 'ACCOUNTANT', isAdmin: false };
-  assert.equal(FINANCE_CALCS.size, 35); // 2026-12-26: + vat_input; 2026-12-03: + drive_invoices, invoice_tracking; 2026-11-22: + latest_invoices; 2026-11-08: + missing_invoices; 2026-11-09: + supplier_invoices; 2026-11-10: + statement_compare; 2026-11-11: + priority_cheques, cheques_file; 2026-11-16: + cheque_archive
+  assert.equal(FINANCE_CALCS.size, 36); // 2026-12-26: + vat_input, invoice_duplicates; 2026-12-03: + drive_invoices, invoice_tracking; 2026-11-22: + latest_invoices; 2026-11-08: + missing_invoices; 2026-11-09: + supplier_invoices; 2026-11-10: + statement_compare; 2026-11-11: + priority_cheques, cheques_file; 2026-11-16: + cheque_archive
   for (const name of FINANCE_CALCS) {
     assert.ok(CALCS[name] && typeof CALCS[name].run === 'function', `${name} is a calc`);
     assert.equal(mayRun(admin, name), true);

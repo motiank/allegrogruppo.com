@@ -53,8 +53,9 @@ const archiveRow = (x) => ({ date: x.date, number: x.number, supplier: x.party, 
  *  books         { available: false, note } | { companies: [{ companyKey, company, available, note?, rows, count, shown, warnings }], notLoaded? } — supplier_invoices
  *  tracking      { available: false, note } | { companies: [{ companyKey, available, note?, summary, driveOnly, booksOnly, page }] } — invoice_tracking
  *  vat           { available: false, note } | { companies: [{ companyKey, available, note?, months: [{ month, inputVat }] }] } — vat_summary
+ *  duplicates    { available: false, note } | { companies: [{ companyKey, available, note?, rows }] } — invoice_duplicates (count > 1 only)
  */
-export function buildVatInput({ from, to, detail = false, invoices = false, companies = [], books = null, tracking = null, vat = null }) {
+export function buildVatInput({ from, to, detail = false, invoices = false, companies = [], books = null, tracking = null, vat = null, duplicates = null }) {
   const months = monthKeys(from, to);
   const partialOf = (ym) => (`${ym}-01` < from || lastDay(ym) > to ? { partial: true } : {});
   const of = (src, key) => (src?.companies ? src.companies.find((c) => c.companyKey === key) || null : null);
@@ -72,6 +73,7 @@ export function buildVatInput({ from, to, detail = false, invoices = false, comp
     const bk = of(books, co.key);
     const tr = of(tracking, co.key);
     const vt = of(vat, co.key);
+    const du = of(duplicates, co.key);
     const rows = months.map((ym) => {
       // the books
       let booksPart = unavailable(books, bk, 'the books', co.label);
@@ -110,12 +112,24 @@ export function buildVatInput({ from, to, detail = false, invoices = false, comp
           ...(tr.driveOnlyCut ? { cut: tr.driveOnlyCut } : {}),
         };
       }
+      // the documents entered more than once (by the month of their first entry)
+      let dupPart = unavailable(duplicates, du, 'the duplicate check', co.label);
+      if (!dupPart) {
+        const docs = (du.rows || []).filter((g) => monthOf(g.dates?.[0]) === ym);
+        const extra = sum(docs, (g) => g.extra);
+        dupPart = {
+          available: true, alert: docs.length > 0, documents: docs.length, extraEntries: docs.reduce((a, g) => a + (Number(g.count) || 1) - 1, 0), extraAmount: extra, vatIfAll18OfExtra: r2((extra * VAT_RATE_PCT) / (100 + VAT_RATE_PCT)),
+          rows: docs.slice(0, 15).map((g) => ({ supplier: g.partyName, docNumber: g.docNumber, amount: g.amount, count: g.count, dates: g.dates, extra: g.extra })),
+          ...(docs.length > 15 ? { cut: `${docs.length} documents entered more than once, 15 shown — invoice_duplicates lists them all` } : {}),
+        };
+      }
       const expenses = booksPart.available ? booksPart.total : 0;
       const report = {
         expensesWithVat: expenses,
         inputVatPosted: vatPart.available ? vatPart.inputVat : null,
         vatIfAll18: r2((expenses * VAT_RATE_PCT) / (100 + VAT_RATE_PCT)),
         notInBooks: archivePart.available ? archivePart.notInBooks.total : null,
+        duplicatesExtra: dupPart.available ? dupPart.extraAmount : null,
       };
       const tp = totalParts.get(ym);
       tp.expenses += expenses;
@@ -123,7 +137,7 @@ export function buildVatInput({ from, to, detail = false, invoices = false, comp
       tp.notInBooks += archivePart.available ? archivePart.notInBooks.total : 0;
       tp.notInBooksCount += archivePart.available ? archivePart.notInBooks.count : 0;
       const gaps = [...(booksPart.available ? [] : ['books']), ...(vatPart.available ? [] : ['vat']), ...(archivePart.available ? [] : ['archive'])];
-      return { month: ym, ...partialOf(ym), books: booksPart, vat: vatPart, archive: archivePart, report, ...(gaps.length ? { incomplete: gaps } : {}) };
+      return { month: ym, ...partialOf(ym), books: booksPart, vat: vatPart, archive: archivePart, duplicates: dupPart, report, ...(gaps.length ? { incomplete: gaps } : {}) };
     });
     out.push({ company: co.label, companyKey: co.key, months: rows });
   }
@@ -144,10 +158,12 @@ export function buildVatInput({ from, to, detail = false, invoices = false, comp
       return { month: ym, ...partialOf(ym), report: { expensesWithVat: r2(t.expenses), inputVatPosted: r2(t.inputVat), vatIfAll18: r2((t.expenses * VAT_RATE_PCT) / (100 + VAT_RATE_PCT)), notInBooks: r2(t.notInBooks), notInBooksCount: t.notInBooksCount } };
     }),
     alert: out.some((c) => c.months.some((m) => m.archive.alert)),
+    duplicatesAlert: out.some((c) => c.months.some((m) => m.duplicates.alert)),
     note:
       'ALWAYS say first whether archive.notInBooks has rows (alert true): these invoices are in the Drive archive and not in Hashavshevet — name them (date, number, supplier, total) and say their VAT is missing from the report until they are entered; alert false = the archive and the books agree for the month. ' +
       'books.byGroup = the expenses by expense group (the regular report); books.suppliers = one row per supplier (the detailed report; with invoices true every invoice under its supplier, for the file). ' +
       'report.inputVatPosted = the input VAT the accountant posted that month (the real number); report.vatIfAll18 = 18/118 of the expenses, a reference only. archive.booksWithoutFile = book entries of the month with no file in Drive (not an alert: the file may be on paper). ' +
+      'duplicates = the documents entered more than once in the month (the same supplier, number and amount): documents, extraEntries, extraAmount (with VAT) and vatIfAll18OfExtra = the most the posted input VAT is too high by; say it after the archive alert when duplicates.alert is true. ' +
       'incomplete names a source that gave no answer for that month.',
   };
 }

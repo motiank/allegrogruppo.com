@@ -547,6 +547,14 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   reports — the supplier invoices (`/invoices?side=supplier`), the tracking match of the Drive archive against the books
   (`/invoices/tracking`) and the VAT accounts (`/vat`). The archive-only invoices open the answer as an alert. No admin change.
   Deployed 2026-12-26 (`cf1a41a`, with `97f4aae`: pull, `joya-hq` + `joya-runner` restarted, no build).
+- **Invoices entered more than once** (2026-12-26, owner: "an API that pulls the invoices distinct and non-distinct from Hashavshevet
+  with the count — so we know which invoice was inserted more than once and how many times"): Finance API `GET /finance/invoices/duplicates`
+  (`admin/server/modules/financeApi.js`; `finance_api_readme.md` use case 28): the entries of the invoice types grouped into documents
+  (party account + number + amount), `count`, `extra` = amount × (count − 1), `all=1` for every document, `dateField=entryDate` for the
+  day they were keyed in. Joya calc `invoice_duplicates`; the input VAT report carries the same check as a second warning. October 2026 on
+  production: 30 documents entered more than once, 31 extra entries, 317,598 with VAT, all pairs keyed in on the same day. Tests
+  `node --test scripts/test_finance_api.js`, `hq/test/test_joya_lib.mjs`. Deploy: pull, `allegro-admin` restart (no root build), `joya-hq` +
+  `joya-runner` restart.
 - **One chat in Joya HQ** (2026-12-05, owner: "remove all the sections and have only one: chat; a floating chat icon elsewhere; delete all
   history of the other chats on production"): the main menu = צ׳אט (`/chat`, every user, area 8) + Tools; the old area routes redirect;
   a floating chat button on every other page; the server accepts area 8 only. The 311 requests of areas 1–7 were exported to

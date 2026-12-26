@@ -272,12 +272,26 @@ describe("endpoints", () => {
   test("route list covers the readme", () => {
     const want = ["/companies", "/status", "/accounts", "/branches", "/pnl", "/cash", "/branch-costs", "/sales-vs-books", "/spending", "/aging", "/intercompany",
       "/trial-balance", "/ledger", "/journal", "/journal/:year/:transId", "/bank/reconciliation", "/bank/open", "/bank/balances", "/bank/suggestions", "/invoices", "/statement",
-      "/cheques", "/cheques/priority", "/cheques/all", "/cheques/archive", "/vat", "/vat/issues", "/withholding", "/allocation-numbers", "/invoices/drive-check", "/invoices/drive-latest", "/invoices/drive", "/invoices/tracking", "/payroll-check", "/exceptions", "/changes"];
+      "/cheques", "/cheques/priority", "/cheques/all", "/cheques/archive", "/vat", "/vat/issues", "/withholding", "/allocation-numbers", "/invoices/drive-check", "/invoices/drive-latest", "/invoices/drive", "/invoices/tracking", "/invoices/duplicates", "/payroll-check", "/exceptions", "/changes"];
     assert.deepEqual(financeRoutes().sort(), want.sort());
   });
 
   test("GET /invoices/tracking: bad parameters (the Drive check itself needs the agent's Google login)", async () => {
     for (const q of ["limit=0", "from=2026-13-01", "from=2026-11-10&to=2026-11-01"]) await fail(`/invoices/tracking?company=${COMPANY}&${q}`, 400, "bad_request");
+  });
+
+  test("GET /invoices/duplicates: the documents entered more than once, with the count; bad parameters", async () => {
+    for (const q of ["from=2026-13-01", "from=2026-10-01&to=2026-10-31&limit=0", "from=2026-10-01&to=2026-10-31&minCount=0", "from=2026-10-01&to=2026-10-31&side=x", "from=2026-10-01&to=2026-10-31&dateField=x"]) await fail(`/invoices/duplicates?company=${COMPANY}&${q}`, 400, "bad_request");
+    const r = await (await fetch(`${base}/invoices/duplicates?company=${COMPANY}&from=2026-01-01&to=2026-10-31`)).json();
+    assert.ok(r.meta.totals.entries >= r.meta.totals.distinct);
+    assert.equal(r.meta.totals.duplicated, r.meta.total);
+    for (const g of r.data) {
+      assert.ok(g.count >= 2 && g.dates.length === g.count && g.transIds.length === g.count, JSON.stringify(g));
+      assert.equal(g.extra, Math.round(g.amount * (g.count - 1) * 100) / 100);
+    }
+    const all = await (await fetch(`${base}/invoices/duplicates?company=${COMPANY}&from=2026-10-01&to=2026-10-31&all=1&limit=5`)).json();
+    assert.equal(all.meta.minCount, 1);
+    assert.equal(all.meta.total, all.meta.totals.distinct);
   });
 
   test("GET /invoices/drive: bad parameters", async () => {

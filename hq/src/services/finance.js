@@ -347,6 +347,15 @@ export async function supplierInvoices(companies, p = {}) {
   });
 }
 
+/** Invoices entered more than once in the books (owner 2026-12-26): one row per document with how many times it was entered. */
+export async function invoiceDuplicates(companies, p = {}) {
+  const limit = limitOf(p, LIMITS.invoices, 500);
+  const params = { ...dates(p), ...oneOf(p, 'side', ['supplier', 'customer']), ...oneOf(p, 'dateField', ['date', 'entryDate']), ...textOf(p, 'q'), ...flagOf(p, 'all'), ...flagOf(p, 'includeUnposted'), ...(p.minCount != null ? { minCount: Math.max(1, Number(p.minCount) || 2) } : {}), limit };
+  return result('invoice_duplicates', params, await perCompany(companies, '/invoices/duplicates', params, (d, m) => ({ shown: d.length, count: m.total, totals: m.totals, identity: m.identity, rows: d })), {
+    note: 'one row per DOCUMENT (the same party account + the same document number — אסמכתא 2, else אסמכתא 1 — + the same amount): count = how many entries hold it, dates / entryDates / transIds / batches = every entry, total = amount × count, extra = the amount entered too many times (amount × (count − 1)), sameDay = every entry has the same date (a double import, not two real invoices). By default only the documents entered more than once, biggest extra first; all true = every distinct document with its count. totals: entries (all), distinct (documents), duplicated (count > 1), extraEntries, extraAmount — all amounts WITH VAT; the input VAT inside the extra is at most 18/118 of it (not every expense carries VAT). dateField entryDate = the period is the day the entries were keyed in ("הוזנו ב…"), else the invoice date',
+  });
+}
+
 /**
  * A supplier's or customer's statement of us (the rows the planner extracted from the attached file) against our account
  * card in the books — only the differences (owner 2026-11-10, shared/statementCompare.js). p: { account | q (the party),

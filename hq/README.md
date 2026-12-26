@@ -214,7 +214,15 @@ books (`/invoices?side=supplier`, with VAT) by expense group and, detailed, one 
 the expenses as a reference only (not every expense carries VAT); and the Drive archive against the books (`/invoices/tracking`:
 the allocation number, else the number + the date + the sum) — every invoice that is in the archive and NOT in the books is the
 alert the answer opens with ("notify me": their VAT is missing until the bookkeeper enters them), with the tracking page button.
-Chain admin only. Words: "מע"מ תשומות", "תשומות", "input VAT"; "מפורט" = detailed.
+Chain admin only. Words: "מע"מ תשומות", "תשומות", "input VAT"; "מפורט" = detailed. The report also carries `duplicates` — the
+documents entered more than once in the month (below) — as a second warning after the archive alert.
+**Invoices entered more than once (owner, 2026-12-26)** — calc `invoice_duplicates` over the Finance API `/invoices/duplicates`
+(`finance_api_readme.md` use case 28): one row per document (the same supplier account + the same number, אסמכתא 2 else 1, + the
+same amount) with `count` = how many entries hold it, every entry's dates, `extra` = the amount entered too many times; `all: true`
+= every distinct document with its count; `dateField: entryDate` = the period by the day the entries were keyed in ("הוזנו
+באוקטובר"). Born from request #512 (2026-12-26): "which invoices were entered twice in October and how much input VAT does it
+reduce" made the planner pull four calcs (402 supplier invoices, 100 shown) and the Writer timed out after 150 s trying to find the
+pairs by eye; the books' API counts in a second. October 2026: 30 documents, 31 extra entries, 317,598 with VAT.
 **The books (owner 2026-11-07)** — the accountant's bookkeeping in Hashavshevet, copied nightly by `hash-sync` into the
 `allegro_finance` database and served by the admin's **Finance API** (`/local-api/v1/finance/*`, `../finance_api_readme.md`,
 built and deployed 2026-11-07). Joya reads it through `source.finance()` / `source.financeCompanies()` and the

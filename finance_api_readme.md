@@ -191,6 +191,7 @@ All endpoints are built and run by the test in [section 11](#11-tests) on the re
 | 25 | Drive invoices (the invoice agent) against the books, with a flag written back into Drive | `/invoices/drive-check` | Added 2026-11-08; the match rules are not confirmed by the accountant |
 | 26 | The latest invoices the invoice agent found, newest found first (no company; not the books) | `/invoices/drive-latest` | Added 2026-11-22 |
 | 27 | The invoice archive in Drive, browsed: companies → suppliers / customers → the files, and any file streamed (no company; not the books) | `/invoices/drive`, `/invoices/drive/file/:id` | Added 2026-12-03 |
+| 28 | Invoices entered more than once in the books: one row per document with how many times it was entered (distinct and non-distinct) | `/invoices/duplicates` | Added 2026-12-26 |
 | 24 | Change history | `/changes` | Hashavshevet logs account changes, not journal edits |
 
 ---
@@ -943,6 +944,21 @@ without a real number. `meta.counts` counts everything in the range.
 Of the filled values, only 294 posted supplier invoices (317 entries of all kinds) look like a real number. The
 accountant must say what the others are (1,911 are the value `0`). The limits in `finance_map.json` (25,000 from May
 2024, 20,000 from 2025, 10,000 from 2026) are **not confirmed** (`meta.thresholdsConfirmed`).
+
+### `GET /finance/invoices/duplicates?company=&from=&to=[&side=supplier|customer][&dateField=date|entryDate][&all=1][&minCount=][&q=][&includeUnposted=1][&limit=][&offset=]`
+
+Use case 28 (owner 2026-12-26: "an API that pulls the invoices distinct and non-distinct from Hashavshevet with the count — so we
+know which invoice was inserted more than once and how many times"). The entries of the invoice types of the side (`supplier`, the
+default: `ח18`, `תצ`, `ת23`, `חק`; `customer`: `ע` + `חז`) in the period are grouped into DOCUMENTS: the same party account + the
+same document number (`reference2`, else `reference`; a document with no number is keyed by its date) + the same amount. One row
+per document: `accountKey`, `partyName`, `docNumber`, `amount` (with VAT), `count` = how many entries hold it, `dates` and
+`entryDates` of every entry, `transIds`, `batches`, `types`, `allocationNumbers`, `unposted`, `total` = amount × count, `extra` =
+amount × (count − 1) (the amount entered too many times), `sameDay` (every entry has the same date), `description`. By default only
+the documents entered more than once (`minCount` 2), biggest `extra` first; `all=1` lists every distinct document with its count.
+`dateField=entryDate` takes the period on the day the entries were keyed in (IssueDate — "הוזנו באוקטובר") instead of the invoice
+date. `meta.totals`: `entries` (all entries), `distinct` (documents) and `distinctAmount`, `amount` (all entries), `duplicated`
+(documents with count > 1), `extraEntries`, `extraAmount`. October 2026 on the production copy (2026-12-26): 30 documents entered
+more than once, 31 extra entries, 317,598 extra (one invoice three times) — all pairs keyed in on the same day.
 
 ### `GET /finance/invoices/drive-check?company=[&from=][&to=][&direction=all|expense|income][&status=][&q=][&flag=1|0][&recheck=1][&unmatchedLimit=][&limit=][&offset=]`
 

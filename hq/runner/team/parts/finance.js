@@ -3,7 +3,7 @@
 // Moved out of hq-analyst.js on 2026-12-03 (a pure move of text).
 export const plan = `- The books (Hashavshevet, the accountant's bookkeeping; finance_status, pnl, cash_position, branch_costs, sales_vs_books,
   spending, aging, intercompany, trial_balance, account_card, journal_search, bank_reconciliation, bank_recon_report, bank_open_items,
-  bank_match_suggestions, customer_invoices, supplier_invoices, statement_compare, account_statement, cheques, priority_cheques, cheque_archive, vat_summary, vat_input, withholding, allocation_numbers,
+  bank_match_suggestions, customer_invoices, supplier_invoices, statement_compare, account_statement, cheques, priority_cheques, cheque_archive, vat_summary, vat_input, invoice_duplicates, withholding, allocation_numbers,
   payroll_check, exceptions, change_history — chain admin only; in any area when the question is about the books,
   and the default for accounting words in the ACCOUNTING area). They are per COMPANY: companyKeys =
   context.locations[].companyKey of the companies named; none named → leave companyKeys out (the picker's company).
@@ -179,6 +179,10 @@ export const plan = `- The books (Hashavshevet, the accountant's bookkeeping; fi
     month words as the income for VAT; "מפורט" / "detailed" → detail true; invoices true ONLY when the user asks for the
     invoices themselves). It reads the books, the archive comparison and the posted VAT by itself — never add
     supplier_invoices, invoice_tracking or vat_summary to it.
+  · "חשבוניות שהוזנו כפול / פעמיים / כפולות", "כפילויות בהזנה", "הוזנו יותר מפעם אחת", "entered twice", "duplicate invoices",
+    "כמה מע"מ תשומות נדרש כפול" → invoice_duplicates ALONE (from, to = the period asked; "הוזנו באוקטובר" = the entry month →
+    dateField entryDate with 2026-10-01..2026-10-31; "כל החשבוניות עם מספר הפעמים" → all true; side customer only for
+    customer invoices). The books' API counts — never supplier_invoices + exceptions for this (that is what timed out).
   · "מע"מ בספרים", "מע"מ עסקאות", "כמה מע"מ לשלם לפי הספרים", "874", "דוח 874", "VAT in the books" → vat_summary (from, to
     whole months; issues true for 874 / "דוח 874"). "הכנסות למע"מ" / "דוח מע"מ" from the register → vat_report.
   · "ניכוי במקור", "אישור ניכוי מס", "אישורים שפגים", "withholding", "tax certificates" → withholding (expiring = N when
@@ -249,7 +253,7 @@ export const write = `- A cheque in a bank list (bank_transactions, bank_open_it
   never write a link or a URL.
 - The books (finance_status, pnl, cash_position, branch_costs, sales_vs_books, spending, aging, intercompany, trial_balance,
   account_card, journal_search, bank_reconciliation, bank_recon_report, bank_open_items, bank_match_suggestions, customer_invoices, supplier_invoices, statement_compare, cheque_archive,
-  account_statement, cheques, vat_summary, vat_input, withholding, allocation_numbers, missing_invoices, payroll_check, exceptions, change_history):
+  account_statement, cheques, vat_summary, vat_input, invoice_duplicates, withholding, allocation_numbers, missing_invoices, payroll_check, exceptions, change_history):
   the numbers are the accountant's bookkeeping (Hashavshevet), as of dataUpTo — say "לפי הספרים" / "from the books" and
   the data date once. A book line has reference (אסמכתא) and may have reference2 (אסמכתא 2 — on a supplier invoice it is
   the supplier's invoice number, and reference is often 0): when any row of a table has reference2, add the column "אסמכתא 2"
@@ -345,8 +349,16 @@ export const write = `- A cheque in a bank list (bank_transactions, bank_open_it
   first. NEVER an invoice-by-invoice table; the invoice rows (books.suppliers[].invoices) exist only when the user asked
   for the invoices themselves (invoices true), and then they go to the file. archive.booksWithoutFile (entries with no
   Drive file) in one line, not as an alert; the chat shows a BUTTON to the tracking page (archive.page) — never write the
-  address. Several months or companies: one row per company and month, and the total[] rows. "incomplete" → say which
+  address. duplicates.alert true → after the archive alert, say that N documents were entered more than once (duplicates:
+  documents, extraEntries, extraAmount, vatIfAll18OfExtra at most) with the first rows (ספק, מספר, סכום, פעמים) — the
+  posted input VAT is too high by up to that much; the full list is invoice_duplicates. Several months or companies: one row per company and month, and the total[] rows. "incomplete" → say which
   source gave nothing and that the report is without it.
+- Invoices entered more than once (invoice_duplicates): one table, biggest extra first — ספק (partyName), מס' חשבונית
+  (docNumber), סכום (amount), פעמים (count), תאריכים (dates, joined), עודף (extra); then the totals line: N documents entered
+  more than once of M distinct (totals.duplicated / distinct), the extra entries (totals.extraEntries) and the extra amount
+  with VAT (totals.extraAmount), and the input VAT inside it AT MOST (18/118 of extraAmount) with the words that not every
+  expense carries VAT; say the identity rule in one line (the same supplier, number and amount) and that sameDay rows
+  look like a double import. all true → one row per distinct document with its count. More rows than fit → the file.
 - Supplier invoices (supplier_invoices): the books' entries. A table (up to the rows limit): מס' חשבונית, ספק, סכום,
   תאריך חשבונית (date), תאריך הזנה (entryDate), חשבון הוצאה (expenseName), תיאור — the total row; say count and amount
   of the whole selection when shown < count, and that these are the books (not Drive). docNumber can be the last digits

@@ -85,6 +85,12 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   and Σ(paid − refunded) = the Z total = dish sales (checked all branches, Aug 2026). `paymentsSummary` charges =
   paid − refunded (Beecomm "סה״כ"), tips apart in `service` / `totalService`; `card_income_week` amount = card
   charges − card tips, `tips` apart; `cards_vs_bank` uses the card charges with their tips (the bank gets them).
+- **Invoices entered more than once** (2026-12-26, owner: "an API that pulls the invoices distinct and non-distinct from Hashavshevet with
+  the count — so we know which invoice was inserted more than once and how many times"; after request #512 timed out: the Writer tried
+  to find the pairs among 402 supplier invoices by eye): admin Finance API `GET /finance/invoices/duplicates` (one row per document =
+  party account + number + amount, `count`, `extra`; `all=1` every document; `dateField=entryDate`) → calc `invoice_duplicates`
+  (`src/services/finance.js`), planner rule "חשבוניות שהוזנו כפול" → it alone; `vat_input` carries `duplicates` as a second warning.
+  README → "Invoices entered more than once". Deploy: pull, `allegro-admin` restart (no root build), `joya-hq` + `joya-runner` restart.
 - **The input VAT** (2026-12-26, owner: "support creation of input VAT (detailed and non detailed): all the expenses from Hashavshevet,
   compared with the invoices archive; notify me about the invoices that are in the archive and not in Hashavshevet; then show the
   report"; calc `vat_input`, chain admin): the books' supplier invoices of the month by expense group (detailed: also per supplier;

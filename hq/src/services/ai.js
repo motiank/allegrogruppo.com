@@ -775,6 +775,12 @@ export const CALCS = {
     about: 'VAT from the BOOKS per month: sales VAT, input VAT, VAT on fixed assets, to pay (sales − input − assets), the VAT accounts and their balances; issues = also the 874 report runs with their totals by record type (not checked yet). For the Beecomm-based VAT report use vat_report instead',
     run: finCalc(fin.vatSummary),
   },
+  invoice_duplicates: {
+    params: `{ companyKeys?, from: "YYYY-MM-DD", to: "YYYY-MM-DD", side?: "supplier" (default) | "customer", dateField?: "date" (the invoice date, default) | "entryDate" (the day it was keyed in — "הוזנו באוקטובר"), all?: true (every distinct document with its count, not only the duplicated ones), minCount?, q?, includeUnposted?, limit? }`,
+    about:
+      'invoices entered MORE THAN ONCE in the books (הוזנו כפול / פעמיים, כפילויות בהזנה): one row per document — the same party account, the same document number (אסמכתא 2, else אסמכתא 1) and the same amount — with count = how many entries hold it, the dates and entry dates of each, total and extra (the amount entered too many times), biggest extra first; totals: entries, distinct documents, duplicated documents, extra entries and extra amount (with VAT). all true = every distinct document with its count. The counting is done by the books\' API — never list supplier_invoices to find duplicates yourself. The input VAT claimed too much is at most 18/118 of the extra amount (not every expense carries VAT). Chain admin only',
+    run: finCalc(fin.invoiceDuplicates),
+  },
   vat_input: {
     params: `{ companyKeys?, from: "YYYY-MM-DD", to: "YYYY-MM-DD" (whole months), detail?: true, invoices?: true }`,
     about:
@@ -921,7 +927,7 @@ export const CHAT_AREA = 8;
 // uploaded Excel file — owner 2026-10-31)
 const ACCOUNTANT_CALCS = new Set(['team_rules', 'vat_report', 'cards_vs_bank', 'bank_summary', 'bank_transactions', 'payments_summary', 'card_income_week', 'sales_summary', 'sales_daily']);
 // the books (the Finance API): chain admin only (owner 2026-11-07); the accountant may get them later by adding them to ACCOUNTANT_CALCS
-export const FINANCE_CALCS = new Set(['finance_status', 'pnl', 'cash_position', 'branch_costs', 'sales_vs_books', 'spending', 'aging', 'intercompany', 'trial_balance', 'account_card', 'journal_search', 'bank_reconciliation', 'bank_recon_report', 'bank_open_items', 'bank_match_suggestions', 'customer_invoices', 'supplier_invoices', 'statement_compare', 'account_statement', 'cheques', 'priority_cheques', 'cheque_archive', 'cheques_file', 'vat_summary', 'vat_input', 'withholding', 'allocation_numbers', 'missing_invoices', 'latest_invoices', 'drive_invoices', 'invoice_tracking', 'payroll_check', 'exceptions', 'change_history', 'payments_due']);
+export const FINANCE_CALCS = new Set(['finance_status', 'pnl', 'cash_position', 'branch_costs', 'sales_vs_books', 'spending', 'aging', 'intercompany', 'trial_balance', 'account_card', 'journal_search', 'bank_reconciliation', 'bank_recon_report', 'bank_open_items', 'bank_match_suggestions', 'customer_invoices', 'supplier_invoices', 'statement_compare', 'account_statement', 'cheques', 'priority_cheques', 'cheque_archive', 'cheques_file', 'vat_summary', 'vat_input', 'invoice_duplicates', 'withholding', 'allocation_numbers', 'missing_invoices', 'latest_invoices', 'drive_invoices', 'invoice_tracking', 'payroll_check', 'exceptions', 'change_history', 'payments_due']);
 // the owners' court cases (services/legal.js): chain admin only (owner 2026-11-18)
 export const LEGAL_CALCS = new Set(['legal_cases', 'legal_case', 'legal_hearings', 'legal_tasks', 'legal_documents', 'legal_document']);
 export const mayRun = (access, name) => (FINANCE_CALCS.has(name) || LEGAL_CALCS.has(name) ? !!access.isAdmin : access.role !== 'ACCOUNTANT' || ACCOUNTANT_CALCS.has(name));
