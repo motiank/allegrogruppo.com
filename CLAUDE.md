@@ -558,7 +558,11 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   status; after verifying nothing is stuck the answer explains in a few words what was done and what is left; the user can halt at any
   state, the halt button part of the progress notification"): the runner reports every stage to the hub, the chat shows done / left with
   a stop button, a stop or the Writer's hard limit (7 min) ends in a short answer, never "no answer". `hq/runner/README.md` → "Progress and
-  the stop button". No admin change. Deployed 2026-12-26 (`ef9348e`: pull, hq build, `joya-hq` + `joya-runner` restarted).
+  the stop button". No admin change. Deployed 2026-12-26 (`ef9348e`: pull, hq build, `joya-hq` + `joya-runner` restarted). **Fix** (same
+  day, owner: "I clicked the halt button and nothing happens"): the hub's compute / file / document steps rewrote the whole meta and erased
+  the stop — every meta write is now a JSON merge patch, and the runner interrupts a running computation. Deployed 2026-12-26 (`371779b`,
+  with `b116f0b` — the detailed income for VAT shows Wolt as Beecomm records it, as invoiced, and the deduction between them — and
+  `ce21e9d` — every Beecomm payment type month by month in `payments_summary`'s period rows: pull, `joya-hq` + `joya-runner` restarted, no build).
 - **Invoices entered more than once** (2026-12-26, owner: "an API that pulls the invoices distinct and non-distinct from Hashavshevet
   with the count — so we know which invoice was inserted more than once and how many times"): Finance API `GET /finance/invoices/duplicates`
   (`admin/server/modules/financeApi.js`; `finance_api_readme.md` use case 28): the entries of the invoice types grouped into documents

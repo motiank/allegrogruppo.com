@@ -96,7 +96,15 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   deploy — the first long question with a click on עצור is the live check. **Fix** (same day, owner: "I clicked halt and nothing
   happens"): the hub's compute / file / document steps rewrote the whole meta at their end and erased the stop pressed during them —
   every meta write is now a `JSON_MERGE_PATCH` (`patchMeta` in `ai.js`); the runner's computation is interruptible (`abortable`), the
-  assessment and the legal draft take the signal, and a stopped task ends the run instead of counting as a failed task.
+  assessment and the legal draft take the signal, and a stopped task ends the run instead of counting as a failed task. Deployed
+  2026-12-26 (`371779b`, with `b116f0b` and `ce21e9d`: pull, `joya-hq` + `joya-runner` restarted, no build) — the first click on עצור
+  during a long computation is still the live check.
+- **Every Beecomm payment type month by month** (2026-12-26, owner, after the Writer answered that the monthly payments report gives
+  Ten Bis only as one figure for the whole period: "I want all the parameters by month from Beecomm"): every weekly / monthly row of
+  `payments_summary` (`byPeriod[]`, `byPeriodTotal[]`) carries `types` = every payment type of that period with its charges (Wolt, תן
+  ביס, מזומן, הקפה, Sodexo, מולטיפס…) next to the total, the card groups and the brands (`src/services/analytics.js` `periodRows`); the
+  planner and Writer rules in `runner/team/parts/bank.js` say one calc over the range with group month, the month's figure from the
+  period row. Deployed 2026-12-26 (`ce21e9d`, no build; live for Pasta Lina Sep–Nov 2026: three month rows, every type in each).
 - **Invoices entered more than once** (2026-12-26, owner: "an API that pulls the invoices distinct and non-distinct from Hashavshevet with
   the count — so we know which invoice was inserted more than once and how many times"; after request #512 timed out: the Writer tried
   to find the pairs among 402 supplier invoices by eye): admin Finance API `GET /finance/invoices/duplicates` (one row per document =
@@ -137,7 +145,8 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   — don't show me the invoices table"); `invoices: true` = the invoice rows, only when asked for them. The detailed report also shows
   Wolt three ways (owner, same day: "see the Wolt as it comes from Beecomm and from the accumulated invoices — the deduction of Wolt"):
   `wolt.beecomm` = Beecomm's Wolt sales (gross, in the Z), `wolt.total` = the Wolt invoices (the amount counted), `wolt.deduction` /
-  `deductionPct` = the difference, what Wolt kept. `src/services/vatIncome.js`, `src/lib/vatIncome.js`, `src/lib/vatRules.js`; the Writer's
+  `deductionPct` = the difference, what Wolt kept (deployed 2026-12-26, `b116f0b`, no build; live for Pasta Lina November 2026: Beecomm
+  286,106, invoices 284,226, deduction 1,880 = 0.66%). `src/services/vatIncome.js`, `src/lib/vatIncome.js`, `src/lib/vatRules.js`; the Writer's
   format in `runner/team/parts/bank.js`. README → "The income for VAT". Deployed 2026-12-26 (`bc36eac`: pull, `joya-hq` + `joya-runner` restarted, no build; checked live
   for Pasta Lina, November 2026 — the three sources answered, 15 Wolt invoices, 6 customers).
 - **The chat field's history and grey completion** (2026-12-03, owner: "remove the suggestions and the history-based list under
