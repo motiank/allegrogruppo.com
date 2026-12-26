@@ -219,6 +219,12 @@ whole months in ONE calc ("רבעון", "שנת 2026", "ספטמבר–נובמ�
 `total[]` = all companies per month) and the Writer shows one column per month, never a period sum unless asked. The task's deadline
 for these calcs is 3 minutes instead of 1 (`SLOW_CALCS` in `runner/runner.js`; the chat shows the progress meanwhile), and the
 Beecomm months are fetched four at a time (`source.js` `byMonth`).
+**Closed restaurants and old months (owner, 2026-12-26: "the VAT reports for April–June 2025 must include Herzliya")** — the VAT
+reports take every restaurant of the companies in scope, closed ones too (`vatScope` in `ai.js`; the picker and the planner keep only
+the open ones, right for today's numbers and wrong for a past VAT period), unless the question names restaurants. Beecomm holds
+Herzliya's payments from 1 April to 21 June 2025. For a month with no Wolt invoice in the Drive archive (before the invoice agent),
+the Wolt income accounts of the books stand in (`wolt.source` books); when the books have none either (2025: Wolt was posted only as
+bank receipts), the Beecomm Wolt payments of the month stand in and leave the ignored list (`wolt.source` beecomm) — the answer says so.
 **The input VAT (owner, 2026-12-26)** — calc `vat_input` (`src/services/vatInput.js` reads three Finance API reports in parallel,
 `src/lib/vatInput.js` adds up; tested in `test/test_joya_lib.mjs`): the supplier invoices and credit notes of the month from the
 books (`/invoices?side=supplier`, with VAT) by expense group and, detailed, one row per supplier (the invoice rows only with

@@ -453,17 +453,26 @@ const flagOn = (v) => v === true || v === 'true' || v === 1;
 /**
  * The scope of the VAT reports (owner 2026-12-26): the restaurants in scope with their companies (Beecomm), the period, and the
  * companies whose books and archive may be read (the chain admin only; null for the others — the Beecomm part still answers).
+ * CLOSED RESTAURANTS COUNT (owner, same day: "the VAT reports for April–June 2025 must include Herzliya"): unless the question names
+ * restaurants, every restaurant of the companies in scope is taken, closed ones too — the picker's company choice and the planner
+ * keep only the open ones, which is right for today's numbers and wrong for a past VAT period.
  */
 async function vatScope(a, p) {
   const all = await listLocations(a);
   const info = new Map(all.map((l) => [String(l.id), { name: l.name, company: l.company?.label ?? null, companyKey: l.company?.key ?? null, active: l.active }]));
   const [from, to] = range(p);
+  const named = p.locationIds != null || p.locationId != null;
   let locationIds = locs(a, p);
   let companies = null;
   if (a.isAdmin) {
     companies = await bankCompanies(a, p);
     if (p.companyKeys || p.companyKey) locationIds = locationIds.filter((id) => companies.some((c) => c.key === info.get(String(id))?.companyKey)); // the asked companies' restaurants
     else companies = companies.filter((c) => locationIds.some((id) => info.get(String(id))?.companyKey === c.key)); // the chosen restaurants' companies
+  }
+  if (!named) {
+    const keys = new Set(companies ? companies.map((c) => c.key) : locationIds.map((id) => info.get(String(id))?.companyKey));
+    const whole = all.filter((l) => keys.has(l.company?.key ?? null) && canLocation(a, String(l.id))).map((l) => String(l.id));
+    if (whole.length) locationIds = whole;
   }
   return { locationIds, info, companies, from, to };
 }

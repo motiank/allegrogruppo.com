@@ -1,7 +1,7 @@
 // The income-for-VAT report built from data already fetched (owner, 2026-12-26) — pure, tested in test/test_joya_lib.mjs.
 // services/vatIncome.js fetches the three sources (Beecomm per restaurant, the invoice archive in Drive, the books) and calls
 // buildVatReport. The rules are in lib/vatRules.js.
-import { addRow, blankSums, beecommLine, incomeLine, bookGroup, groupByCustomer, r2, VAT_RULE, VAT_RATE_PCT, HEVER_COUNT_PCT } from './vatRules.js';
+import { addRow, blankSums, beecommLine, incomeLine, bookGroup, groupByCustomer, isWoltName, r2, VAT_RULE, VAT_RATE_PCT, HEVER_COUNT_PCT } from './vatRules.js';
 
 const monthOf = (d) => String(d || '').slice(0, 7);
 const lastDay = (ym) => {
@@ -105,6 +105,19 @@ export function buildVatReport({ from, to, detail = false, invoices = false, loc
         }
       }
 
+      // no Wolt invoice in the archive for the month (2025: before the invoice agent) → the Wolt income accounts of the books stand in
+      if ((!woltPart.available || !woltPart.count) && booksPart.available && booksPart.woltInBooks.count > 0) {
+        woltPart = { available: true, count: booksPart.woltInBooks.count, total: booksPart.woltInBooks.total, source: 'books', note: woltPart.available ? 'no Wolt invoice in the archive for this month: the Wolt income accounts of the books are used instead' : `the archive gave no answer (${woltPart.note}): the Wolt income accounts of the books are used instead` };
+        booksPart.woltInBooks = { ...booksPart.woltInBooks, usedAsWolt: true, note: 'used as the Wolt line (the archive had no Wolt invoice for this month)' };
+      }
+      // still nothing (2025: Wolt was posted only as bank receipts) → the Beecomm Wolt payments of the month stand in, out of the ignored list
+      if (!woltPart.available || !woltPart.count) {
+        const wi = beecomm.ignored.findIndex((x) => isWoltName(x.name));
+        if (wi >= 0) {
+          const [w] = beecomm.ignored.splice(wi, 1);
+          woltPart = { available: true, count: null, total: w.amount, source: 'beecomm', note: `no Wolt invoice in the archive or in the books for this month: the Beecomm Wolt payments (${w.name}) stand in — check them against Wolt's invoices` };
+        }
+      }
       const income = incomeLine({ creditCards: beecomm.creditCards, heverCounted: beecomm.heverCounted, cash: beecomm.cash, wolt: woltPart.available ? woltPart.total : 0, customers: booksPart.available ? booksPart.customersTotal : 0 });
       const tp = totalParts.get(ym);
       tp.creditCards += beecomm.creditCards;
@@ -135,7 +148,8 @@ export function buildVatReport({ from, to, detail = false, invoices = false, loc
     total: months.map((ym) => ({ month: ym, ...partialOf(ym), income: incomeLine(totalParts.get(ym)) })),
     note:
       'income.total = creditCards + hever (after the 20%) + cash + wolt + customers, WITH VAT; vat = 18/118 of it, beforeVat = total − vat. ' +
-      'beecomm.brands = every card brand apart; beecomm.hever = the full חבר amount, heverCounted = the 80% that is income, heverDeduction = the 20%; beecomm.ignored = the other Beecomm payment types and their amounts (not income here — invoiced). ' +
+      'beecomm.brands = every card brand apart; beecomm.hever = the full חבר amount, heverCounted = the 80% that is income, heverDeduction = the 20%; beecomm.ignored = the other Beecomm payment types and their amounts (not income here — invoiced). beecomm.locations lists every restaurant of the company, a closed one with active false (say "סגור" after its name) — a closed restaurant with days in the month counts like any other. ' +
+      'wolt.source books = the archive had no Wolt invoice for the month, so the Wolt income accounts of the books were used; source beecomm = neither had one (2025), so the Beecomm Wolt payments stand in (say so in one line — this money still needs Wolt\'s invoices for the VAT). ' +
       'books.customers = the customer invoices grouped by the customer — one row per customer (count, total); the invoice rows themselves are there only when invoices is true. books.register and books.woltInBooks are reported and NOT added. ' +
       'incomplete names a source that gave no answer for that month — the total is then without that part: say so.',
   };

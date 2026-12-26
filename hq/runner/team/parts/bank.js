@@ -20,7 +20,8 @@ export const plan = `- How customers paid — credit card, cash, Wolt, 10bis (ת
   detail true): the income for VAT ("הכנסות למע"מ", "מע"מ עסקאות", "הכנסות לדיווח", "VAT output") → vat_report; the input VAT
   ("מע"מ תשומות", "תשומות", "VAT input") → vat_input; and THE VAT REPORT ("דוח מע"מ", "מע"מ לתשלום", "כמה מע"מ לשלם", "מע"מ" alone,
   "VAT report", "VAT to pay") → vat_statement = the output minus the input — it runs both sides itself, never add vat_report or
-  vat_input next to it. SEVERAL MONTHS (owner 2026-12-26: a report over several months is CALCULATED AND SHOWN PER MONTH): ONE
+  vat_input next to it. Never pass locationIds unless the user NAMES restaurants: the reports take every restaurant of the company,
+  closed ones included (Herzliya in 2025) — a past VAT period needs them. SEVERAL MONTHS (owner 2026-12-26: a report over several months is CALCULATED AND SHOWN PER MONTH): ONE
   calc with the whole range (from = the 1st of the first month, to = the last day of the last whole month) — never one calc per
   month; "רבעון" = its 3 whole months, "שנת 2026" / "השנה" = January 1 to the last whole month, "מספטמבר עד נובמבר" / "ספטמבר–
   נובמבר" = those months, "לפי חודשים" / "לכל חודש" / "per month" = the range said. Months: "this month" = the 1st up to today, "last month" = the whole month before, a named month = that

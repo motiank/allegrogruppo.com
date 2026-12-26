@@ -491,6 +491,21 @@ t('vatIncome: the report per company and month — Beecomm + Wolt (archive) + th
   assert.deepEqual(ea.incomplete, ['wolt', 'books']);
   assert.equal(ea.income.total, 70);
   assert.equal(r.total[0].income.total, pl.income.total + 70);
+  // no Wolt invoice in the archive for the month (2025): the books' Wolt accounts stand in
+  const noArchive = buildVatReport({ from: '2026-11-01', to: '2026-11-30', locations, companies, books, wolt: { companies: [{ companyKey: 'pastaLina', available: true, rows: [] }] } });
+  const nw = noArchive.companies[0].months[0];
+  assert.deepEqual([nw.wolt.source, nw.wolt.count, nw.wolt.total], ['books', 2, 1000]);
+  assert.equal(nw.books.woltInBooks.usedAsWolt, true);
+  assert.equal(nw.income.wolt, 1000);
+  assert.equal(nw.incomplete, undefined);
+  // nothing in the archive and nothing in the books (2025): the Beecomm Wolt payments stand in, out of the ignored list
+  const books2025 = { companies: [{ companyKey: 'pastaLina', company: 'פסטה לינה', available: true, count: 1, shown: 1, warnings: [], rows: [{ date: '2026-11-30', accountKey: '200256', customerName: 'רושמת רעננה', kind: 'register', type: 'invoice', amount: 5000, docNumber: '1' }] }], notLoaded: [] };
+  const bc = buildVatReport({ from: '2026-11-01', to: '2026-11-30', locations, companies: companies.slice(0, 1), books: books2025, wolt: { companies: [{ companyKey: 'pastaLina', available: true, rows: [] }] } });
+  const bm = bc.companies[0].months[0];
+  assert.deepEqual([bm.wolt.source, bm.wolt.count, bm.wolt.total], ['beecomm', null, 900]);
+  assert.deepEqual(bm.beecomm.ignored, []);
+  assert.equal(bm.income.wolt, 900);
+  assert.equal(bm.income.total, 600 + 320 + 100 + 900);
   // the regular AND the detailed report: one row per customer, no invoice rows (owner: never an invoice table); the rows only with invoices true
   const plain = buildVatReport({ from: '2026-11-01', to: '2026-11-30', detail: true, locations, companies, books, wolt });
   assert.equal(plain.detail, true);
@@ -502,7 +517,8 @@ t('vatIncome: the report per company and month — Beecomm + Wolt (archive) + th
   const two = buildVatReport({ from: '2026-11-01', to: '2026-12-15', locations, companies: [], books: null, wolt: null });
   assert.deepEqual(two.companies[0].months.map((m) => [m.month, m.partial ?? false, m.beecomm.creditCards]), [['2026-11', false, 600], ['2026-12', true, 50]]);
   assert.match(two.companies[0].months[0].books.note, /chain admin only/);
-  assert.deepEqual(two.companies[0].months[0].incomplete, ['wolt', 'books']);
+  assert.deepEqual(two.companies[0].months[0].incomplete, ['books']); // the Beecomm Wolt payments stand in for the archive the user may not read
+  assert.equal(two.companies[0].months[0].wolt.source, 'beecomm');
 });
 
 t('vatInput: the expenses by group and supplier, the posted input VAT, and the alert for archive invoices not in the books', () => {

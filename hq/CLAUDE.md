@@ -111,6 +111,11 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   range of whole months in one calc and give every month on its own (`months[]`, `total[]` per month); the Writer shows a column per
   month and never a period sum unless asked; their task deadline is 3 minutes (`SLOW_CALCS`, `runner/runner.js`); Beecomm months are
   fetched 4 at a time (`source.js` `byMonth`).
+  **Closed restaurants** (same day, owner: "very important — the VAT reports for April–June 2025 must include הרצליה"): `vatScope`
+  takes every restaurant of the companies in scope, closed ones too, unless restaurants are named (the picker's company scope and the
+  planner keep only the open ones). Beecomm holds Herzliya 2025-04-01 → 2025-06-21. A month with no Wolt invoice in the archive takes
+  the books' Wolt income accounts as the Wolt line (`wolt.source` books), and when the books have none either (2025) the Beecomm Wolt
+  payments (`wolt.source` beecomm) — said in the answer.
 - **The input VAT** (2026-12-26, owner: "support creation of input VAT (detailed and non detailed): all the expenses from Hashavshevet,
   compared with the invoices archive; notify me about the invoices that are in the archive and not in Hashavshevet; then show the
   report"; calc `vat_input`, chain admin): the books' supplier invoices of the month by expense group (detailed: also per supplier;
