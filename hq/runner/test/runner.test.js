@@ -1,6 +1,6 @@
 // The Joya runner with a fake model and a fake hub. Run: node joya/test/runner.test.js
 import assert from 'assert/strict';
-import { handle, parseJsonObject, historyBlock, planPrompt, writePrompt, cleanPlan, scopeLine } from '../runner.js';
+import { handle, parseJsonObject, historyBlock, planPrompt, writePrompt, cleanPlan, scopeLine, extractFileRequest, extractSignoff } from '../runner.js';
 import { unverifiedNumbers } from '../verify.js';
 import { ChatSessions } from '../session.js';
 
@@ -288,7 +288,7 @@ await t('live session: a failed request closes the session', async () => {
 
 // ---------------------------------------------------------------- the AI team (runner/team, 2026-12-03)
 console.log('the AI team');
-function teamHub({ question, area = null, user = { role: 'CHAIN_ADMIN', payroll: true }, history = [], results = [], request = {} } = {}) {
+function teamHub({ question, area = null, user = { role: 'CHAIN_ADMIN', payroll: true }, history = [], results = [], request = {}, file = { file: { kind: 'sheet', url: 'https://docs.google.com/x', name: 'n', rows: 312, tabs: [{ name: 'rows', rows: 312 }] } }, planFile = null } = {}) {
   const calls = [];
   return {
     calls,
@@ -313,7 +313,8 @@ function teamHub({ question, area = null, user = { role: 'CHAIN_ADMIN', payroll:
     async post(p, body) {
       calls.push(['POST', p, body]);
       if (p.endsWith('/claim')) return { claimed: true };
-      if (p.endsWith('/compute')) return { results, proposal: null };
+      if (p.endsWith('/compute')) return { results, proposal: null, ...(planFile ? { file: planFile } : {}) };
+      if (p.endsWith('/file')) return file;
       if (p.endsWith('/document')) return { id: 'DOC1', url: 'https://docs.google.com/document/d/DOC1', name: body.title, title: body.title, version: 1 };
       return { ok: true };
     },
@@ -329,7 +330,7 @@ function fakeTeam({ planText = '{"calcs":[]}', writeText = 'תשובה', adviceT
       return made[role];
     },
     // the CEO (the CEO flow, 2026-12-05): the same model answers the triage and the merge
-    ceo: ceoText ? () => (made.ceo ??= mk('ceo', (prompt) => (prompt.startsWith('Round') ? mergeText : ceoText))) : null,
+    ceo: ceoText ? () => (made.ceo ??= mk('ceo', (prompt) => (prompt.startsWith('Round') ? (typeof mergeText === 'function' ? mergeText(prompt) : mergeText) : ceoText))) : null,
     writerFor(members) {
       const k = `writer-${[...new Set(members)].sort().join('+')}`;
       made[k] ??= Object.assign(mk(k, writeText), { version: 'w-1' });
@@ -619,6 +620,119 @@ await t('the legal writer next to the lawyer: the Writer gets the document entry
   const ans = answerPosted(hub);
   assert.equal(ans.meta.document.id, 'DOC1');
   assert.ok(ans.meta.team.members.includes('drafter') && ans.meta.team.members.includes('lawyer'));
+});
+
+
+// ---- the Writer's Excel skill and the chat history (owner 2026-12-26: "the writer should have an extended Excel skill, be exposed to the
+// chat history and compose the best, complete answer — partial answers sent the user into an endless loop")
+await t('extractFileRequest: the last-line marker is read and removed, with or without its object, a broken object still asks for the file', async () => {
+  assert.deepEqual(extractFileRequest('שורה 1\n| א | ב |\n|---|---|\n| 1 | 2 |\n[[file: {"title": "חשבוניות ספקים 2026", "columns": ["date", "amount"]}]]'), { text: 'שורה 1\n| א | ב |\n|---|---|\n| 1 | 2 |', file: { title: 'חשבוניות ספקים 2026', columns: ['date', 'amount'] } });
+  assert.deepEqual(extractFileRequest('תשובה\n[[file]]\n'), { text: 'תשובה', file: { title: null, columns: null } });
+  assert.deepEqual(extractFileRequest('תשובה\n[[file: {"title": "x", "columns": []}]]'), { text: 'תשובה', file: { title: 'x', columns: null } });
+  assert.deepEqual(extractFileRequest('תשובה\n[[file: {broken]]'), { text: 'תשובה', file: { title: null, columns: null } });
+  assert.deepEqual(extractFileRequest('תשובה בלי קובץ [[file]] באמצע שורה'), { text: 'תשובה בלי קובץ [[file]] באמצע שורה', file: null });
+});
+
+await t('the Writer asks for the complete file: the marker goes to the hub, the answer loses the line, the file is in the result', async () => {
+  const hub = teamHub({ question: 'תן לי את כל חשבוניות הספקים של 2026', results: [{ calc: 'pnl', params: {}, result: { rows: [{ a: 1 }] } }] });
+  const team = fakeTeam({ ceoText: '{"clarify":null,"tasks":[{"id":1,"member":"bookkeeper","task":"כל חשבוניות הספקים 2026","mode":"data"}],"note":null}', planText: '{"calcs":[{"calc":"pnl","params":{}}]}', writeText: 'הרשימה המלאה, 312 שורות, בקובץ שמתחת לתשובה.\n| ספק | סכום ₪ |\n|---|---|\n| א | 1 |\n[[file: {"title": "חשבוניות ספקים 2026", "columns": null}]]' });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.answered, true);
+  const f = hub.calls.find(([, p]) => p.endsWith('/file'));
+  assert.deepEqual(f[2], { title: 'חשבוניות ספקים 2026', columns: null });
+  const a = answerPosted(hub);
+  assert.ok(!a.answer.includes('[[file'), 'the marker is not shown');
+  assert.ok(a.answer.startsWith('הרשימה המלאה'));
+  // the hub keeps meta.file itself (answer() merges it) — the runner does not post the file again
+  assert.equal(a.meta.file, undefined);
+});
+
+await t('the Writer asks for a file but the hub cannot make it: one line says so, in the user\'s language', async () => {
+  const hub = teamHub({ question: 'all supplier invoices of 2026', request: { lang: 'en' }, results: [{ calc: 'pnl', params: {}, result: { rows: [{ a: 1 }] } }], file: { fileError: { code: 'FILE_UNAVAILABLE', message: 'no Drive folder for files is set (JOYA_SHEETS_FOLDER)' } } });
+  const team = fakeTeam({ ceoText: '{"clarify":null,"tasks":[{"id":1,"member":"bookkeeper","task":"all supplier invoices 2026","mode":"data"}],"note":null}', planText: '{"calcs":[{"calc":"pnl","params":{}}]}', writeText: 'The full list is in the file below.\n[[file: {"title": "Supplier invoices 2026"}]]' });
+  await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  const a = answerPosted(hub);
+  assert.ok(a.answer.startsWith('The full list is in the file below.'));
+  assert.ok(a.answer.endsWith('The complete file could not be made (no Drive folder for files is set (JOYA_SHEETS_FOLDER)); the rows above are what fits here.'));
+});
+
+await t('a file the plan already made wins: the Writer\'s marker is dropped and the hub is not asked for another file', async () => {
+  const hub = teamHub({ question: 'קובץ של כל החשבוניות', results: [{ calc: 'pnl', params: {}, result: { rows: [{ a: 1 }] } }], planFile: { kind: 'sheet', url: 'u', name: 'planned', rows: 5, tabs: [], show: false } });
+  const team = fakeTeam({ ceoText: '{"clarify":null,"tasks":[{"id":1,"member":"bookkeeper","task":"קובץ החשבוניות","mode":"data"}],"note":null}', planText: '{"calcs":[{"calc":"pnl","params":{}}],"file":{"kind":"sheet","title":"חשבוניות","show":false}}', writeText: 'הקובץ מוכן.\n[[file]]' });
+  await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(hub.calls.find(([, p]) => p.endsWith('/file')), undefined);
+  assert.equal(answerPosted(hub).answer, 'הקובץ מוכן.');
+  // the writer's prompt carried the planned file and the results' cut rows are named "in the file"
+  const w = Object.values(team.made).find((m) => m.name?.startsWith('writer-'));
+  assert.ok(w.calls[0].includes('<file>') && w.calls[0].includes('"name":"planned"'));
+});
+
+await t('history: the planners read the last 3 questions, the Writer the whole history with the answers and who answered', async () => {
+  const history = Array.from({ length: 6 }, (_, i) => ({ question: `q${i + 1}`, askedAt: `2026-12-26T10:0${i}:00Z`, calcs: [], answer: `a${i + 1}`, role: i % 2 ? 'bookkeeper' : 'analyst' }));
+  const ctx = { request: { question: 'q7', lang: 'he', contextKind: 'GENERAL' }, today: '2026-12-26', history, locations: [], roles: [], shifts: [], object: null };
+  const plannerBlock = planPrompt(ctx);
+  assert.ok(plannerBlock.includes('"q4"') && plannerBlock.includes('"q6"') && !plannerBlock.includes('"q3"'), 'the planner gets the last 3');
+  assert.ok(!plannerBlock.includes('"answer"'), 'the planner gets no answers');
+  const w = writePrompt(ctx, { results: [] }, { note: null });
+  assert.ok(w.includes('"q1"') && w.includes('"q6"'), 'the Writer gets them all');
+  assert.ok(w.includes('"answer":"a6"') && w.includes('"answeredBy":"bookkeeper"'), 'with the answers and who answered');
+  // without a file the cut rows are named as not shown anywhere; with one as "in the file"
+  const big = { results: [{ calc: 'pnl', params: {}, result: { rows: Array.from({ length: 70 }, (_, i) => ({ i, text: 'x'.repeat(1000) })) } }] };
+  assert.ok(writePrompt(ctx, big, { note: null }).includes('NOT shown anywhere yet'));
+  assert.ok(writePrompt(ctx, { ...big, file: { kind: 'sheet', show: true, rows: 70, tabs: [] } }, { note: null }).includes('all of them are in the file'));
+});
+
+// ---- the Writer signs the answer off (owner 2026-12-26: "if the answer is not correct or full it is its duty to tell the CEO for
+// completion or look back in the history to compose a full answer")
+await t('extractSignoff: the last-line marker is read and removed; a broken object still refuses', async () => {
+  assert.deepEqual(extractSignoff('תשובה\n[[incomplete: {"missing": "המכירות של אוקטובר", "need": "sales_summary לאוקטובר 2026, כל הסניפים"}]]'), { text: 'תשובה', incomplete: { missing: 'המכירות של אוקטובר', need: 'sales_summary לאוקטובר 2026, כל הסניפים' } });
+  assert.deepEqual(extractSignoff('תשובה\n[[incomplete: {broken]]\n[[file]]'), { text: 'תשובה\n[[file]]', incomplete: { missing: '{broken', need: null } });
+  assert.deepEqual(extractSignoff('תשובה שלמה'), { text: 'תשובה שלמה', incomplete: null });
+});
+
+await t('sign-off: the Writer finds a part missing → the CEO orders a completing task → it runs → the Writer writes the final answer', async () => {
+  const hub = teamHub({ question: 'כמה מכרנו בספטמבר ובאוקטובר?', results: [{ calc: 'employees', params: { month: '2026-09' }, result: { rows: [{ a: 1 }] } }] });
+  const ceoText = '{"clarify":null,"tasks":[{"id":1,"member":"analyst","task":"מכירות ספטמבר 2026","mode":"data"}],"note":null}';
+  const mergeText = (prompt) => (prompt.includes('refuses to sign the answer off') ? '{"drop":[],"next":[{"member":"analyst","task":"מכירות אוקטובר 2026","mode":"data"}],"note":"אוקטובר נוסף"}' : '{"drop":[],"next":[],"note":null}');
+  const writeText = (prompt) => (prompt.includes('<signoff>') ? 'ספטמבר 1 ₪, אוקטובר 1 ₪.' : 'ספטמבר 1 ₪.\n[[incomplete: {"missing": "המכירות של אוקטובר", "need": "מכירות אוקטובר 2026 מהאנליסט"}]]');
+  const team = fakeTeam({ ceoText, mergeText, planText: '{"calcs":[{"calc":"employees","params":{"month":"2026-09"}}]}', writeText });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.answered, true);
+  const steps = stepsOf(hub);
+  assert.deepEqual(steps.filter((x) => x === 'write').length, 2, 'the Writer wrote twice');
+  assert.ok(steps.includes('completion'), 'the CEO got the completion call');
+  assert.equal(steps.filter((x) => x === 'plan').length, 2, 'the completing task was planned');
+  const w = team.made['writer-analyst'];
+  assert.ok(w.calls[1].includes('<signoff>') && w.calls[1].includes('"missing":"המכירות של אוקטובר"') && w.calls[1].includes('"firstDraft":"ספטמבר 1 ₪."'), 'the second pass carries the sign-off block and the first draft');
+  assert.ok(w.calls[1].includes('"task":"מכירות אוקטובר 2026"') && w.calls[1].includes('<tasks>'), 'the second pass lists the added task');
+  const ceo = team.made.ceo;
+  assert.ok(ceo.calls.some((c) => c.includes('<writer>') && c.includes('"missing":"המכירות של אוקטובר"')), 'the CEO read what the Writer missed');
+  const a = answerPosted(hub);
+  assert.equal(a.answer, 'ספטמבר 1 ₪, אוקטובר 1 ₪.');
+  assert.deepEqual(a.meta.team.signoff, { missing: 'המכירות של אוקטובר', need: 'מכירות אוקטובר 2026 מהאנליסט', completed: true, tasks: 1 });
+  assert.equal(a.meta.team.rounds, 2);
+});
+
+await t('sign-off: the CEO has no task to add → the Writer\'s first answer stands without the marker, the gap is recorded', async () => {
+  const hub = teamHub({ question: 'כמה מכרנו בספטמבר ומה מזג האוויר?', results: [{ calc: 'employees', params: {}, result: { rows: [{ a: 1 }] } }] });
+  const ceoText = '{"clarify":null,"tasks":[{"id":1,"member":"analyst","task":"מכירות ספטמבר 2026","mode":"data"}],"note":null}';
+  const mergeText = (prompt) => (prompt.includes('refuses to sign the answer off') ? '{"drop":[],"next":[],"note":"אין מקור למזג אוויר"}' : '{"drop":[],"next":[],"note":null}');
+  const team = fakeTeam({ ceoText, mergeText, planText: '{"calcs":[{"calc":"employees","params":{}}]}', writeText: 'ספטמבר 1 ₪. למזג האוויר אין נתונים במערכת.\n[[incomplete: {"missing": "מזג האוויר", "need": "מקור חיצוני"}]]' });
+  await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  const steps = stepsOf(hub);
+  assert.deepEqual([steps.filter((x) => x === 'write').length, steps.includes('completion')], [1, true]);
+  const a = answerPosted(hub);
+  assert.equal(a.answer, 'ספטמבר 1 ₪. למזג האוויר אין נתונים במערכת.');
+  assert.deepEqual(a.meta.team.signoff, { missing: 'מזג האוויר', need: 'מקור חיצוני', completed: false, tasks: 0 });
+});
+
+await t('sign-off without a CEO (the word rules alone): the marker is only removed', async () => {
+  const hub = teamHub({ question: 'כמה עובדים יש?', results: [{ calc: 'employees', params: {}, result: { rows: [{ a: 1 }] } }] });
+  const team = fakeTeam({ planText: '{"calcs":[{"calc":"employees","params":{}}]}', writeText: '12 עובדים.\n[[incomplete: {"missing": "x", "need": "y"}]]' });
+  await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  const a = answerPosted(hub);
+  assert.equal(a.answer, '12 עובדים.');
+  assert.equal(a.meta.team.signoff, undefined);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

@@ -13,7 +13,7 @@ round, and sends the complete data to the Writer"):
 2. `GET …/:id/context` → the question, today, the user's locations/roles/shifts, the list of calculations, the chat history, the
    object in view (order list, staffing plan, inquiry) and the change formats.
 3. **The CEO's triage** (model, `team/ceo.js` `ceoSystemPrompt(access)` — the members THIS user may ask; `JOYA_CEO_MODEL`,
-   sonnet): the request against the history and the picker scope, the word rules' route (`lib/teamRouter.js`) as a hint → JSON
+   fable — the latest Fable, owner 2026-12-26; was sonnet): the request against the history and the picker scope, the word rules' route (`lib/teamRouter.js`) as a hint → JSON
    `{ clarify, tasks: [{ member, task, mode, depth, speciality, adviser }], note }`. A clarification is posted as the answer at once
    (`meta.team.mode` `clarify`, role `ceo`); the user's reply is the next question, and the CEO never clarifies twice in a row.
    A failed or unusable triage → one task from the word rules (the old route), so an answer always comes.
@@ -127,9 +127,29 @@ analyst's plan and write, the CPA's assessment (`answerOne` → `team.advisor(de
 "בהתייעצות עם רו"ח"; the adviser is dropped when the user may not ask the CPA. Eval the analyst alone: `node runner/scripts/eval.mjs
 --only=g-` (also `p-`, `s-`, `h-`), the route column shows the member.
 
+**The Writer's complete answer** (2026-12-26, owner: "the writer should have an extended Excel skill, be exposed to the chat history and
+compose a professional answer that addresses the request — the answers are sometimes partial and the user gets into an endless loop"):
+the hub's history is now the last 8 answered questions of 12 hours with the answers cut at 4,000 characters (`HISTORY_*` in `ai.js`);
+the planners still read the last 3 (`historyBlock(ctx, { last: 3 })`, no answers), the Writer all of them with the answers and who
+answered. `WRITER_RULES`: every part of the request answered (a missing part gets one line: what, why, how to get it); a repeated /
+sharpened question is answered with what the earlier answer lacked, never the same answer again; a list is complete up to 150 rows;
+beyond that, or when the user asked for a file / Excel / to share, the Writer ends with `[[file: {"title", "columns"}]]` and the
+runner (`extractFileRequest`) asks the hub `POST /joya/ai/runner/:id/file` (`ai.js` `fileForAnswer`: the request's calcs again in
+export mode → `createSheet` → `meta_json.file`); the chat shows the link as for a planned file; a failure adds one line to the
+answer; a file the plan made wins. The cut-rows note in `<results>` says "NOT shown anywhere yet" when no file exists (it used to
+say "in the file" even with no file).
+**The Writer signs the answer off** (same day, owner: "if the answer is not correct or full it is its duty to tell the CEO for
+completion or look back in the history"): when a part of the request has no data in the results but a member could bring it, the
+Writer ends its answer with `[[incomplete: {"missing", "need"}]]`; the runner (`extractSignoff`) calls the CEO with
+`completionPrompt` (ceo.js; step `completion`; same JSON as the merge), runs the tasks it orders (one completion round, at most 3
+tasks, `round` + 1) and calls the Writer again with `<signoff>` (what was missing, the added tasks, its first draft) — the second
+answer is final, any marker in it is ignored. No task from the CEO → the first answer stands (the Writer states the gap in it);
+no CEO → the marker is only removed. `meta.team.signoff { missing, need, completed, tasks }`. Tests `npm run test:runner` (47).
+
 **The CEO flow in short** (2026-12-05): triage → tasks (parallel, ≤ 1 min each) → merge (+ one more round at most) → Writer. Cost per
 simple question ≈ the old flow + the CEO's triage (~$0.01); a multi-member question pays each member's plan and one merge. Env:
-`JOYA_CEO_MODEL` (sonnet). The Haiku router (`team/router.js`) is no longer started by `index.js` (the CEO decides; the word rules
+`JOYA_CEO_MODEL` (fable since 2026-12-26, sonnet before) and `JOYA_WRITER_MODEL` (fable since 2026-12-26, before it the Writer ran on
+`JOYA_MODEL`); the CLI alias `fable` is the newest Fable model, so a new Fable release is taken up without a change. The Haiku router (`team/router.js`) is no longer started by `index.js` (the CEO decides; the word rules
 are its hint and fallback) — the file stays for the tests. Tests: `npm run test:runner` ("the CEO flow": clarification, the no-twice
 rule, two tasks + merge + Writer, a dropped task and a second round, every task failed, the CEO failed).
 

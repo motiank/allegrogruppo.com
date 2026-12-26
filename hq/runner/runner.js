@@ -9,7 +9,7 @@ import { routeByRules, normalizeRoute } from '../lib/teamRouter.js';
 import { roleAllowed, calcsFor, badgeOf, roleOf } from './team/roster.js';
 import { advicePrompt, formatOpinion } from './team/advisor.js';
 import { routerPrompt } from './team/router.js';
-import { ceoPrompt, normalizeTriage, taskFromRoute, mergePrompt, normalizeMerge, MAX_ROUNDS, TASK_TIMEOUT_MS } from './team/ceo.js';
+import { ceoPrompt, normalizeTriage, taskFromRoute, mergePrompt, normalizeMerge, completionPrompt, MAX_ROUNDS, TASK_TIMEOUT_MS } from './team/ceo.js';
 import { REQUEST_TYPES, toolLabel } from '../lib/requestMap.js';
 import { draftPrompt, normalizeDraft, documentTurns, DRAFT_TIMEOUT_MS } from './team/drafter.js';
 
@@ -17,15 +17,17 @@ const GM_ROUTE = { role: 'gm', mode: 'data', depth: null, speciality: null, advi
 
 const MAX_RESULT_CHARS = 60_000;
 
-// keep = rows per list when the result is big (60); a file answer that is not shown in the chat keeps only 10
-function trimResults(results, keep = 60) {
+// keep = rows per list when the result is big (60); a file answer that is not shown in the chat keeps only 10. hasFile: a file with
+// every row exists — else the cut rows are named as NOT given anywhere, so the Writer asks for the file instead of saying "in the file"
+// (owner 2026-12-26: partial answers sent the user into a loop)
+function trimResults(results, keep = 60, hasFile = true) {
   return results.map((r) => {
     // a calc that failed has no result (only `error`): nothing to trim — JSON.stringify(undefined) is undefined and
     // JSON.parse of that threw "Unexpected token u" and hid the calc's own error (owner 2026-12-04)
     if (r.result === undefined) return r;
     const s = JSON.stringify(r.result ?? null);
     if (s.length <= MAX_RESULT_CHARS && keep >= 60) return r;
-    return { ...r, result: JSON.parse(JSON.stringify(r.result, (k, v) => (Array.isArray(v) && v.length > keep ? [...v.slice(0, keep), `… ${v.length - keep} more rows (all of them are in the file)`] : v))) };
+    return { ...r, result: JSON.parse(JSON.stringify(r.result, (k, v) => (Array.isArray(v) && v.length > keep ? [...v.slice(0, keep), hasFile ? `… ${v.length - keep} more rows (all of them are in the file)` : `… ${v.length - keep} more rows NOT shown anywhere yet — ask for the file to give the user all of them`] : v))) };
   });
 }
 
@@ -47,11 +49,13 @@ export function rulesBlock(ctx) {
   return ['<team_rules>', ...rules.map((r) => `${r.id}. [${r.area || 'ALL'}] ${r.text}`), '</team_rules>'];
 }
 
-// The earlier questions of the same chat, oldest first. withAnswers: the writer also gets their (cut) answers.
-export function historyBlock(ctx, { withAnswers = false } = {}) {
-  const list = Array.isArray(ctx.history) ? ctx.history : [];
+// The earlier questions of the same chat, oldest first. withAnswers: the writer also gets their (cut) answers and who answered.
+// last: only the newest N (the planners read 3; the Writer reads the whole history the hub gives — owner 2026-12-26).
+export function historyBlock(ctx, { withAnswers = false, last = null } = {}) {
+  const all = Array.isArray(ctx.history) ? ctx.history : [];
+  const list = last && all.length > last ? all.slice(-last) : all;
   if (!list.length) return [];
-  const items = list.map((h) => ({ question: h.question, askedAt: h.askedAt, calcs: h.calcs || [], ...(withAnswers ? { answer: h.answer || '' } : {}) }));
+  const items = list.map((h) => ({ question: h.question, askedAt: h.askedAt, calcs: h.calcs || [], ...(withAnswers ? { answer: h.answer || '', ...(h.role ? { answeredBy: h.role } : {}) } : {}) }));
   return ['<history>', JSON.stringify(items), '</history>'];
 }
 
@@ -105,7 +109,7 @@ export function planPrompt(ctx, live = null) {
     // the CEO flow: request.question is the member's TASK (written by the CEO); the user's own words are here for the names and dates
     ...(task ? ['<task>', `${task.direct ? 'The user works on a legal document directly with you (the legal writer): request.question is their instruction for the document; plan only the calcs its facts need (usually none).' : `This is one task of the team's answer, given to you by the CEO. request.question is your task. The user's own question was: ${JSON.stringify(task.userQuestion)}`}${task.typeHint ? `\nThe CEO matched it to the request type "${task.typeHint.he}": ${task.typeHint.how}` : ''}${task.documentHead ? `\nThe current document (its start): ${JSON.stringify(task.documentHead)}` : ''}`, '</task>'] : []),
     ...rulesBlock(ctx),
-    ...(!live || live.first ? historyBlock(ctx) : []),
+    ...(!live || live.first ? historyBlock(ctx, { last: 3 }) : []),
     // a live session: the answer the user got for the previous message (the planner did not see it)
     ...(live?.previousAnswer ? ['<previous_answer>', cut(live.previousAnswer), '</previous_answer>'] : []),
     ...scopeBlock(ctx),
@@ -116,7 +120,7 @@ export function planPrompt(ctx, live = null) {
 }
 
 // tasks (the CEO flow): the team's tasks this answer is written from — member, task, the expert's assessment, a failure
-export function writePrompt(ctx, computed, plan, live = null, { tasks = null } = {}) {
+export function writePrompt(ctx, computed, plan, live = null, { tasks = null, signoff = null } = {}) {
   const parts = [
     `request.lang = ${ctx.request.lang}`,
     ...rulesBlock(ctx),
@@ -130,7 +134,7 @@ export function writePrompt(ctx, computed, plan, live = null, { tasks = null } =
     contextJson({ locations: ctx.locations, roles: ctx.roles, shifts: ctx.shifts, object: ctx.object }, live?.sent),
     '</context>',
     '<results>',
-    JSON.stringify(trimResults(computed.results || [], computed.file && !computed.file.show ? 10 : undefined)),
+    JSON.stringify(trimResults(computed.results || [], computed.file && !computed.file.show ? 10 : undefined, !!computed.file)),
     '</results>',
   ];
   if (computed.proposal) parts.push('<proposal>', JSON.stringify({ type: computed.proposal.type, op: computed.proposal.op, rule: computed.proposal.rule, before: computed.proposal.before, preview: computed.proposal.preview, text: computed.proposal.text, note: computed.proposal.note, company: computed.proposal.company, ops: computed.proposal.ops }), '</proposal>');
@@ -140,8 +144,50 @@ export function writePrompt(ctx, computed, plan, live = null, { tasks = null } =
   if (computed.fileError) parts.push('<file_error>', JSON.stringify(computed.fileError), '</file_error>');
   if (plan.note) parts.push(`planner note: ${plan.note}`);
   if (plan.ceoNote) parts.push('<ceo_note>', plan.ceoNote, '</ceo_note>');
+  // the second pass of the Writer (its sign-off, owner 2026-12-26): what it found missing, the tasks the CEO added for it, its first draft
+  if (signoff) parts.push('<signoff>', JSON.stringify({ missing: signoff.missing, need: signoff.need, addedTasks: signoff.added, firstDraft: cut(signoff.firstDraft || '', 6000) }), '</signoff>', 'This is your SECOND pass: the completion round you asked for ran (<signoff>.addedTasks; their results are in <results>, tagged). Write the FINAL answer now from everything — keep what was right in your first draft, add what came, and state in one plain line any part still missing and why. No [[incomplete]] line this time: you sign the answer off.');
   parts.push('Write the answer now (plain text, with a table only as the rules say).');
   return parts.join('\n');
+}
+
+/**
+ * The Writer's request for the complete file (owner 2026-12-26, the Writer's Excel skill): a last line `[[file: { "title", "columns" }]]`
+ * (or a bare `[[file]]`) in its answer. → { text: the answer without that line, file: { title, columns } | null }.
+ */
+/**
+ * The Writer's refusal to sign the answer off (owner 2026-12-26): a last line `[[incomplete: { "missing", "need" }]]` in its answer.
+ * → { text: the answer without that line, incomplete: { missing, need } | null }.
+ */
+// the text without the matched marker line (and the line break after it)
+const dropLine = (s, m) => (s.slice(0, m.index) + s.slice(m.index + m[0].length).replace(/^\n/, '')).replace(/\n{3,}/g, '\n\n').trim();
+
+export function extractSignoff(text) {
+  const s = String(text || '');
+  const m = /^[ \t]*\[\[\s*incomplete\s*(?::\s*([^\n]*?))?\s*\]\][ \t]*$/m.exec(s);
+  if (!m) return { text: s.trim(), incomplete: null };
+  let incomplete = { missing: null, need: null };
+  if (m[1]) {
+    try {
+      const j = JSON.parse(m[1]);
+      incomplete = { missing: typeof j.missing === 'string' ? j.missing.trim().slice(0, 600) || null : null, need: typeof j.need === 'string' ? j.need.trim().slice(0, 600) || null : null };
+    } catch { /* a broken object: the Writer still refused; the CEO reads what the marker had */ incomplete = { missing: m[1].slice(0, 600), need: null }; }
+  }
+  return { text: dropLine(s, m), incomplete };
+}
+
+export function extractFileRequest(text) {
+  const s = String(text || '');
+  const m = /^[ \t]*\[\[\s*file\s*(?::\s*([^\n]*?))?\s*\]\][ \t]*$/m.exec(s);
+  if (!m) return { text: s.trim(), file: null };
+  let file = { title: null, columns: null };
+  if (m[1]) {
+    try {
+      const j = JSON.parse(m[1]);
+      file = { title: typeof j.title === 'string' ? j.title.trim().slice(0, 80) || null : null, columns: Array.isArray(j.columns) ? j.columns.filter((c) => typeof c === 'string' && c.trim()).slice(0, 60) : null };
+    } catch { /* a broken object: the file is still asked for, named after the question */ }
+  }
+  if (file.columns && !file.columns.length) file.columns = null;
+  return { text: dropLine(s, m), file };
 }
 
 /** The plan as the hub takes it: only well-formed calculation entries, the rest null. */
@@ -308,37 +354,109 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
       const maxId = Math.max(0, ...outcomes.map((o) => o.task.id));
       tasks = (team.advisor ? merge.next : merge.next.map(dataOnly)).map((t, i) => ({ ...t, id: maxId + i + 1, round: round + 1 }));
     }
-    // 5. what goes to the writer: the kept tasks, their results (a result both brought once), the one proposal, the file
-    const kept = outcomes.filter((o) => !o.dropped);
-    // nothing at all came back: the request fails cleanly (the user can ask again) rather than an answer about nothing
-    if (kept.every((o) => o.error)) throw new Error(kept[0]?.error || 'no task answered');
-    const seen = new Set();
-    const allResults = [];
-    for (const o of kept) for (const r of o.computed?.results || []) {
-      const k = JSON.stringify([r.calc, r.params ?? null]);
-      if (seen.has(k)) continue;
-      seen.add(k);
-      allResults.push(kept.length > 1 ? { ...r, task: o.task.id } : r);
-    }
-    const pick = (f) => kept.map((o) => o.computed?.[f]).find(Boolean) || null;
-    const merged = { results: allResults, proposal: pick('proposal'), proposalError: pick('proposalError'), file: pick('file'), fileError: pick('fileError') };
-    const plan = { note: kept.map((o) => o.plan?.note).filter(Boolean).join(' | ') || null, ceoNote: note };
-    const single = kept.length === 1 ? kept[0] : null;
+    // 5. what goes to the writer: the kept tasks, their results (a result both brought once), the one proposal, the file.
+    //    The Writer SIGNS THE ANSWER OFF (owner 2026-12-26: "if the answer is not correct or full it is its duty to tell the CEO for
+    //    completion or look back in the history"): when its answer ends with [[incomplete: …]] and the CEO is there, the CEO orders the
+    //    completing tasks (one completion round at most), they run, and the Writer writes again with everything.
+    let kept;
+    let allResults;
+    let merged;
+    let plan;
+    let single = null;
     let text = '';
     let writerModel = null;
     let writerVersion = null;
-    if (single && single.task.mode === 'advice' && single.opinion && !single.error) {
-      text = single.opinion; // a pure explanation: the expert's own words, no writer
-    } else if (single && single.draft && !single.error) {
-      text = single.draft.reply || (single.document ? (l0(ctx) === 'en' ? 'The draft is ready — the links are below.' : 'הטיוטה מוכנה — הקישורים למטה.') : ''); // the legal writer's own reply: the document is in Drive, no Writer
-    } else {
+    let signoff = null;
+    const assemble = () => {
+      kept = outcomes.filter((o) => !o.dropped);
+      // nothing at all came back: the request fails cleanly (the user can ask again) rather than an answer about nothing
+      if (kept.every((o) => o.error)) throw new Error(kept[0]?.error || 'no task answered');
+      const seen = new Set();
+      allResults = [];
+      for (const o of kept) for (const r of o.computed?.results || []) {
+        const k = JSON.stringify([r.calc, r.params ?? null]);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        allResults.push(kept.length > 1 ? { ...r, task: o.task.id } : r);
+      }
+      const pick = (f) => kept.map((o) => o.computed?.[f]).find(Boolean) || null;
+      merged = { results: allResults, proposal: pick('proposal'), proposalError: pick('proposalError'), file: pick('file'), fileError: pick('fileError') };
+      plan = { note: kept.map((o) => o.plan?.note).filter(Boolean).join(' | ') || null, ceoNote: note };
+      single = kept.length === 1 ? kept[0] : null;
+    };
+    for (let pass = 1; ; pass++) {
+      assemble();
+      if (single && single.task.mode === 'advice' && single.opinion && !single.error) {
+        text = single.opinion; // a pure explanation: the expert's own words, no writer
+        break;
+      }
+      if (single && single.draft && !single.error) {
+        text = single.draft.reply || (single.document ? (l0(ctx) === 'en' ? 'The draft is ready — the links are below.' : 'הטיוטה מוכנה — הקישורים למטה.') : ''); // the legal writer's own reply: the document is in Drive, no Writer
+        break;
+      }
       const wr = team?.writerFor ? team.writerFor(kept.map((o) => o.task.member)) : writer;
       writerVersion = wr?.version ?? null;
       const t0 = Date.now();
-      const w = await wr.call(writePrompt(ctx, merged, plan, null, { tasks: kept.length > 1 || kept.some((o) => o.opinion || o.error) ? kept : null }));
+      const w = await wr.call(writePrompt(ctx, merged, plan, null, { tasks: kept.length > 1 || kept.some((o) => o.opinion || o.error) || signoff ? kept : null, signoff: pass > 1 ? signoff : null }));
       add('write', w, t0);
       writerModel = w.model ?? null;
-      text = String(w.text || '').trim();
+      const so = extractSignoff(w.text);
+      // the Writer refuses to sign off (first pass only, and only with a CEO): the completion round
+      if (so.incomplete && pass === 1 && team?.ceo) {
+        signoff = { missing: so.incomplete.missing, need: so.incomplete.need, firstDraft: extractFileRequest(so.text).text, added: [], completed: false };
+        const t1 = Date.now();
+        let more = { drop: [], next: [], note: null };
+        try {
+          round++;
+          const r = await withDeadline(team.ceo(access).call(completionPrompt({ ctx, round: round - 1, outcomes, missing: signoff.missing, need: signoff.need })), CEO_TIMEOUT_MS, 'the CEO');
+          add('completion', r, t1);
+          more = normalizeMerge(parseJsonObject(r.text), access, outcomes.map((o) => o.task.id));
+        } catch (e) {
+          log.error?.(`[joya] #${id} the CEO's completion failed, the Writer's first answer stands: ${e.message}`);
+        }
+        if (more.note) note = note ? `${note}\n${more.note}` : more.note;
+        const maxId = Math.max(0, ...outcomes.map((o) => o.task.id));
+        const next = (team.advisor ? more.next : more.next.map(dataOnly)).map((t, i) => ({ ...t, id: maxId + i + 1, round }));
+        if (!next.length) {
+          // nothing more can be brought: the first answer stands (the Writer stated the gap in it, as its rules say)
+          log.info?.(`[joya] #${id} the Writer found the answer incomplete (${signoff.missing}); the CEO had no task to add`);
+          text = so.text;
+          break;
+        }
+        for (const o of outcomes) if (more.drop.includes(o.task.id)) o.dropped = true;
+        const got = await Promise.all(next.map((task) => runTask({ id, ctx, hub, team, sessions, planner, task, round, steps, add, log, compute, used })));
+        outcomes.push(...got);
+        signoff.added = next.map((t) => ({ id: t.id, member: t.member, task: t.task }));
+        signoff.completed = true;
+        log.info?.(`[joya] #${id} the Writer found the answer incomplete (${signoff.missing}); the CEO added ${next.length} task${next.length === 1 ? '' : 's'}`);
+        continue;
+      }
+      text = so.text;
+      break;
+    }
+    if (writerModel) {
+      // the Writer asked for the complete file (its Excel skill, owner 2026-12-26): the hub runs the calcs again with every row and
+      // makes the Google Sheet; the chat shows it from meta.file. A file the plan already made wins; a failure is told in one line.
+      const fr = extractFileRequest(text);
+      text = fr.text;
+      if (fr.file && !merged.file) {
+        const t1 = Date.now();
+        let made;
+        try {
+          made = await hub.post(`/joya/ai/runner/${id}/file`, fr.file);
+        } catch (e) {
+          made = { fileError: { code: 'ERROR', message: e.message } };
+        }
+        if (made?.file) {
+          merged.file = made.file;
+          log.info?.(`[joya] #${id} the Writer's file: ${made.file.rows ?? '?'} rows in ${Date.now() - t1} ms`);
+        } else {
+          merged.fileError = made?.fileError || { code: 'ERROR', message: 'no file' };
+          const why = merged.fileError.message || merged.fileError.code;
+          text = `${text}\n${l0(ctx) === 'en' ? `The complete file could not be made (${why}); the rows above are what fits here.` : `לא ניתן היה ליצור את הקובץ המלא (${why}); השורות למעלה הן מה שנכנס כאן.`}`;
+          log.warn?.(`[joya] #${id} the Writer's file failed: ${why}`);
+        }
+      }
       // every assessment reaches the user, with its title and its closing line
       for (const o of kept) {
         if (!o.opinion) continue;
@@ -386,6 +504,7 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
       ...(kept.some((o) => o.task.type) ? { types: [...new Set(kept.map((o) => o.task.type).filter(Boolean))] } : {}),
       ...(direct ? { direct: true } : {}),
       ...(drafted ? { draft: { changed: !!(drafted.document && !drafted.document.unchanged), missing: drafted.draft.missing || [], ...(drafted.draftError ? { error: drafted.draftError } : {}) } } : {}),
+      ...(signoff ? { signoff: { missing: signoff.missing, need: signoff.need, completed: signoff.completed, tasks: signoff.added.length } } : {}),
     };
     const version = single && team?.models ? team.models(lead.member).version ?? instructionsVersion : instructionsVersion;
     await hub.post(`/joya/ai/runner/${id}/answer`, {

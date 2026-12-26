@@ -43,9 +43,12 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const MAX_CALCS = 6;
 // The chat's memory: the earlier questions of the same user in the same chat, so a short follow-up ("and last year?",
 // "only Raanana") keeps its period, restaurants and topic. Only recent answered ones; their answers are cut.
-export const HISTORY_MAX = 3;
-export const HISTORY_HOURS = 3;
-export const HISTORY_ANSWER_CHARS = 1200;
+// The chat history the runner gets (owner 2026-12-26: the Writer must know the chat, so a repeated or sharpened question gets the
+// complete answer instead of the same partial one): the last 8 answered questions of the last 12 hours, the answers cut at 4,000
+// characters (a table of ~40 rows survives). The planners still read only the last 3 (runner historyBlock last: 3); the Writer all of them.
+export const HISTORY_MAX = 8;
+export const HISTORY_HOURS = 12;
+export const HISTORY_ANSWER_CHARS = 4000;
 // A chat keeps its newest CHAT_KEEP questions (owner, 2026-11-04: "keep up to 100"); the client loads CHAT_PAGE at a time.
 export const CHAT_KEEP = 100;
 
@@ -1491,6 +1494,45 @@ export async function compute(id, { calcs = [], ops = null, whatIf = null, rule 
 
 const toOrderOp = (o) => (o.op === 'add' ? { op: 'add', ingredientId: o.ingredientId, name: o.name, qty: o.qty, unit: o.unit, note: o.note } : { op: o.op, lineId: o.lineId, qty: o.qty, note: o.note });
 const toStaffingOp = (o) => (o.op === 'add' ? { op: 'add', date: o.date, shiftCode: o.shiftCode, roleCode: o.roleCode, headcount: o.headcount, start: o.start, end: o.end, note: o.note } : { op: o.op, lineId: o.lineId, headcount: o.headcount, start: o.start, end: o.end, note: o.note });
+
+/**
+ * The complete file the WRITER asked for (owner 2026-12-26, the Writer's Excel skill: a list that does not fit the chat, or a request
+ * for a file / Excel / to share, when the planner made none): the request's calculations run again in export mode (every row),
+ * their rows go into a Google Sheet in the owner's Drive folder (services/sheets.js, like a planned file) and the file is kept in
+ * meta_json.file — answer() keeps it, the chat shows the link under the answer. → { file } or { fileError }.
+ */
+export async function fileForAnswer(id, { title = null, columns = null } = {}) {
+  const { r, access: user } = await requestAccess(id);
+  if (r.status !== 'THINKING') throw err('CONFLICT', 'request is not open');
+  const meta = parseJson(r.meta_json) || {};
+  if (meta.file) return { file: meta.file };
+  const scope = await scopeOf(user, r);
+  const access = scope?.locationIds.length ? { ...user, scopeIds: scope.locationIds } : user;
+  const seen = new Set();
+  const results = [];
+  for (const c of parseJson(r.calcs_json) || []) {
+    if (!c || !c.calc || c.error || !CALCS[c.calc] || !mayRun(user, c.calc)) continue;
+    const k = JSON.stringify([c.calc, c.params ?? {}]);
+    if (seen.has(k) || results.length >= MAX_CALCS) continue;
+    seen.add(k);
+    try {
+      results.push({ calc: c.calc, params: c.params || {}, result: await CALCS[c.calc].run(access, { ...(c.params || {}), export: true }) });
+    } catch (e) {
+      results.push({ calc: c.calc, params: c.params, error: e.message });
+    }
+  }
+  for (const x of results) if (x.result?.fixedFile) delete x.result.fixedFile;
+  let made = null;
+  let fileError = null;
+  try {
+    const cols = Array.isArray(columns) ? columns.filter((c) => typeof c === 'string').slice(0, 60) : null;
+    made = { ...(await createSheet({ title: typeof title === 'string' ? title.slice(0, 80) : null, question: r.question, lang: r.lang, today: todayLocal(), calcs: results.map((x) => ({ calc: x.calc, params: x.params })), columns: cols?.length ? cols : null }, results)), show: true, by: 'writer' };
+  } catch (e) {
+    fileError = { code: e.code || 'ERROR', message: e.message };
+  }
+  await q(`UPDATE joya_ai_requests SET meta_json=:m WHERE id=:id`, { m: JSON.stringify({ ...meta, ...(made ? { file: made } : {}), ...(fileError ? { fileError } : {}) }), id });
+  return made ? { file: made } : { fileError };
+}
 
 export async function answer(id, { answer: text, failed = false, error = null, meta = null }) {
   const r = await one(`SELECT * FROM joya_ai_requests WHERE id=:id`, { id });

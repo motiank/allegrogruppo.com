@@ -520,10 +520,23 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   a failure; `MAX_ROUNDS` 2) → the Writer (`runner/team/writer.js` `writerPromptFor(members)`: SHARED + `WRITER_RULES` + the members'
   WRITE parts, one TriageModel per set; `<tasks>`, results tagged by task, `<ceo_note>`); a single pure explanation skips the Writer;
   the runner appends a missing assessment title / closing line; all tasks failed → the request fails. `session.js` `withWriter: false`
-  (planner-only live sessions) + `setLastAnswer`. `index.js`: `ceo(access)` per allowed-member set (`JOYA_CEO_MODEL`, sonnet, thinking
+  (planner-only live sessions) + `setLastAnswer`. `index.js`: `ceo(access)` per allowed-member set (`JOYA_CEO_MODEL`, fable since 2026-12-26 — sonnet before, thinking
   off), `writerFor(members)`, no Haiku router. Badge: the member, or "מנכ"ל עם אנליסט/ית, רו"ח"; modes `clarify`; steps `ceo` / `merge`
   on the team card; the team map text and drawing show the flow. Live check of the triage 2026-12-05: 5 of 5 sensible (see
   `runner/README.md`). Tests `npm run test:runner` (34). Needs an hq build + `joya-hq` (compute) + `joya-runner` restart.
+- **The Writer's complete answer + its Excel skill** (2026-12-26, owner: "the writer should have an extended Excel skill, be exposed
+  to the chat history and compose a professional answer that addresses the user request; partial answers send the user into an
+  endless loop"): `runner/team/writer.js` `WRITER_RULES` (address every part of the request, the history as memory — a repeated
+  question gets what the earlier answer lacked, never the same answer again —, complete lists up to 150 rows, the professional form);
+  the Writer may end its answer with `[[file: {"title", "columns"}]]` → the runner asks the hub `POST /joya/ai/runner/:id/file`
+  (`ai.js` `fileForAnswer`: the request's calcs run again in export mode, `createSheet`, kept in `meta_json.file`, shown by `SheetFile`
+  like a planned file; a failure adds one line to the answer). The hub's history = the last 8 questions of 12 hours, answers cut at
+  4,000 chars (`HISTORY_*`); the planners read the last 3. **The Writer signs the answer off** (same day, owner: "if the answer is
+  not correct or full it is its duty to tell the CEO for completion or look back in the history"): a part of the request with no
+  data that a member could bring → the Writer ends with `[[incomplete: {"missing", "need"}]]` → the CEO's `completionPrompt`
+  (`team/ceo.js`, step `completion`) orders the completing tasks (one round, ≤ 3) → the Writer writes again with `<signoff>` (its
+  first draft, the added tasks); `meta.team.signoff`. `runner/README.md` → "The Writer's complete answer". Deploy: pull,
+  hq build (the team map text), `joya-hq` + `joya-runner` restarted.
 - **One chat** (2026-12-05, owner: "remove all the sections and have only one: chat; whenever we are not on the chat show a floating chat
   icon that moves us to chat; delete all history of the other chats on production"): the main menu is `/chat` (every user, the accountant
   too) + the Tools submenu; `client/pages/Area.js` `AREAS = { chat: { id: 8 } }` (5 suggestions + 6 for the chain admin, `team.*.js`

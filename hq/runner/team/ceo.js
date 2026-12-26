@@ -152,8 +152,9 @@ export function taskFromRoute(route, question) {
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n)} …` : s);
 
 /** The merge message after a round: what every task brought; the CEO drops duplicates and may order one more round. */
-export function mergePrompt({ ctx, round, outcomes, remainingRounds }) {
-  const summary = outcomes.map((o) => ({
+/** The outcomes of the rounds so far, as the CEO reads them (the merge and the completion prompts). */
+function outcomeSummary(outcomes) {
+  return outcomes.map((o) => ({
     id: o.task.id,
     member: o.task.member,
     task: o.task.task,
@@ -163,6 +164,10 @@ export function mergePrompt({ ctx, round, outcomes, remainingRounds }) {
     opinion: o.opinion ? cut(o.opinion, 800) : null,
     proposal: o.computed?.proposal ? o.computed.proposal.type : null,
   }));
+}
+
+export function mergePrompt({ ctx, round, outcomes, remainingRounds }) {
+  const summary = outcomeSummary(outcomes);
   return [
     `Round ${round} is done. Decide what goes to the Writer and whether one more round is needed (${remainingRounds} more round${remainingRounds === 1 ? '' : 's'} possible). Reply with the JSON object only:`,
     '{ "drop": [task ids whose data duplicates another task\'s or does not serve the request], "next": [ new tasks, same shape as before, at most 3 — ONLY when the request cannot be answered well without them: a number the user asked for that no task brought and another member can give, a failed task worth one retry with better dates or names, a part of the request nobody covered ], "note": "one or two lines for the Writer: what to lead with, what to leave out, what is missing and why" }',
@@ -172,6 +177,27 @@ export function mergePrompt({ ctx, round, outcomes, remainingRounds }) {
     '</request>',
     '<outcomes>',
     JSON.stringify(summary),
+    '</outcomes>',
+  ].join('\n');
+}
+
+/**
+ * The completion round (owner 2026-12-26: "the Writer signs the answer off — if the answer is not correct or full it is its duty to
+ * tell the CEO for completion"): the Writer found that something the user asked for is not in the results; the CEO orders the tasks
+ * that bring it (or none, with the reason). Same JSON as the merge; the runner runs the tasks and the Writer writes again.
+ */
+export function completionPrompt({ ctx, round, outcomes, missing, need }) {
+  return [
+    `Round ${round} is done, and the WRITER refuses to sign the answer off: something the user asked for is not in the results (<writer>: what is missing and what would bring it). Order the tasks that bring it — same shape as before, at most 3, to the members that have that data: another period or place, a calculation nobody ran, a failed task worth one retry with better dates or names. When no member can bring it (no source has it), give no task and say why in the note. Reply with the JSON object only:`,
+    '{ "drop": [task ids whose data does not serve the request], "next": [ the completing tasks, at most 3 ], "note": "one or two lines for the Writer: what the new tasks bring, or why the gap cannot be filled" }',
+    '<writer>',
+    JSON.stringify({ missing: cut(String(missing || ''), 600), need: cut(String(need || ''), 600) }),
+    '</writer>',
+    '<request>',
+    JSON.stringify({ question: ctx.request?.question, today: ctx.today }),
+    '</request>',
+    '<outcomes>',
+    JSON.stringify(outcomeSummary(outcomes)),
     '</outcomes>',
   ].join('\n');
 }

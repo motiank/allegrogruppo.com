@@ -522,6 +522,15 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   agent"): every chat request = CEO triage (Sonnet; a clarification is answered at once) → tasks per member in parallel (≤ 60 s each,
   the computes merged on the request) → the CEO's merge and at most one more round → the Writer. `hq/runner/team/ceo.js`, `writer.js`,
   `hq/runner/runner.js`; `JOYA_CEO_MODEL` (sonnet) replaces the Haiku router. Details `hq/CLAUDE.md` → "The CEO flow". No admin change.
+  **The CEO and the Writer on Fable** (2026-12-26, owner: "upgrade the CEO and Writer models to be fable latest"): `JOYA_CEO_MODEL` and the
+  new `JOYA_WRITER_MODEL` default to the CLI alias `fable` (= the newest Fable model, `claude-fable-5-2` that day; checked through the
+  CLI locally and as root on the droplet); the members' planners stay on Sonnet, the assessments and the legal drafts on Opus. The team
+  map, the drawing's strings and the runner README name it. Deploy: pull, hq build, `joya-runner` restart (`joya-hq` too for the map text).
+  **The Writer's complete answer** (same day, owner: "an extended Excel skill, exposed to the chat history, composes the best answer —
+  partial answers sent the user into an endless loop"): the Writer reads the last 8 questions with their answers, must answer every
+  part of the request and never repeat a partial answer, and can ask the hub for a Google Sheet of every row (`[[file: …]]` →
+  `POST /joya/ai/runner/:id/file`, `hq/src/services/ai.js` `fileForAnswer`). The Writer signs the answer off: a part a member could
+  still bring → `[[incomplete: …]]` → the CEO's completion round → the Writer writes again. `hq/CLAUDE.md`. Deploy: pull, hq build, `joya-hq` + `joya-runner`.
 - **One chat in Joya HQ** (2026-12-05, owner: "remove all the sections and have only one: chat; a floating chat icon elsewhere; delete all
   history of the other chats on production"): the main menu = צ׳אט (`/chat`, every user, area 8) + Tools; the old area routes redirect;
   a floating chat button on every other page; the server accepts area 8 only. The 311 requests of areas 1–7 were exported to

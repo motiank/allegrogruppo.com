@@ -12,7 +12,9 @@
  * Env (names only):
  *   JOYA_HQ_URL        joya-hq API base (default http://<JOYA_HQ_HOST>:<JOYA_HQ_PORT>/api = http://127.0.0.1:4300/api)
  *   JOYA_API_KEY       machine key (X-Joya-Key); with none, joya-hq accepts loopback only
- *   JOYA_MODEL         sonnet — the data work (plan + write) of every team member
+ *   JOYA_MODEL         sonnet — the data work (the members' planners) and the explanation step
+ *   JOYA_CEO_MODEL     fable — the CEO's triage and merge (the latest Fable, owner 2026-12-26; was sonnet)
+ *   JOYA_WRITER_MODEL  fable — the Writer's answer (owner 2026-12-26; was JOYA_MODEL)
  *   JOYA_ROUTER_MODEL  haiku — the member router, only when the pure rules (lib/teamRouter.js) give nothing
  *   JOYA_ADVICE_MODEL  opus — the expert's opinion step for an assessment; JOYA_EXPLAIN_MODEL (sonnet) for an explanation
  *   JOYA_DRAFT_MODEL   opus — the legal writer's document (the best model, owner 2026-12-05); thinking on
@@ -45,7 +47,9 @@ const cfg = {
   hubUrl: (env.JOYA_HQ_URL ?? `http://${env.JOYA_HQ_HOST || '127.0.0.1'}:${env.JOYA_HQ_PORT || env.PORT || 4300}/api`).replace(/\/$/, ''),
   apiKey: env.JOYA_API_KEY || null,
   model: env.JOYA_MODEL ?? 'sonnet',
-  ceoModel: env.JOYA_CEO_MODEL ?? env.JOYA_MODEL ?? 'sonnet',
+  // the CEO and the Writer run on the latest Fable (owner 2026-12-26): the CLI alias 'fable' = the newest Fable model
+  ceoModel: env.JOYA_CEO_MODEL ?? 'fable',
+  writerModel: env.JOYA_WRITER_MODEL ?? 'fable',
   adviceModel: env.JOYA_ADVICE_MODEL ?? 'opus',
   draftModel: env.JOYA_DRAFT_MODEL ?? env.JOYA_ADVICE_MODEL ?? 'opus',
   explainModel: env.JOYA_EXPLAIN_MODEL ?? env.JOYA_MODEL ?? 'sonnet',
@@ -95,7 +99,7 @@ const writers = new Map();
 const writerFor = (list) => {
   const w = writerPromptFor(list);
   if (!writers.has(w.key)) {
-    const m = new TriageModel({ model: cfg.model, workDir: path.join(cfg.stateDir, `write-${w.key.replace(/,/g, '+')}`), systemPrompt: w.prompt, timeoutMs: 150_000 });
+    const m = new TriageModel({ model: cfg.writerModel, workDir: path.join(cfg.stateDir, `write-${w.key.replace(/,/g, '+')}`), systemPrompt: w.prompt, timeoutMs: 150_000 });
     m.version = w.version;
     writers.set(w.key, m);
   }
@@ -156,7 +160,7 @@ async function tick() {
   }
 }
 
-log.info(`Joya HQ runner: service ${cfg.hubUrl}, model ${cfg.model} (CEO ${cfg.ceoModel}, opinions ${cfg.adviceModel} / ${cfg.explainModel}, legal drafts ${cfg.draftModel}, writer ${cfg.model} ${writer.version}), team ${Object.keys(ROLES).join(', ')}, GM ${INSTRUCTIONS_VERSION}, poll ${cfg.pollMs} ms, live sessions ${cfg.liveSessions}${cfg.apiKey ? '' : ' (no JOYA_API_KEY: loopback only)'}`);
+log.info(`Joya HQ runner: service ${cfg.hubUrl}, model ${cfg.model} (CEO ${cfg.ceoModel}, opinions ${cfg.adviceModel} / ${cfg.explainModel}, legal drafts ${cfg.draftModel}, writer ${cfg.writerModel} ${writer.version}), team ${Object.keys(ROLES).join(', ')}, GM ${INSTRUCTIONS_VERSION}, poll ${cfg.pollMs} ms, live sessions ${cfg.liveSessions}${cfg.apiKey ? '' : ' (no JOYA_API_KEY: loopback only)'}`);
 tick();
 setInterval(tick, cfg.pollMs);
 // free the memory of the idle sessions even when no question comes
