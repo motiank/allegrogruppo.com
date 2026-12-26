@@ -90,7 +90,9 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   to find the pairs among 402 supplier invoices by eye): admin Finance API `GET /finance/invoices/duplicates` (one row per document =
   party account + number + amount, `count`, `extra`; `all=1` every document; `dateField=entryDate`) → calc `invoice_duplicates`
   (`src/services/finance.js`), planner rule "חשבוניות שהוזנו כפול" → it alone; `vat_input` carries `duplicates` as a second warning.
-  README → "Invoices entered more than once". Deploy: pull, `allegro-admin` restart (no root build), `joya-hq` + `joya-runner` restart.
+  README → "Invoices entered more than once". Deployed 2026-12-26 (`79f5991`: pull, `allegro-admin`, `joya-hq` + `joya-runner` restarted, no
+  build). On production, October 2026 by the invoice date: 30 documents entered more than once (keyed in on 16–18 November); by the entry
+  date (keyed in during October) only 3 — so "הוזנו באוקטובר" is read as October's invoices, `dateField=entryDate` only when asked.
 - **The input VAT** (2026-12-26, owner: "support creation of input VAT (detailed and non detailed): all the expenses from Hashavshevet,
   compared with the invoices archive; notify me about the invoices that are in the archive and not in Hashavshevet; then show the
   report"; calc `vat_input`, chain admin): the books' supplier invoices of the month by expense group (detailed: also per supplier;

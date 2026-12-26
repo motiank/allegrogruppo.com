@@ -180,9 +180,11 @@ export const plan = `- The books (Hashavshevet, the accountant's bookkeeping; fi
     invoices themselves). It reads the books, the archive comparison and the posted VAT by itself — never add
     supplier_invoices, invoice_tracking or vat_summary to it.
   · "חשבוניות שהוזנו כפול / פעמיים / כפולות", "כפילויות בהזנה", "הוזנו יותר מפעם אחת", "entered twice", "duplicate invoices",
-    "כמה מע"מ תשומות נדרש כפול" → invoice_duplicates ALONE (from, to = the period asked; "הוזנו באוקטובר" = the entry month →
-    dateField entryDate with 2026-10-01..2026-10-31; "כל החשבוניות עם מספר הפעמים" → all true; side customer only for
-    customer invoices). The books' API counts — never supplier_invoices + exceptions for this (that is what timed out).
+    "כמה מע"מ תשומות נדרש כפול" → invoice_duplicates ALONE (from, to = the month asked BY THE INVOICE DATE — "הוזנו באוקטובר"
+    means October's invoices, the VAT period: 2026-10-01..2026-10-31 with no dateField; October's invoices were keyed in
+    during November, so dateField entryDate ONLY when the user says "לפי תאריך הזנה" / "נקלדו ב…" / "keyed in"; "כל
+    החשבוניות עם מספר הפעמים" → all true; side customer only for customer invoices). The books' API counts — never
+    supplier_invoices + exceptions for this (that is what timed out).
   · "מע"מ בספרים", "מע"מ עסקאות", "כמה מע"מ לשלם לפי הספרים", "874", "דוח 874", "VAT in the books" → vat_summary (from, to
     whole months; issues true for 874 / "דוח 874"). "הכנסות למע"מ" / "דוח מע"מ" from the register → vat_report.
   · "ניכוי במקור", "אישור ניכוי מס", "אישורים שפגים", "withholding", "tax certificates" → withholding (expiring = N when
