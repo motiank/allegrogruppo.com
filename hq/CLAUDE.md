@@ -93,7 +93,10 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   writing" progress) and a hard one (7 min → the same short answer, `meta.timedOut`). `runner/README.md` → "Progress and the stop
   button". Deployed 2026-12-26 (`ef9348e`, with the VAT report and the several-months support: pull, hq build, `joya-hq` + `joya-runner`
   restarted; build `ef9348e-202612261118`). The two hub routes (progress, halt) were not exercised against the database before the
-  deploy — the first long question with a click on עצור is the live check.
+  deploy — the first long question with a click on עצור is the live check. **Fix** (same day, owner: "I clicked halt and nothing
+  happens"): the hub's compute / file / document steps rewrote the whole meta at their end and erased the stop pressed during them —
+  every meta write is now a `JSON_MERGE_PATCH` (`patchMeta` in `ai.js`); the runner's computation is interruptible (`abortable`), the
+  assessment and the legal draft take the signal, and a stopped task ends the run instead of counting as a failed task.
 - **Invoices entered more than once** (2026-12-26, owner: "an API that pulls the invoices distinct and non-distinct from Hashavshevet with
   the count — so we know which invoice was inserted more than once and how many times"; after request #512 timed out: the Writer tried
   to find the pairs among 402 supplier invoices by eye): admin Finance API `GET /finance/invoices/duplicates` (one row per document =

@@ -242,6 +242,16 @@ export async function decideRoute(ctx, team = null) {
 }
 
 /** A promise with a time limit: the model may go on, the request does not wait for it (owner 2026-12-05: "no more than 1 minute"). */
+/** The promise fails with HALTED the moment the user's stop arrives (a computation in the hub cannot be killed, but the run moves on). */
+function abortable(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(haltedError());
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(haltedError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
 function withDeadline(promise, ms, what) {
   let timer;
   const limit = new Promise((_, reject) => {
@@ -646,13 +656,14 @@ async function runTask({ id, ctx, hub, team, sessions, planner, task, round, ste
     // a slow calculation (the VAT reports: three sources per month over the period, owner 2026-12-26 "a report over several months")
     // gets more than the minute — the chat shows the progress meanwhile
     if ((plan.calcs || []).some((c) => SLOW_CALCS.has(c.calc))) deadline = Math.max(deadline, started + SLOW_TASK_TIMEOUT_MS);
-    out.computed = await withDeadline(compute({ calcs: plan.calcs, ops: plan.ops, whatIf: plan.whatIf, draft: plan.draft, rule: plan.rule, payments: plan.payments, file: plan.file }), left(), 'the computation');
+    if (signal?.aborted) throw haltedError(); // the stop arrived during the plan: no computation is started
+    out.computed = await withDeadline(abortable(compute({ calcs: plan.calcs, ops: plan.ops, whatIf: plan.whatIf, draft: plan.draft, rule: plan.rule, payments: plan.payments, file: plan.file }), signal), left(), 'the computation');
     if (task.mode !== 'data' && team?.advisor) {
       const depth = team.adviceAllowed?.(ctx) === false ? 'explain' : task.depth; // past the daily cap the opinion runs on the cheaper model
       out.advRole = task.adviser || member; // the CPA writes the assessment on the analyst's data when the task says so
       const adv = team.advisor(depth, out.advRole, task.speciality);
       const t0 = Date.now();
-      const a = await withDeadline(adv.call(advicePrompt({ ctx: rctx, scopeLine: scopeLine(ctx), results: out.computed.results || [], dataAnswer: null, route: { ...task, depth } })), left(), `${out.advRole}'s assessment`);
+      const a = await withDeadline(adv.call(advicePrompt({ ctx: rctx, scopeLine: scopeLine(ctx), results: out.computed.results || [], dataAnswer: null, route: { ...task, depth } }), { signal }), left(), `${out.advRole}'s assessment`);
       add('advice', a, t0, { member: out.advRole });
       out.opinion = formatOpinion(out.advRole, a.text, ctx.request.lang);
       out.capped = depth !== task.depth;
@@ -661,7 +672,7 @@ async function runTask({ id, ctx, hub, team, sessions, planner, task, round, ste
     if (drafting) {
       const t0 = Date.now();
       const current = task.direct && doc?.text ? { title: doc.title, text: doc.text, version: doc.version } : null;
-      const d = await withDeadline(team.drafter().call(draftPrompt({ ctx: rctx, scopeLine: scopeLine(ctx), results: out.computed.results || [], document: current, turns: task.direct ? documentTurns(ctx.history, doc?.id) : [] })), left(), "the legal writer");
+      const d = await withDeadline(team.drafter().call(draftPrompt({ ctx: rctx, scopeLine: scopeLine(ctx), results: out.computed.results || [], document: current, turns: task.direct ? documentTurns(ctx.history, doc?.id) : [] }), { signal }), left(), "the legal writer");
       add('draft', d, t0, { member });
       out.draft = normalizeDraft(parseJsonObject(d.text), { lang: ctx.request.lang, fallbackTitle: doc?.title || null });
       if (out.draft.document) {
@@ -695,6 +706,7 @@ async function runTask({ id, ctx, hub, team, sessions, planner, task, round, ste
       });
     }
   } catch (e) {
+    if (e.code === 'HALTED') throw e; // the user's stop ends the whole run, it is not this task's failure
     out.error = e.message;
     log.error?.(`[joya] #${id} task ${task.id} (${member}) failed: ${e.message}`);
   }

@@ -763,7 +763,8 @@ await t('stop: the hub says halt on a progress report — the run stops at the n
   assert.equal(out.stopped, 'HALTED');
   const a = answerPosted(hub);
   assert.equal(a.failed, undefined);
-  assert.match(a.answer, /^הופסק לבקשתך אחרי \d+ שניות\.\nבוצע: המנכ"ל חילק משימה אחת · חשב\/ת שכר: חישוב אחד בוצע\nלא בוצע: /);
+  assert.match(a.answer, /^הופסק לבקשתך אחרי \d+ שניות\.\nבוצע: המנכ"ל חילק משימה אחת\nלא בוצע: חשב\/ת שכר עובד\/ים · /); // stopped during the task: its computation never ran
+  assert.ok(!hub.calls.some((c) => c[1].endsWith('/compute')), 'no computation after the stop');
   assert.equal(a.meta.halted, true);
   assert.equal(a.meta.progress.stage, 'tasks');
   assert.ok(!Object.values(team.made).some((m) => m.name?.startsWith('writer-') && m.calls.length), 'the Writer was not called');

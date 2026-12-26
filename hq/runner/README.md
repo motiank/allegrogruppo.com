@@ -90,6 +90,11 @@ state, with the halt button part of the progress notification."
   the next report (within 10 s), aborts an `AbortController`: a running model process is killed (`TriageModel.call` / `LiveModel.call`
   take `{ signal }`, error code `HALTED`), the next stage check throws, and the catch posts a **short answer** — "הופסק לבקשתך אחרי N
   שניות. בוצע: … לא בוצע: …" — as ANSWERED with `meta.halted`, never a failure. The calcs already computed stay on the request.
+- **The stop reaches everything.** A running model call (the Writer, a planner, an assessment, the legal draft) is killed through
+  the signal; a computation in the hub cannot be killed, but the run moves on at once (`abortable`) and the computation's late
+  result is only stored. The hub writes the progress, the stop, a file and a document as JSON merge patches (`patchMeta`,
+  `JSON_MERGE_PATCH`) — the first version rewrote the whole meta at the end of a long computation and erased the stop pressed
+  during it, so the button did nothing (owner, 2026-12-26).
 - **Soft and hard limits.** `TriageModel` has `timeoutMs` (soft) and `hardTimeoutMs`: at the soft limit the call goes on and
   `onSlow` is told (the runner reports "the Writer is still writing (N s)"); at the hard limit it fails with code `TIMEOUT`, and the
   runner answers the same short way ("הכותב/ת לא סיים/ה את התשובה בזמן"), with `meta.timedOut`. The Writer: 150 s soft, 7 minutes

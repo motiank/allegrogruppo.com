@@ -1122,7 +1122,7 @@ export async function saveDocument(id, { title, markdown, member = 'drafter' }) 
   const key = meta.direct?.documentOf ?? r.id;
   const made = await upsertDriveDoc({ key, id: prev?.id || null, title: String(title || prev?.title || 'מסמך משפטי').slice(0, 160), markdown: String(markdown) });
   const document = { id: made.id, url: made.url, name: made.name, title: made.title, version: made.created ? 1 : (Number(prev?.version) || 0) + 1, updatedAt: new Date().toISOString(), member, chars: String(markdown).length };
-  await q(`UPDATE joya_ai_requests SET meta_json=:m WHERE id=:id`, { m: JSON.stringify({ ...meta, document }), id });
+  await patchMeta(id, { document });
   return document;
 }
 
@@ -1230,6 +1230,15 @@ export async function discardProposal(access, id) {
   return getRequest(access, id);
 }
 
+/**
+ * Adds keys to meta_json without touching the rest (JSON_MERGE_PATCH). The runner's progress, the user's stop, a file or a document are
+ * written while a long step (a computation, a Drive file) still holds the meta it read at its start — a whole-object write at its end
+ * erased them, so the stop button did nothing during a long computation (owner 2026-12-26). A null value in the patch removes that key.
+ */
+async function patchMeta(id, patch, { thinkingOnly = false, touchClaim = false } = {}) {
+  return q(`UPDATE joya_ai_requests SET meta_json = JSON_MERGE_PATCH(COALESCE(meta_json, JSON_OBJECT()), CAST(:p AS JSON))${touchClaim ? ', claimed_at=NOW()' : ''} WHERE id=:id${thinkingOnly ? " AND status='THINKING'" : ''}`, { p: JSON.stringify(patch), id });
+}
+
 // A request is stale when nothing happened for THINKING_TIMEOUT_MS: the runner's progress reports refresh claimed_at (owner 2026-12-26:
 // a long answer goes on with progress in the chat instead of failing), so only a request the runner stopped reporting on fails here.
 export async function failStale() {
@@ -1248,8 +1257,8 @@ export async function progress(id, { stage = null, done = [], left = [], note = 
   if (r.status !== 'THINKING') return { halt: false, status: r.status };
   const meta = parseJson(r.meta_json) || {};
   const lines = (v) => (Array.isArray(v) ? v : []).slice(0, 20).map((x) => String(x).slice(0, 200));
-  meta.progress = { at: new Date().toISOString(), stage: stage == null ? null : String(stage).slice(0, 40), done: lines(done), left: lines(left), note: note ? String(note).slice(0, 300) : null, elapsedMs: elapsedMs == null ? null : Number(elapsedMs) || 0 };
-  await q(`UPDATE joya_ai_requests SET meta_json=:m, claimed_at=NOW() WHERE id=:id AND status='THINKING'`, { m: JSON.stringify(meta), id });
+  const progress = { at: new Date().toISOString(), stage: stage == null ? null : String(stage).slice(0, 40), done: lines(done), left: lines(left), note: note ? String(note).slice(0, 300) : null, elapsedMs: elapsedMs == null ? null : Number(elapsedMs) || 0 };
+  await patchMeta(id, { progress }, { thinkingOnly: true, touchClaim: true });
   return { halt: Boolean(meta.halt) };
 }
 
@@ -1259,10 +1268,7 @@ export async function haltRequest(access, id) {
   if (!r || r.username !== access.username) throw err('NOT_FOUND', 'not found');
   if (r.status === 'THINKING') {
     const meta = parseJson(r.meta_json) || {};
-    if (!meta.halt) {
-      meta.halt = { at: new Date().toISOString(), by: access.username };
-      await q(`UPDATE joya_ai_requests SET meta_json=:m WHERE id=:id AND status='THINKING'`, { m: JSON.stringify(meta), id });
-    }
+    if (!meta.halt) await patchMeta(id, { halt: { at: new Date().toISOString(), by: access.username } }, { thinkingOnly: true });
   }
   return getRequest(access, id);
 }
@@ -1571,11 +1577,12 @@ export async function compute(id, { calcs = [], ops = null, whatIf = null, rule 
     proposalError = { code: 'ONE_PROPOSAL', message: 'another task of this answer already proposed a change; this one was not kept' };
     proposal = null;
   }
-  await q(`UPDATE joya_ai_requests SET calcs_json=:c, proposal_json=:p, proposal_status=:s, meta_json=:m WHERE id=:id`, {
+  // the meta is PATCHED, not rewritten: the progress and the user's stop written during the calculation stay (owner 2026-12-26)
+  await q(`UPDATE joya_ai_requests SET calcs_json=:c, proposal_json=:p, proposal_status=:s, meta_json = JSON_MERGE_PATCH(COALESCE(meta_json, JSON_OBJECT()), CAST(:m AS JSON)) WHERE id=:id`, {
     c: JSON.stringify([...prevResults, ...results]),
     p: prevProposal ? prevProposal : proposal ? JSON.stringify(proposal) : null,
     s: prevProposal ? r.proposal_status : proposal ? 'PENDING' : null,
-    m: JSON.stringify({ ...meta, ...(made ? { file: made } : {}), ...(fileError ? { fileError } : {}) }),
+    m: JSON.stringify({ ...(made ? { file: made } : {}), ...(fileError ? { fileError } : {}) }),
     id,
   });
   // a result field named pageOnly (the matched pairs of a statement compare, 2026-12-02) stays in calcs_json for its page
@@ -1621,7 +1628,7 @@ export async function fileForAnswer(id, { title = null, columns = null } = {}) {
   } catch (e) {
     fileError = { code: e.code || 'ERROR', message: e.message };
   }
-  await q(`UPDATE joya_ai_requests SET meta_json=:m WHERE id=:id`, { m: JSON.stringify({ ...meta, ...(made ? { file: made } : {}), ...(fileError ? { fileError } : {}) }), id });
+  await patchMeta(id, { ...(made ? { file: made } : {}), ...(fileError ? { fileError } : {}) });
   return made ? { file: made } : { fileError };
 }
 
