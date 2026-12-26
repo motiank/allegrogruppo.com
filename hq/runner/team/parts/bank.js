@@ -84,7 +84,11 @@ export const write = `- Credit card in Beecomm = creditCards (VISA, Mastercard, 
   total row; then one line with the VAT inside the total (income.vat) and the amount before VAT (income.beforeVat).
   Several months or companies: one row per company and month in the first table, and the total[] rows. DETAILED answer
   (detail true): the same two tables, and the first one also shows every card brand (beecomm.brands) and חבר in full
-  (beecomm.hever), the 20% (heverDeduction) and after the 20% (heverCounted). NEVER an invoice-by-invoice table — not in
+  (beecomm.hever), the 20% (heverDeduction) and after the 20% (heverCounted), and Wolt in three lines (owner 2026-12-26: "see
+  the Wolt as it comes from Beecomm and from the invoices — the deduction of Wolt"): וולט לפי Beecomm (wolt.beecomm.amount —
+  the sales in the Z, gross), וולט לפי חשבוניות (wolt.total; how many), ניכוי וולט (wolt.deduction and deductionPct); only
+  the invoices' amount is in the total — say so. wolt.deduction null = nothing to compare (no Wolt payments in Beecomm, or
+  the Beecomm amount itself stands in as the Wolt line). NEVER an invoice-by-invoice table — not in
   the regular answer, not in the detailed one; the invoice rows (books.customers[].invoices, wolt.invoices) exist only
   when the user asked for the invoices themselves (invoices true), and then they go to the file, with the two tables in
   the chat. Always: name the Beecomm types that were ignored (beecomm.ignored, with their amounts) in one line; say that

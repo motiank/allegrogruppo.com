@@ -105,6 +105,10 @@ export function buildVatReport({ from, to, detail = false, invoices = false, loc
         }
       }
 
+      // the Wolt sales as Beecomm records them (the Wolt payment type in the Z, gross — before Wolt's commission), kept for the comparison
+      const bw = beecomm.ignored.find((x) => isWoltName(x.name)) || null;
+      const beecommWolt = bw ? { name: bw.name, amount: bw.amount } : null;
+
       // no Wolt invoice in the archive for the month (2025: before the invoice agent) → the Wolt income accounts of the books stand in
       if ((!woltPart.available || !woltPart.count) && booksPart.available && booksPart.woltInBooks.count > 0) {
         woltPart = { available: true, count: booksPart.woltInBooks.count, total: booksPart.woltInBooks.total, source: 'books', note: woltPart.available ? 'no Wolt invoice in the archive for this month: the Wolt income accounts of the books are used instead' : `the archive gave no answer (${woltPart.note}): the Wolt income accounts of the books are used instead` };
@@ -118,6 +122,15 @@ export function buildVatReport({ from, to, detail = false, invoices = false, loc
           woltPart = { available: true, count: null, total: w.amount, source: 'beecomm', note: `no Wolt invoice in the archive or in the books for this month: the Beecomm Wolt payments (${w.name}) stand in — check them against Wolt's invoices` };
         }
       }
+      // Beecomm's Wolt sales next to the Wolt invoices (owner, 2026-12-26: "see the Wolt as it comes from Beecomm and from the
+      // accumulated invoices — to see the deduction of Wolt"): deduction = Beecomm − invoiced = Wolt's commission and the rest it kept
+      const invoiced = woltPart.available && woltPart.source !== 'beecomm';
+      woltPart = {
+        ...woltPart,
+        beecomm: beecommWolt,
+        deduction: beecommWolt && invoiced ? r2(beecommWolt.amount - woltPart.total) : null,
+        deductionPct: beecommWolt && invoiced && beecommWolt.amount ? r2(((beecommWolt.amount - woltPart.total) * 100) / beecommWolt.amount) : null,
+      };
       const income = incomeLine({ creditCards: beecomm.creditCards, heverCounted: beecomm.heverCounted, cash: beecomm.cash, wolt: woltPart.available ? woltPart.total : 0, customers: booksPart.available ? booksPart.customersTotal : 0 });
       const tp = totalParts.get(ym);
       tp.creditCards += beecomm.creditCards;
@@ -150,6 +163,7 @@ export function buildVatReport({ from, to, detail = false, invoices = false, loc
       'income.total = creditCards + hever (after the 20%) + cash + wolt + customers, WITH VAT; vat = 18/118 of it, beforeVat = total − vat. ' +
       'beecomm.brands = every card brand apart; beecomm.hever = the full חבר amount, heverCounted = the 80% that is income, heverDeduction = the 20%; beecomm.ignored = the other Beecomm payment types and their amounts (not income here — invoiced). beecomm.locations lists every restaurant of the company, a closed one with active false (say "סגור" after its name) — a closed restaurant with days in the month counts like any other. ' +
       'wolt.source books = the archive had no Wolt invoice for the month, so the Wolt income accounts of the books were used; source beecomm = neither had one (2025), so the Beecomm Wolt payments stand in (say so in one line — this money still needs Wolt\'s invoices for the VAT). ' +
+      'wolt.beecomm = the Wolt sales as Beecomm records them (the Wolt payment type in the Z, gross, with VAT; null = Beecomm had no Wolt payments that month); wolt.total = the Wolt invoices (what counts as income); wolt.deduction = beecomm − invoices = what Wolt kept (its commission), deductionPct = of the Beecomm amount — the detailed report shows the three together; null when there is nothing to compare. ' +
       'books.customers = the customer invoices grouped by the customer — one row per customer (count, total); the invoice rows themselves are there only when invoices is true. books.register and books.woltInBooks are reported and NOT added. ' +
       'incomplete names a source that gave no answer for that month — the total is then without that part: say so.',
   };

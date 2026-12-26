@@ -202,7 +202,10 @@ invoices ע and credit notes חז): every customer invoice of the month grouped 
 reported apart and not added. `income.total` = cards + 80% חבר + cash + Wolt + customers; `vat` = 18/118 of it; `beforeVat`.
 Per company and month, with a total per month. The answer is called "הכנסות למע"מ" (owner: "be precise — the request is
 income for VAT"). `detail: true` ("מפורט") = the detailed report: also every card brand and חבר in full, the 20% and after
-it; the regular report = the cards, חבר after the 20%, the cash, Wolt, and the customers. In both the customers are ONE ROW
+it, and Wolt in three lines — the Wolt sales as Beecomm records them (`wolt.beecomm`, the Wolt payment type in the Z, gross),
+the Wolt invoices (`wolt.total`, the amount that counts) and the difference (`wolt.deduction`, `deductionPct` = what Wolt kept,
+its commission; owner, same day: "see the Wolt as it comes from Beecomm and from the accumulated invoices — the deduction of
+Wolt"); the regular report = the cards, חבר after the 20%, the cash, Wolt, and the customers. In both the customers are ONE ROW
 PER CUSTOMER (count, total) — never an invoice-by-invoice table (owner, same day); `invoices: true` brings the invoice rows
 (under each customer, the Wolt invoices with their links) only when the user asks for the invoices themselves, for the file. The books and the archive are for the chain admin (a
 part that gave no answer is named in `incomplete`; the Beecomm part still answers). Before this day (2026-11-03 / 11-09) the

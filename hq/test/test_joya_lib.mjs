@@ -477,6 +477,11 @@ t('vatIncome: the report per company and month — Beecomm + Wolt (archive) + th
   assert.equal(pl.beecomm.missing[0].name, 'ראש פינה');
   assert.equal(pl.wolt.count, 1); // the October invoice is out
   assert.equal(pl.wolt.total, 944);
+  // the Wolt sales of Beecomm next to the invoices: the deduction (owner 2026-12-26)
+  assert.deepEqual(pl.wolt.beecomm, { name: 'וולט', amount: 900 });
+  assert.equal(pl.wolt.deduction, -44); // the invoices (944) are above Beecomm's 900 here
+  assert.equal(pl.wolt.deductionPct, -4.89);
+  assert.equal(pl.income.wolt, 944); // the invoices count, not Beecomm
   assert.equal(pl.books.customersTotal, 336); // 118 − 18 + 236
   assert.deepEqual(pl.books.customers.map((c) => [c.customer, c.total, c.invoices.length]), [['עיר ימים', 236, 1], ['סודקסו', 100, 2]]);
   assert.deepEqual([pl.books.register.count, pl.books.register.total], [1, 5000]);
@@ -495,6 +500,7 @@ t('vatIncome: the report per company and month — Beecomm + Wolt (archive) + th
   const noArchive = buildVatReport({ from: '2026-11-01', to: '2026-11-30', locations, companies, books, wolt: { companies: [{ companyKey: 'pastaLina', available: true, rows: [] }] } });
   const nw = noArchive.companies[0].months[0];
   assert.deepEqual([nw.wolt.source, nw.wolt.count, nw.wolt.total], ['books', 2, 1000]);
+  assert.deepEqual([nw.wolt.beecomm.amount, nw.wolt.deduction, nw.wolt.deductionPct], [900, -100, -11.11]); // the books' Wolt accounts against Beecomm
   assert.equal(nw.books.woltInBooks.usedAsWolt, true);
   assert.equal(nw.income.wolt, 1000);
   assert.equal(nw.incomplete, undefined);
@@ -504,6 +510,7 @@ t('vatIncome: the report per company and month — Beecomm + Wolt (archive) + th
   const bm = bc.companies[0].months[0];
   assert.deepEqual([bm.wolt.source, bm.wolt.count, bm.wolt.total], ['beecomm', null, 900]);
   assert.deepEqual(bm.beecomm.ignored, []);
+  assert.deepEqual([bm.wolt.beecomm.amount, bm.wolt.deduction, bm.wolt.deductionPct], [900, null, null]); // nothing to compare: Beecomm itself is the Wolt line
   assert.equal(bm.income.wolt, 900);
   assert.equal(bm.income.total, 600 + 320 + 100 + 900);
   // the regular AND the detailed report: one row per customer, no invoice rows (owner: never an invoice table); the rows only with invoices true
