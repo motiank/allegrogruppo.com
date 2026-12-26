@@ -91,6 +91,8 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   `invoices: true` = the rows, for the file), the posted input VAT (the real number; 18/118 of the expenses only as a reference), and
   the tracking match of the Drive archive against the books — archive-only invoices = the alert the answer opens with.
   `src/services/vatInput.js`, `src/lib/vatInput.js`; the Writer's format in `runner/team/parts/finance.js`. README → "The input VAT".
+  Deployed 2026-12-26 (`cf1a41a`, with the income-for-VAT correction `97f4aae`: pull, `joya-hq` + `joya-runner` restarted, no build; checked
+  live for Pasta Lina November 2026: 136 supplier invoices, 45 archive invoices not in the books — the alert works).
 - **The income for VAT** (2026-12-26, owner: "refactor the income calculation for VAT"; calc `vat_report`, before: the Beecomm-only
   report of 2026-11-03 / 11-09): every number WITH VAT = Beecomm credit cards (each brand apart) + 80% of חבר (both "PRIVATE LABEL
   BRAND" brands) + the cash, the other Beecomm types ignored and listed; + the income invoices to Wolt of the month from the Drive

@@ -546,7 +546,7 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   then show the report"): calc `vat_input` (`hq/src/services/vatInput.js`, sums in `hq/src/lib/vatInput.js`) over three Finance API
   reports — the supplier invoices (`/invoices?side=supplier`), the tracking match of the Drive archive against the books
   (`/invoices/tracking`) and the VAT accounts (`/vat`). The archive-only invoices open the answer as an alert. No admin change.
-  Deploy: pull, `joya-hq` + `joya-runner` restart (no build).
+  Deployed 2026-12-26 (`cf1a41a`, with `97f4aae`: pull, `joya-hq` + `joya-runner` restarted, no build).
 - **One chat in Joya HQ** (2026-12-05, owner: "remove all the sections and have only one: chat; a floating chat icon elsewhere; delete all
   history of the other chats on production"): the main menu = צ׳אט (`/chat`, every user, area 8) + Tools; the old area routes redirect;
   a floating chat button on every other page; the server accepts area 8 only. The 311 requests of areas 1–7 were exported to
