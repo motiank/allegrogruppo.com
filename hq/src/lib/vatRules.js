@@ -9,14 +9,18 @@
 //                   HEVER_COUNT_PCT (80%) of it is income for VAT — the other 20% is Hever's commission, which Hever does not invoice.
 //     cash        = the payment type מזומן (type 2).
 //     Everything else Beecomm has (Wolt, הקפה, מולטיפס, תן ביס, Sodexo, cheques, Mishloha…) is IGNORED here: it is invoiced —
-//     by us (Wolt, הקפה) or by the voucher company — so its VAT comes through the invoices below. It is listed (ignored[]) so
-//     nothing is hidden.
-//   From the invoice archive in Drive (the invoice agent): the income invoices we issued to Wolt in the month (wolt).
-//   From the books (Hashavshevet): every customer invoice and credit note of the month (customers, grouped by the customer),
-//     except the register postings (kind register — the monthly Z postings, already counted through Beecomm) and the Wolt
-//     income accounts (Wolt comes from the archive). Both are reported apart, not added.
-//   total = creditCards + hever × 80% + cash + wolt + customers — every number WITH VAT; vat = total × 18/118 is given too
-//   ("later we will deduct the VAT"), beforeVat = total − vat.
+//     by us (Wolt, תן ביס, הקפה) or by the voucher company — so its VAT comes through the invoices below. It is listed
+//     (ignored[]) so nothing is hidden; the Wolt and תן ביס amounts are kept next to their lines for the comparison.
+//   Wolt and תן ביס (the two delivery channels; owner, 2026-12-26 evening: "first pick all the income invoices for those customers,
+//     then check the archive for invoices missing from the books and add those; in 10bis only: no income invoice and no archive
+//     invoice → just use the Beecomm numbers"): the line = the channel's invoices in the books (its customer accounts and its
+//     income accounts, named Wolt / תן ביס) + the archive invoices of the channel that have no match in the books (lib/vatIncome.js
+//     matches them the tracking page's way: the allocation number, else the number + the date + the sum). Only תן ביס falls back
+//     to the Beecomm payments when both are empty; Wolt with nothing is 0 and said.
+//   From the books (Hashavshevet): every other customer invoice and credit note of the month (customers, grouped by the customer),
+//     except the register postings (kind register — the monthly Z postings, already counted through Beecomm), reported apart.
+//   total = creditCards + hever × 80% + cash + wolt + tenbis + customers — every number WITH VAT; vat = total × 18/118 is given
+//   too ("later we will deduct the VAT"), beforeVat = total − vat.
 export const VAT_RATE_PCT = 18;
 export const HEVER_COUNT_PCT = 80;
 export const VAT_DEDUCT_PCT = 100 - HEVER_COUNT_PCT; // Hever's commission
@@ -40,6 +44,8 @@ export const isCreditCard = (r) => Number(r.type) === CREDIT_TYPE && r.brand != 
 export const isCash = (r) => r.brand == null && (Number(r.type) === CASH_TYPE || /^(מזומן|cash)$/i.test(String(r.typeName || '').trim()));
 /** Wolt, in any spelling the books and the archive use ("וולט", "מולט" is a typo of the bookkeeper, "Wolt Enterprises"). */
 export const isWoltName = (s) => /wolt|וולט|הכנסות מולט/i.test(String(s || ''));
+/** תן ביס (10bis), in any spelling the books, the archive and Beecomm use ("תן ביס", "תנביס משלוחים" — a Beecomm type of 2025, "10bis"). */
+export const isTenbisName = (s) => /תנ[\s-]?ביס|תן[\s-]?ביס|10 ?bis|ten ?bis/i.test(String(s || ''));
 
 export const blankSums = () => ({ creditCards: 0, brands: {}, hever: 0, cash: 0, ignored: {} });
 
@@ -93,19 +99,21 @@ export function beecommLine(m) {
   };
 }
 
-/** The income for VAT of one month from its five parts (all with VAT), the VAT inside it and the amount before VAT. */
-export function incomeLine({ creditCards = 0, heverCounted = 0, cash = 0, wolt = 0, customers = 0 }) {
-  const total = creditCards + heverCounted + cash + wolt + customers;
+/** The income for VAT of one month from its six parts (all with VAT), the VAT inside it and the amount before VAT. */
+export function incomeLine({ creditCards = 0, heverCounted = 0, cash = 0, wolt = 0, tenbis = 0, customers = 0 }) {
+  const total = creditCards + heverCounted + cash + wolt + tenbis + customers;
   const vat = (total * VAT_RATE_PCT) / (100 + VAT_RATE_PCT);
-  return { creditCards: r2(creditCards), hever: r2(heverCounted), cash: r2(cash), wolt: r2(wolt), customers: r2(customers), total: r2(total), vatRatePct: VAT_RATE_PCT, vat: r2(vat), beforeVat: r2(total - vat) };
+  return { creditCards: r2(creditCards), hever: r2(heverCounted), cash: r2(cash), wolt: r2(wolt), tenbis: r2(tenbis), customers: r2(customers), total: r2(total), vatRatePct: VAT_RATE_PCT, vat: r2(vat), beforeVat: r2(total - vat) };
 }
 
 /**
- * Where a customer-invoice row of the books goes: wolt (the Wolt income accounts — named Wolt in the account name or in the
- * entry's description, e.g. "הכנסות וולט 11.2026 ראש פינה" on the account "הכנסות ג'ויה ראש פינה"; the bookkeeper keeps them in
- * the register group), register (the monthly Z postings, kind register) or customer.
+ * Where a customer-invoice row of the books goes: wolt (the Wolt customer and income accounts — named Wolt in the account name or
+ * in the entry's description, e.g. "הכנסות וולט 11.2026 ראש פינה" on the account "הכנסות ג'ויה ראש פינה"; the bookkeeper keeps the
+ * income accounts in the register group), tenbis (the תן ביס customer, the same way), register (the monthly Z postings, kind
+ * register) or customer.
  */
-export const bookGroup = (row) => (isWoltName(row.customerName) || isWoltName(row.description) ? 'wolt' : row.kind === 'register' ? 'register' : 'customer');
+export const bookGroup = (row) =>
+  isWoltName(row.customerName) || isWoltName(row.description) ? 'wolt' : isTenbisName(row.customerName) || isTenbisName(row.description) ? 'tenbis' : row.kind === 'register' ? 'register' : 'customer';
 
 /**
  * The customer invoices of the books grouped by the customer, biggest total first; a credit note is minus (the API gives it
@@ -131,6 +139,7 @@ export function groupByCustomer(rows, { withInvoices = true } = {}) {
 }
 
 export const VAT_RULE =
-  `income for VAT (every number WITH VAT) = Beecomm credit cards (VISA, MASTERCARD, AMEX, DINERS, ISRACARD, DISCOVER, MAESTRO of the type אשראי, paid − refunded, no tips) + ${HEVER_COUNT_PCT}% of the חבר payments (both PRIVATE LABEL BRAND brands; the other ${VAT_DEDUCT_PCT}% is Hever's commission, not invoiced) + the cash payments (מזומן) + the income invoices to Wolt of the month from the invoice archive in Drive + every customer invoice and credit note of the month in the books (Hashavshevet), grouped by the customer. ` +
-  `Every other Beecomm payment type (Wolt, הקפה, מולטיפס, תן ביס, Sodexo, cheques, Mishloha…) is ignored — it is invoiced, so its VAT comes through the invoices (listed under ignored so nothing is hidden). The register postings of the books (kind register, the monthly Z) and the Wolt income accounts of the books are reported apart and NOT added (they would count the same money twice). ` +
+  `income for VAT (every number WITH VAT) = Beecomm credit cards (VISA, MASTERCARD, AMEX, DINERS, ISRACARD, DISCOVER, MAESTRO of the type אשראי, paid − refunded, no tips) + ${HEVER_COUNT_PCT}% of the חבר payments (both PRIVATE LABEL BRAND brands; the other ${VAT_DEDUCT_PCT}% is Hever's commission, not invoiced) + the cash payments (מזומן) + Wolt + תן ביס + every other customer invoice and credit note of the month in the books (Hashavshevet), grouped by the customer. ` +
+  `Wolt and תן ביס (owner, 2026-12-26): first every income invoice of the channel in the books (its customer and income accounts), then the archive invoices (Drive) of the channel that are missing from the books (no match by the allocation number, or by the number + date + sum) are added; תן ביס only: no invoice in the books and none in the archive → the Beecomm תן ביס payments stand in; Wolt with nothing is 0 and said. ` +
+  `Every other Beecomm payment type (Wolt, הקפה, מולטיפס, תן ביס, Sodexo, cheques, Mishloha…) is ignored — it is invoiced, so its VAT comes through the invoices (listed under ignored so nothing is hidden; the Wolt and תן ביס amounts are shown next to their lines for the comparison). The register postings of the books (kind register, the monthly Z) are reported apart and NOT added (they would count the same money twice). ` +
   `vat = total × ${VAT_RATE_PCT}/${100 + VAT_RATE_PCT}; beforeVat = total − vat (owner, 2026-12-26)`;

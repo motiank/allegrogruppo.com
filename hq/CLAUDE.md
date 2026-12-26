@@ -124,10 +124,17 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   fetched 4 at a time (`source.js` `byMonth`).
   **Closed restaurants** (same day, owner: "very important — the VAT reports for April–June 2025 must include הרצליה"): `vatScope`
   takes every restaurant of the companies in scope, closed ones too, unless restaurants are named (the picker's company scope and the
-  planner keep only the open ones). Beecomm holds Herzliya 2025-04-01 → 2025-06-21. A month with no Wolt invoice in the archive takes
-  the books' Wolt income accounts as the Wolt line (`wolt.source` books), and when the books have none either (2025) the Beecomm Wolt
-  payments (`wolt.source` beecomm) — said in the answer. Deployed 2026-12-26 (`d10bfe1`: pull, `joya-hq` + `joya-runner` restarted, no
-  build; checked live before: Pasta Lina April–June 2025 with Herzliya in every month).
+  planner keep only the open ones). Beecomm holds Herzliya 2025-04-01 → 2025-06-21. Deployed 2026-12-26 (`d10bfe1`: pull, `joya-hq` +
+  `joya-runner` restarted, no build; checked live before: Pasta Lina April–June 2025 with Herzliya in every month).
+  **Wolt and תן ביס** (same day, evening, owner: "first pick all the income invoices for those customers, then check the archive for
+  invoices missing from the books and add those; in 10bis only: no income invoice and no archive invoice → just use the Beecomm
+  numbers"): each channel is a line of its own (`wolt`, `tenbis`; `lib/vatIncome.js` `channelLine`): the books' invoices of the channel
+  first (a posting repeated exactly is counted once and named — November 2026 had every Wolt posting twice), plus the archive invoices
+  with no match in the books (allocation number, else number + date + sum, like the tracking page); when the books post the channel as
+  a monthly summary (`books.summaryPostings`, Pasta Lina's Wolt income accounts) nothing from the archive can be matched, none is added,
+  and `gapArchiveMinusBooks` is shown for the bookkeeper. תן ביס only falls back to the Beecomm payments; Wolt with nothing is 0 and
+  said (so 2025 months now show Wolt 0 with the Beecomm amount named — before, the Beecomm Wolt payments stood in). README → "The
+  income for VAT". The archive is read for wolt / וולט / תן ביס / 10bis.
 - **The input VAT** (2026-12-26, owner: "support creation of input VAT (detailed and non detailed): all the expenses from Hashavshevet,
   compared with the invoices archive; notify me about the invoices that are in the archive and not in Hashavshevet; then show the
   report"; calc `vat_input`, chain admin): the books' supplier invoices of the month by expense group (detailed: also per supplier;

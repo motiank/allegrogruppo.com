@@ -1,14 +1,14 @@
 // The income for VAT (owner, 2026-12-26): three sources fetched here, added up by lib/vatIncome.js with the rules of
-// lib/vatRules.js — the Beecomm payments of every restaurant in scope (cards, 80% of חבר, cash), the income invoices to Wolt of
-// the month in the invoice archive (Drive), and every customer invoice of the month in the books (Hashavshevet). The books and
-// the archive are for the chain admin only (companies null = not allowed: the Beecomm part still answers). A source that fails
-// is reported as not available for its company; the others still answer.
+// lib/vatRules.js — the Beecomm payments of every restaurant in scope (cards, 80% of חבר, cash), the income invoices to Wolt and
+// to תן ביס of the month in the invoice archive (Drive), and every customer invoice of the month in the books (Hashavshevet). The
+// books and the archive are for the chain admin only (companies null = not allowed: the Beecomm part still answers). A source that
+// fails is reported as not available for its company; the others still answer.
 import { payments as sourcePayments } from './source.js';
 import * as fin from './finance.js';
 import { buildVatReport } from '../lib/vatIncome.js';
 
-// Wolt's folder in the archive may be in Hebrew or English; the archive filter is "part of the name"
-const WOLT_PARTIES = ['wolt', 'וולט'];
+// the channels' folders in the archive may be in Hebrew or English; the archive filter is "part of the name"
+const CHANNEL_PARTIES = ['wolt', 'וולט', 'תן ביס', '10bis'];
 
 /**
  * @param {object} args
@@ -21,12 +21,12 @@ const WOLT_PARTIES = ['wolt', 'וולט'];
  */
 export async function vatReport({ locationIds, from, to, info = new Map(), companies = null, detail = false, invoices = false }) {
   // the three sources at once (one after the other, one company-month took 20 s)
-  const [locations, books, wolt] = await Promise.all([
+  const [locations, books, archive] = await Promise.all([
     Promise.all(locationIds.map((loc) => beecommOf(loc, info.get(String(loc)) || {}, from, to))),
     companies ? booksOf(companies, from, to) : null,
-    companies ? Promise.all(companies.map((co) => woltOf(co, from, to))).then((list) => ({ companies: list })) : null,
+    companies ? Promise.all(companies.map((co) => archiveOf(co, from, to))).then((list) => ({ companies: list })) : null,
   ]);
-  return buildVatReport({ from, to, detail, invoices, locations, companies: companies || [], books, wolt });
+  return buildVatReport({ from, to, detail, invoices, locations, companies: companies || [], books, archive });
 }
 
 async function beecommOf(loc, i, from, to) {
@@ -49,11 +49,12 @@ async function booksOf(companies, from, to) {
   }
 }
 
-async function woltOf(co, from, to) {
+/** The archive's income invoices to the channels (Wolt, תן ביס) of the period — one list, told apart by the party's name in the lib. */
+async function archiveOf(co, from, to) {
   try {
     const seen = new Map();
     let note = null;
-    const answers = await Promise.all(WOLT_PARTIES.map((party) => fin.driveInvoices({ company: co.label, direction: 'income', party, from, to, limit: 300 })));
+    const answers = await Promise.all(CHANNEL_PARTIES.map((party) => fin.driveInvoices({ company: co.label, direction: 'income', party, from, to, limit: 300 })));
     for (const r of answers) {
       if (!r.available) {
         note = r.note;

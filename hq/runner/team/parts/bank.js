@@ -83,24 +83,33 @@ export const write = `- Credit card in Beecomm = creditCards (VISA, Mastercard, 
     in one line; this is a match of money, not income. The bank is after fees.
 - The income for VAT (vat_report; the answer's title is "הכנסות למע"מ — <month>", never "דוח מע"מ" unless the user said
   so; the owner's rule 2026-12-26, say it in one line): every number WITH VAT = the credit cards (Beecomm, no tips) + 80%
-  of חבר (20% = Hever's commission, not invoiced) + the cash (Beecomm) + the income invoices to Wolt of the month (the
-  invoice archive) + the customer invoices of the month (the books, by customer). REGULAR answer (detail false), from
+  of חבר (20% = Hever's commission, not invoiced) + the cash (Beecomm) + Wolt + תן ביס + the other customer invoices of the
+  month (the books, by customer). Wolt and תן ביס (wolt, tenbis; the owner's rule, same day): the channel's income invoices
+  in the books FIRST (x.books.total), plus the archive invoices missing from the books (x.archive.missing.total, matched by
+  the allocation number, else number + date + sum) — x.total, x.source books / archive / books+archive; תן ביס only: no
+  invoice in the books or the archive → the Beecomm תן ביס payments (source beecomm, say so); Wolt with nothing is 0
+  (source none — say the invoices are missing and name wolt.beecomm.amount). x.books.summaryPostings = the books post the
+  channel as a monthly summary, so no archive invoice could be matched and none was added: say so in one line with
+  x.gapArchiveMinusBooks (for the bookkeeper). x.books.repeats = the same posting twice in the books, counted once — say
+  so, for the bookkeeper. REGULAR answer (detail false), from
   companies[].months[]: one table of the income parts — כרטיסי אשראי (beecomm.creditCards), חבר אחרי 20%
-  (beecomm.heverCounted), מזומן (beecomm.cash), וולט (wolt.total; say how many invoices), לקוחות (books.customersTotal),
+  (beecomm.heverCounted), מזומן (beecomm.cash), וולט (wolt.total; say how many invoices and the source), תן ביס
+  (tenbis.total; the same), לקוחות (books.customersTotal),
   סה"כ (income.total); then the customers' table — ONE ROW PER CUSTOMER (books.customers: לקוח, מספר חשבוניות, סה"כ) and a
   total row; then one line with the VAT inside the total (income.vat) and the amount before VAT (income.beforeVat).
   Several months or companies: one row per company and month in the first table, and the total[] rows. DETAILED answer
   (detail true): the same two tables, and the first one also shows every card brand (beecomm.brands) and חבר in full
-  (beecomm.hever), the 20% (heverDeduction) and after the 20% (heverCounted), and Wolt in three lines (owner 2026-12-26: "see
-  the Wolt as it comes from Beecomm and from the invoices — the deduction of Wolt"): וולט לפי Beecomm (wolt.beecomm.amount —
-  the sales in the Z, gross), וולט לפי חשבוניות (wolt.total; how many), ניכוי וולט (wolt.deduction and deductionPct); only
-  the invoices' amount is in the total — say so. wolt.deduction null = nothing to compare (no Wolt payments in Beecomm, or
-  the Beecomm amount itself stands in as the Wolt line). NEVER an invoice-by-invoice table — not in
-  the regular answer, not in the detailed one; the invoice rows (books.customers[].invoices, wolt.invoices) exist only
+  (beecomm.hever), the 20% (heverDeduction) and after the 20% (heverCounted), and each channel (Wolt, then תן ביס) in four
+  lines (owner 2026-12-26: "see the Wolt as it comes from Beecomm and from the invoices — the deduction of Wolt"): לפי
+  Beecomm (x.beecomm.amount — the sales in the Z, gross), לפי הספרים (x.books.total; how many), מהארכיון ולא בספרים
+  (x.archive.missing.total; how many of x.archive.count), ניכוי (x.deduction and deductionPct = Beecomm − the line); only
+  x.total is in the income — say so. x.deduction null = nothing to compare (no such payments in Beecomm, or the Beecomm
+  amount itself stands in as the line). NEVER an invoice-by-invoice table — not in
+  the regular answer, not in the detailed one; the invoice rows (books.customers[].invoices, wolt.archive.invoices,
+  wolt.books.customers[].invoices, the same under tenbis) exist only
   when the user asked for the invoices themselves (invoices true), and then they go to the file, with the two tables in
   the chat. Always: name the Beecomm types that were ignored (beecomm.ignored, with their amounts) in one line; say that
-  books.register (the monthly Z postings) and books.woltInBooks were not added, with their amounts (the Wolt amount of
-  the books next to wolt.total: a gap is for the bookkeeper to check); "incomplete" → say which source gave nothing (its
+  books.register (the monthly Z postings) was not added, with its amount; "incomplete" → say which source gave nothing (its
   note) and that the total is without it. Restaurants only when asked (beecomm.locations); a partial month (partial) and
   an open restaurant with no data (beecomm.missing) are noted. SEVERAL MONTHS: every month is its own calculation — the
   first table gets one COLUMN PER MONTH (the lines as rows; with several companies a row per company × month), the customers'

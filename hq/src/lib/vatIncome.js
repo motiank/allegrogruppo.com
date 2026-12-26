@@ -1,7 +1,12 @@
 // The income-for-VAT report built from data already fetched (owner, 2026-12-26) — pure, tested in test/test_joya_lib.mjs.
 // services/vatIncome.js fetches the three sources (Beecomm per restaurant, the invoice archive in Drive, the books) and calls
 // buildVatReport. The rules are in lib/vatRules.js.
-import { addRow, blankSums, beecommLine, incomeLine, bookGroup, groupByCustomer, isWoltName, r2, VAT_RULE, VAT_RATE_PCT, HEVER_COUNT_PCT } from './vatRules.js';
+//
+// Wolt and תן ביס (owner, 2026-12-26 evening): "first pick all the income invoices for those customers, then check the archive for
+// any invoices that are missing from the books and add those; in 10bis only: if there are no income invoices and no archive
+// invoice — just use the numbers from Beecomm". channelLine() below does that per channel and month.
+import { addRow, blankSums, beecommLine, incomeLine, bookGroup, groupByCustomer, isWoltName, isTenbisName, r2, VAT_RULE, VAT_RATE_PCT, HEVER_COUNT_PCT } from './vatRules.js';
+import { lastDigitsFit, allocationKey } from '../../../shared/invoiceTracking.js';
 
 const monthOf = (d) => String(d || '').slice(0, 7);
 const lastDay = (ym) => {
@@ -22,23 +27,169 @@ export function monthKeys(from, to) {
 
 const sum = (rows, pick = (r) => r.amount) => r2(rows.reduce((a, r) => a + (Number(pick(r)) || 0), 0));
 const inMonth = (ym) => (r) => monthOf(r.date) === ym;
+const SUM_TOLERANCE = 0.05;
+
+/** The two delivery channels that have their own line. beecommFallback: the Beecomm payments stand in when both sources are empty. */
+export const CHANNELS = [
+  { key: 'wolt', label: 'Wolt', is: isWoltName, beecommFallback: false },
+  { key: 'tenbis', label: 'תן ביס', is: isTenbisName, beecommFallback: true },
+];
+
+const archiveInvoice = (x) => ({ date: x.date, number: x.number, docType: x.docType ?? null, total: r2(x.total), ...(x.currency && x.currency !== 'ILS' ? { currency: x.currency } : {}), party: x.partyName || x.party, ...(x.allocationNumber ? { allocationNumber: x.allocationNumber } : {}), ...(x.books ? { books: x.books } : {}), links: x.links ?? null, driveUrl: x.driveUrl ?? null });
+
+/**
+ * The books' rows of a channel with the exact repeats counted once: the same account, day, amount and description posted twice
+ * (seen in November 2026: every Wolt posting twice, once with a document number and once with 0) — for the bookkeeper, named.
+ */
+function dedupe(rows) {
+  const seen = new Set();
+  const kept = [];
+  const repeats = [];
+  for (const r of rows) {
+    const k = `${r.accountKey ?? r.customerName}|${r.date}|${r2(r.amount)}|${r.description ?? ''}`;
+    if (seen.has(k)) {
+      repeats.push({ date: r.date, customer: r.customerName, amount: r2(r.amount), ...(r.description ? { description: r.description } : {}) });
+      continue;
+    }
+    seen.add(k);
+    kept.push(r);
+  }
+  return { kept, repeats };
+}
+
+/**
+ * The archive invoices of a channel against its rows in the books, the tracking page's way: the allocation number, else the
+ * number (3+ last digits equal) + the same date + the same sum. Returns the archive rows with no match (= missing from the books).
+ */
+export function archiveNotInBooks(archiveRows, bookRows) {
+  const used = new Set();
+  const sameSum = (a, b) => Math.abs(r2(a.total) - r2(b.amount)) <= SUM_TOLERANCE + 1e-9;
+  const match = (a) => {
+    const ak = allocationKey(a.allocationNumber);
+    if (ak) {
+      const i = bookRows.findIndex((b, bi) => !used.has(bi) && allocationKey(b.allocationNumber) === ak);
+      if (i >= 0) return i;
+    }
+    return bookRows.findIndex((b, bi) => !used.has(bi) && b.date === a.date && sameSum(a, b) && lastDigitsFit(a.number, b.docNumber));
+  };
+  const missing = [];
+  let matched = 0;
+  for (const a of archiveRows) {
+    const i = match(a);
+    if (i >= 0) {
+      used.add(i);
+      matched++;
+    } else missing.push(a);
+  }
+  return { missing, matched };
+}
+
+/**
+ * One channel's line of one month.
+ *  ch           the channel (CHANNELS)
+ *  bookRows     the books' rows of the channel in the month (null = the books gave nothing: not allowed / not available)
+ *  archiveRows  the archive's invoices of the channel in the month (null = the archive gave nothing)
+ *  beecomm      the month's Beecomm part (its ignored list holds the channel's payments; the fallback takes them out of it)
+ *  notes        { books, archive } the reasons when a source gave nothing
+ *  invoices     true = the invoice rows too
+ */
+export function channelLine(ch, { bookRows, archiveRows, beecomm, notes = {}, invoices = false }) {
+  // every Beecomm payment type of the channel (2025 had both "תן ביס" and "תנביס משלוחים"), as one amount
+  const bTypes = beecomm.ignored.filter((x) => ch.is(x.name));
+  const beecommPart = bTypes.length ? { name: bTypes.map((x) => x.name).join(' + '), amount: r2(bTypes.reduce((a, x) => a + x.amount, 0)) } : null;
+
+  // 1. the books: every invoice of the channel (its customer accounts and its income accounts), exact repeats once
+  const { kept, repeats } = dedupe(bookRows || []);
+  const summaryPostings = kept.length > 0 && kept.every((r) => r.kind === 'register');
+  const books = {
+    available: bookRows != null,
+    ...(bookRows == null ? { note: notes.books } : {}),
+    count: kept.length,
+    total: sum(kept),
+    ...(summaryPostings ? { summaryPostings: true } : {}),
+    ...(repeats.length ? { repeats: { count: repeats.length, total: sum(repeats), rows: repeats } } : {}),
+    ...(invoices && kept.length ? { customers: groupByCustomer(kept, { withInvoices: true }) } : {}),
+  };
+
+  // 2. the archive: the channel's invoices of the month; those with no match in the books are added
+  let archive;
+  if (archiveRows == null) archive = { available: false, note: notes.archive, count: 0, total: 0, matched: 0, missing: { count: 0, total: 0 } };
+  else {
+    const inv = [...archiveRows].sort((a, b) => (a.date < b.date ? -1 : 1));
+    let { missing, matched } = archiveNotInBooks(inv, kept);
+    let note = null;
+    if (summaryPostings && missing.length) {
+      // the books hold the channel as monthly summary postings (one line per restaurant), not invoice by invoice: no archive invoice can be
+      // matched or found missing — nothing is added; the archive total stands next to the books' total for the bookkeeper
+      note = `the books post ${ch.label} as a monthly summary (${kept.length} posting${kept.length === 1 ? '' : 's'}), not invoice by invoice: the ${inv.length} archive invoice${inv.length === 1 ? '' : 's'} cannot be matched one by one, so none is added — compare archive.total with books.total`;
+      missing = [];
+      matched = 0;
+    }
+    archive = {
+      available: true,
+      count: inv.length,
+      total: sum(inv, (r) => r.total),
+      matched,
+      missing: { count: missing.length, total: sum(missing, (r) => r.total), ...(invoices ? { invoices: missing.map(archiveInvoice) } : {}) },
+      ...(note ? { note } : {}),
+      ...(invoices ? { invoices: inv.map(archiveInvoice) } : {}),
+    };
+  }
+
+  // 3. the line: the books + the archive's missing; תן ביס only — nothing in either → Beecomm
+  let source, total, count, note;
+  if (books.count || archive.missing.count) {
+    total = r2(books.total + archive.missing.total);
+    count = books.count + archive.missing.count;
+    source = books.count && archive.missing.count ? 'books+archive' : books.count ? 'books' : 'archive';
+    note = archive.missing.count ? `${archive.missing.count} archive invoice${archive.missing.count === 1 ? '' : 's'} missing from the books (${archive.missing.total}) added to the books' ${books.total}` : null;
+  } else if (ch.beecommFallback && beecommPart) {
+    beecomm.ignored = beecomm.ignored.filter((x) => !bTypes.includes(x));
+    total = beecommPart.amount;
+    count = null;
+    source = 'beecomm';
+    note = `no ${ch.label} invoice in the books or in the archive this month: the Beecomm ${ch.label} payments stand in (owner's rule for תן ביס)`;
+  } else {
+    total = 0;
+    count = 0;
+    source = 'none';
+    note = `no ${ch.label} invoice in the books or in the archive this month: the line is 0${beecommPart ? ` — Beecomm has ${ch.label} payments of ${beecommPart.amount}: the invoices are missing` : ''}`;
+  }
+  const available = books.available || archive.available;
+  const invoiced = source !== 'beecomm' && source !== 'none';
+  const gap = archive.available && books.count && archive.count && (summaryPostings || !archive.missing.count) ? r2(archive.total - books.total) : null;
+  return {
+    available,
+    total,
+    count,
+    source,
+    ...(note ? { note } : {}),
+    books,
+    archive,
+    ...(gap != null ? { gapArchiveMinusBooks: gap } : {}),
+    beecomm: beecommPart,
+    deduction: beecommPart && invoiced ? r2(beecommPart.amount - total) : null,
+    deductionPct: beecommPart && invoiced && beecommPart.amount ? r2(((beecommPart.amount - total) * 100) / beecommPart.amount) : null,
+  };
+}
 
 /**
  * @param {object} inputs
  *  from, to            the period (whole months expected)
- *  detail              true = the detailed report (the Writer shows every card brand and חבר in full and after the 20%)
- *  invoices            true = also every invoice row (under its customer; the Wolt invoices with their links) — only when the user asks for the invoices themselves
+ *  detail              true = the detailed report (the Writer shows every card brand, חבר in full and after the 20%, the channels three ways)
+ *  invoices            true = also every invoice row (under its customer; the channels' invoices with their links) — only when the user asks for the invoices themselves
  *  locations           [{ locationId, name, companyKey, company, active, available, reason?, rows? }] — rows = payments rows in the Z
  *  companies           [{ key, label }] the companies in scope (the locations' companies, and the asked ones)
  *  books               null = not allowed (not the chain admin) | { available: false, note } |
  *                      { companies: [{ companyKey, company, available, note?, rows, count, shown, warnings }], notLoaded? }
- *  wolt                null | { available: false, note } | { companies: [{ companyKey, available, note?, rows }] } — rows = Drive income invoices
+ *  archive             null | { available: false, note } | { companies: [{ companyKey, available, note?, rows }] } — rows = the Drive income
+ *                      invoices of the channels (Wolt, תן ביס), told apart here by the party's name
  */
-export function buildVatReport({ from, to, detail = false, invoices = false, locations = [], companies = [], books = null, wolt = null }) {
+export function buildVatReport({ from, to, detail = false, invoices = false, locations = [], companies = [], books = null, archive = null }) {
   const months = monthKeys(from, to);
   const partialOf = (ym) => (`${ym}-01` < from || lastDay(ym) > to ? { partial: true } : {});
   const booksOf = (key) => (books?.companies ? books.companies.find((c) => c.companyKey === key) || null : null);
-  const woltOf = (key) => (wolt?.companies ? wolt.companies.find((c) => c.companyKey === key) || null : null);
+  const archiveOf = (key) => (archive?.companies ? archive.companies.find((c) => c.companyKey === key) || null : null);
   const notAllowed = (x) => (x == null ? { available: false, note: 'the books and the invoice archive are for the chain admin only' } : x.companies ? null : { available: false, note: x.note });
 
   // every company that has a location in scope or an answer from the books / the archive
@@ -47,12 +198,12 @@ export function buildVatReport({ from, to, detail = false, invoices = false, loc
   for (const l of locations) if (l.companyKey && !keys.has(l.companyKey)) keys.set(l.companyKey, l.company || l.companyKey);
   if (!keys.size) keys.set(null, '—');
 
-  const totalParts = new Map(months.map((ym) => [ym, { creditCards: 0, heverCounted: 0, cash: 0, wolt: 0, customers: 0 }]));
+  const totalParts = new Map(months.map((ym) => [ym, { creditCards: 0, heverCounted: 0, cash: 0, wolt: 0, tenbis: 0, customers: 0 }]));
   const out = [];
   for (const [key, label] of keys) {
     const locs = locations.filter((l) => (l.companyKey ?? null) === key);
     const bk = booksOf(key);
-    const wl = woltOf(key);
+    const ar = archiveOf(key);
     const rows = months.map((ym) => {
       // Beecomm
       const m = blankSums();
@@ -70,76 +221,57 @@ export function buildVatReport({ from, to, detail = false, invoices = false, loc
       const missing = locs.filter((l) => !l.available).map((l) => ({ locationId: l.locationId, name: l.name, reason: l.reason }));
       const beecomm = { available: perLoc.length > 0, ...beecommLine(m), locations: perLoc, ...(missing.length ? { missing } : {}), ...(!locs.length ? { note: 'no restaurant of this company in scope (Beecomm)' } : {}) };
 
-      // Wolt from the archive
-      let woltPart = notAllowed(wolt);
-      if (!woltPart) {
-        if (!wl) woltPart = { available: false, note: 'no answer from the invoice archive for this company' };
-        else if (!wl.available) woltPart = { available: false, note: wl.note };
-        else {
-          const inv = (wl.rows || []).filter(inMonth(ym)).sort((a, b) => (a.date < b.date ? -1 : 1));
-          woltPart = { available: true, count: inv.length, total: sum(inv, (r) => r.total), ...(invoices ? { invoices: inv.map((x) => ({ date: x.date, number: x.number, docType: x.docType ?? null, total: r2(x.total), ...(x.currency && x.currency !== 'ILS' ? { currency: x.currency } : {}), party: x.partyName || x.party, ...(x.books ? { books: x.books } : {}), links: x.links ?? null, driveUrl: x.driveUrl ?? null })) } : {}) };
-        }
+      // the archive (the channels' invoices)
+      let archivePart = notAllowed(archive);
+      if (!archivePart) {
+        if (!ar) archivePart = { available: false, note: 'no answer from the invoice archive for this company' };
+        else if (!ar.available) archivePart = { available: false, note: ar.note };
+        else archivePart = { available: true, rows: (ar.rows || []).filter(inMonth(ym)) };
       }
 
       // the books
       let booksPart = notAllowed(books);
+      let bookRows = null;
       if (!booksPart) {
         if (!bk) booksPart = { available: false, note: books.notLoaded?.includes(label) ? `no finance data for ${label} yet` : 'no answer from the books for this company' };
         else if (!bk.available) booksPart = { available: false, note: bk.note };
         else {
-          const all = (bk.rows || []).filter(inMonth(ym));
-          const cust = all.filter((r) => bookGroup(r) === 'customer');
-          const reg = all.filter((r) => bookGroup(r) === 'register');
-          const wib = all.filter((r) => bookGroup(r) === 'wolt');
-          const customers = groupByCustomer(cust, { withInvoices: invoices });
+          bookRows = (bk.rows || []).filter(inMonth(ym));
+          const cust = bookRows.filter((r) => bookGroup(r) === 'customer');
+          const reg = bookRows.filter((r) => bookGroup(r) === 'register');
           booksPart = {
             available: true,
             customersTotal: sum(cust),
             customersCount: cust.length,
-            customers,
+            customers: groupByCustomer(cust, { withInvoices: invoices }),
             register: { count: reg.length, total: sum(reg), note: 'the monthly register postings (the Z) — not added: this money is counted through Beecomm' },
-            woltInBooks: { count: wib.length, total: sum(wib), note: 'the Wolt income accounts of the books — not added: Wolt is taken from the invoice archive; compare with wolt.total', ...(invoices && wib.length ? { customers: groupByCustomer(wib, { withInvoices: true }) } : {}) },
             ...(bk.count != null && bk.shown != null && bk.count > bk.shown ? { cut: `the books hold ${bk.count} customer invoices in the period, ${bk.shown} were read` } : {}),
             ...(bk.warnings?.length ? { warnings: bk.warnings } : {}),
           };
         }
       }
 
-      // the Wolt sales as Beecomm records them (the Wolt payment type in the Z, gross — before Wolt's commission), kept for the comparison
-      const bw = beecomm.ignored.find((x) => isWoltName(x.name)) || null;
-      const beecommWolt = bw ? { name: bw.name, amount: bw.amount } : null;
-
-      // no Wolt invoice in the archive for the month (2025: before the invoice agent) → the Wolt income accounts of the books stand in
-      if ((!woltPart.available || !woltPart.count) && booksPart.available && booksPart.woltInBooks.count > 0) {
-        woltPart = { available: true, count: booksPart.woltInBooks.count, total: booksPart.woltInBooks.total, source: 'books', note: woltPart.available ? 'no Wolt invoice in the archive for this month: the Wolt income accounts of the books are used instead' : `the archive gave no answer (${woltPart.note}): the Wolt income accounts of the books are used instead` };
-        booksPart.woltInBooks = { ...booksPart.woltInBooks, usedAsWolt: true, note: 'used as the Wolt line (the archive had no Wolt invoice for this month)' };
+      // the two channels: the books' invoices + the archive's missing ones; תן ביס falls back to Beecomm
+      const channels = {};
+      for (const ch of CHANNELS) {
+        channels[ch.key] = channelLine(ch, {
+          bookRows: bookRows ? bookRows.filter((r) => bookGroup(r) === ch.key) : null,
+          archiveRows: archivePart.available ? archivePart.rows.filter((x) => ch.is(x.partyName) || ch.is(x.party)) : null,
+          beecomm,
+          notes: { books: booksPart.available ? null : booksPart.note, archive: archivePart.available ? null : archivePart.note },
+          invoices,
+        });
       }
-      // still nothing (2025: Wolt was posted only as bank receipts) → the Beecomm Wolt payments of the month stand in, out of the ignored list
-      if (!woltPart.available || !woltPart.count) {
-        const wi = beecomm.ignored.findIndex((x) => isWoltName(x.name));
-        if (wi >= 0) {
-          const [w] = beecomm.ignored.splice(wi, 1);
-          woltPart = { available: true, count: null, total: w.amount, source: 'beecomm', note: `no Wolt invoice in the archive or in the books for this month: the Beecomm Wolt payments (${w.name}) stand in — check them against Wolt's invoices` };
-        }
-      }
-      // Beecomm's Wolt sales next to the Wolt invoices (owner, 2026-12-26: "see the Wolt as it comes from Beecomm and from the
-      // accumulated invoices — to see the deduction of Wolt"): deduction = Beecomm − invoiced = Wolt's commission and the rest it kept
-      const invoiced = woltPart.available && woltPart.source !== 'beecomm';
-      woltPart = {
-        ...woltPart,
-        beecomm: beecommWolt,
-        deduction: beecommWolt && invoiced ? r2(beecommWolt.amount - woltPart.total) : null,
-        deductionPct: beecommWolt && invoiced && beecommWolt.amount ? r2(((beecommWolt.amount - woltPart.total) * 100) / beecommWolt.amount) : null,
-      };
-      const income = incomeLine({ creditCards: beecomm.creditCards, heverCounted: beecomm.heverCounted, cash: beecomm.cash, wolt: woltPart.available ? woltPart.total : 0, customers: booksPart.available ? booksPart.customersTotal : 0 });
+      const income = incomeLine({ creditCards: beecomm.creditCards, heverCounted: beecomm.heverCounted, cash: beecomm.cash, wolt: channels.wolt.total, tenbis: channels.tenbis.total, customers: booksPart.available ? booksPart.customersTotal : 0 });
       const tp = totalParts.get(ym);
       tp.creditCards += beecomm.creditCards;
       tp.heverCounted += beecomm.heverCounted;
       tp.cash += beecomm.cash;
-      tp.wolt += woltPart.available ? woltPart.total : 0;
+      tp.wolt += channels.wolt.total;
+      tp.tenbis += channels.tenbis.total;
       tp.customers += booksPart.available ? booksPart.customersTotal : 0;
-      const gaps = [...(beecomm.available ? [] : ['beecomm']), ...(woltPart.available ? [] : ['wolt']), ...(booksPart.available ? [] : ['books'])];
-      return { month: ym, ...partialOf(ym), beecomm, wolt: woltPart, books: booksPart, income, ...(gaps.length ? { incomplete: gaps } : {}) };
+      const gaps = [...(beecomm.available ? [] : ['beecomm']), ...(booksPart.available ? [] : ['books']), ...(archivePart.available ? [] : ['archive'])];
+      return { month: ym, ...partialOf(ym), beecomm, wolt: channels.wolt, tenbis: channels.tenbis, books: booksPart, ...(archivePart.available ? {} : { archive: { available: false, note: archivePart.note } }), income, ...(gaps.length ? { incomplete: gaps } : {}) };
     });
     out.push({ company: label, companyKey: key, months: rows });
   }
@@ -154,17 +286,18 @@ export function buildVatReport({ from, to, detail = false, invoices = false, loc
     heverCountPct: HEVER_COUNT_PCT,
     sources: {
       beecomm: 'Beecomm payments report via Allegro (/beecomm/payments/stored): payments in the Z, paid − refunded (Beecomm "סה״כ", no tips)',
-      wolt: "the invoice agent's Google Drive archive (income invoices, customer Wolt), through the admin Finance API /invoices/drive",
+      archive: "the invoice agent's Google Drive archive (income invoices to Wolt and to תן ביס), through the admin Finance API /invoices/drive",
       books: 'the Hashavshevet books (allegro_finance) through the admin Finance API /invoices (customer invoices ע and credit notes חז, posted entries)',
     },
     companies: out,
     total: months.map((ym) => ({ month: ym, ...partialOf(ym), income: incomeLine(totalParts.get(ym)) })),
     note:
-      'income.total = creditCards + hever (after the 20%) + cash + wolt + customers, WITH VAT; vat = 18/118 of it, beforeVat = total − vat. ' +
+      'income.total = creditCards + hever (after the 20%) + cash + wolt + tenbis + customers, WITH VAT; vat = 18/118 of it, beforeVat = total − vat. ' +
       'beecomm.brands = every card brand apart; beecomm.hever = the full חבר amount, heverCounted = the 80% that is income, heverDeduction = the 20%; beecomm.ignored = the other Beecomm payment types and their amounts (not income here — invoiced). beecomm.locations lists every restaurant of the company, a closed one with active false (say "סגור" after its name) — a closed restaurant with days in the month counts like any other. ' +
-      'wolt.source books = the archive had no Wolt invoice for the month, so the Wolt income accounts of the books were used; source beecomm = neither had one (2025), so the Beecomm Wolt payments stand in (say so in one line — this money still needs Wolt\'s invoices for the VAT). ' +
-      'wolt.beecomm = the Wolt sales as Beecomm records them (the Wolt payment type in the Z, gross, with VAT; null = Beecomm had no Wolt payments that month); wolt.total = the Wolt invoices (what counts as income); wolt.deduction = beecomm − invoices = what Wolt kept (its commission), deductionPct = of the Beecomm amount — the detailed report shows the three together; null when there is nothing to compare. ' +
-      'books.customers = the customer invoices grouped by the customer — one row per customer (count, total); the invoice rows themselves are there only when invoices is true. books.register and books.woltInBooks are reported and NOT added. ' +
-      'incomplete names a source that gave no answer for that month — the total is then without that part: say so.',
+      "wolt / tenbis (the owner's rule, 2026-12-26) = books.total (every invoice of the channel in the books, exact repeats counted once — books.repeats names them for the bookkeeper) + archive.missing.total (the archive invoices with no match in the books: allocation number, else number + date + sum); source books / archive / books+archive. books.summaryPostings = the books post the channel as a monthly summary, so no archive invoice can be matched: nothing is added and archive.note says so — show gapArchiveMinusBooks for the bookkeeper. " +
+      'source beecomm (תן ביס only) = no invoice in the books or the archive, the Beecomm תן ביס payments stand in (say so). source none (Wolt) = no invoice anywhere, the line is 0 — say so and name the Beecomm Wolt amount (wolt.beecomm). ' +
+      "wolt.beecomm / tenbis.beecomm = the channel's sales as Beecomm records them (gross, with VAT; null = none that month); deduction = beecomm − the line, deductionPct of the Beecomm amount = what the channel kept — the detailed report shows Beecomm, the books, the archive and the deduction together; null when there is nothing to compare. " +
+      'books.customers = the other customer invoices grouped by the customer — one row per customer (count, total); the invoice rows themselves are there only when invoices is true. books.register is reported and NOT added. ' +
+      'incomplete names a source that gave no answer for that month (beecomm / books / archive) — the total is then without that part: say so.',
   };
 }

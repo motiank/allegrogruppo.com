@@ -205,10 +205,11 @@ invoices ע and credit notes חז): every customer invoice of the month grouped 
 reported apart and not added. `income.total` = cards + 80% חבר + cash + Wolt + customers; `vat` = 18/118 of it; `beforeVat`.
 Per company and month, with a total per month. The answer is called "הכנסות למע"מ" (owner: "be precise — the request is
 income for VAT"). `detail: true` ("מפורט") = the detailed report: also every card brand and חבר in full, the 20% and after
-it, and Wolt in three lines — the Wolt sales as Beecomm records them (`wolt.beecomm`, the Wolt payment type in the Z, gross),
-the Wolt invoices (`wolt.total`, the amount that counts) and the difference (`wolt.deduction`, `deductionPct` = what Wolt kept,
-its commission; owner, same day: "see the Wolt as it comes from Beecomm and from the accumulated invoices — the deduction of
-Wolt"); the regular report = the cards, חבר after the 20%, the cash, Wolt, and the customers. In both the customers are ONE ROW
+it, and each channel (Wolt, תן ביס) in four lines — the sales as Beecomm records them (`x.beecomm`, the payment type in the Z,
+gross), the books' invoices (`x.books.total`), the archive invoices missing from the books (`x.archive.missing.total`) and the
+difference (`x.deduction`, `deductionPct` = what the channel kept; owner, same day: "see the Wolt as it comes from Beecomm and from
+the accumulated invoices — the deduction of Wolt"); the regular report = the cards, חבר after the 20%, the cash, Wolt, תן ביס and
+the customers. In both the customers are ONE ROW
 PER CUSTOMER (count, total) — never an invoice-by-invoice table (owner, same day); `invoices: true` brings the invoice rows
 (under each customer, the Wolt invoices with their links) only when the user asks for the invoices themselves, for the file. The books and the archive are for the chain admin (a
 part that gave no answer is named in `incomplete`; the Beecomm part still answers). Before this day (2026-11-03 / 11-09) the
@@ -228,9 +229,20 @@ Beecomm months are fetched four at a time (`source.js` `byMonth`).
 **Closed restaurants and old months (owner, 2026-12-26: "the VAT reports for April–June 2025 must include Herzliya")** — the VAT
 reports take every restaurant of the companies in scope, closed ones too (`vatScope` in `ai.js`; the picker and the planner keep only
 the open ones, right for today's numbers and wrong for a past VAT period), unless the question names restaurants. Beecomm holds
-Herzliya's payments from 1 April to 21 June 2025. For a month with no Wolt invoice in the Drive archive (before the invoice agent),
-the Wolt income accounts of the books stand in (`wolt.source` books); when the books have none either (2025: Wolt was posted only as
-bank receipts), the Beecomm Wolt payments of the month stand in and leave the ignored list (`wolt.source` beecomm) — the answer says so.
+Herzliya's payments from 1 April to 21 June 2025.
+**Wolt and תן ביס (owner, 2026-12-26 evening: "first pick all the income invoices for those customers, then check the archive for
+invoices missing from the books and add those; in 10bis only: no income invoice and no archive invoice → just use the Beecomm
+numbers")** — each channel is its own line (`wolt`, `tenbis` on every month row; `lib/vatIncome.js` `channelLine`): the channel's
+invoices in the books first (`books.total` — its customer accounts and its income accounts, named Wolt / תן ביס in the account or the
+description; an exact repeat of a posting is counted once and named in `books.repeats`), plus the archive invoices with no match in
+the books (`archive.missing`; the tracking page's rule: the allocation number, else the number with 3+ equal last digits + the date +
+the sum; `source` books / archive / books+archive). When the books post the channel as a monthly summary (the register-group Wolt
+income accounts, one posting per restaurant: `books.summaryPostings`), no archive invoice can be matched one by one, so none is added
+and `gapArchiveMinusBooks` shows the difference for the bookkeeper. תן ביס only: nothing in the books and nothing in the archive →
+the Beecomm תן ביס payments stand in and leave the ignored list (`source` beecomm). Wolt with nothing is 0 (`source` none) and the
+answer names the Beecomm Wolt amount — so a 2025 month, where Wolt was posted only as bank receipts and the archive did not exist
+yet, shows Wolt 0 with that note (before this rule the Beecomm Wolt payments stood in). `x.beecomm` / `deduction` / `deductionPct`
+keep the comparison with Beecomm for the detailed report. The archive is read for the parties wolt / וולט / תן ביס / 10bis.
 **The input VAT (owner, 2026-12-26)** — calc `vat_input` (`src/services/vatInput.js` reads three Finance API reports in parallel,
 `src/lib/vatInput.js` adds up; tested in `test/test_joya_lib.mjs`): the supplier invoices and credit notes of the month from the
 books (`/invoices?side=supplier`, with VAT) by expense group and, detailed, one row per supplier (the invoice rows only with
