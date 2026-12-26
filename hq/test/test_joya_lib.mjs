@@ -9,6 +9,7 @@ import { splitAnswer, cellNumber, fillTotals, floorMoney } from '../lib/answerTa
 import { shiftOfCheck, loadByShift, shiftProfile, learnRatios, forecastShifts, staffingActual } from '../src/lib/shiftModel.js';
 import { addRow, blankSums, beecommLine, incomeLine, groupByCustomer, isCash, isWoltName } from '../src/lib/vatRules.js';
 import { buildVatReport, monthKeys } from '../src/lib/vatIncome.js';
+import { buildVatInput, groupRows } from '../src/lib/vatInput.js';
 import { tabsOf, flattenRow, cleanName, cellDate } from '../src/lib/sheetTabs.js';
 
 let n = 0;
@@ -503,6 +504,47 @@ t('vatIncome: the report per company and month — Beecomm + Wolt (archive) + th
   assert.deepEqual(two.companies[0].months[0].incomplete, ['wolt', 'books']);
 });
 
+t('vatInput: the expenses by group and supplier, the posted input VAT, and the alert for archive invoices not in the books', () => {
+  const inv = (date, supplierName, accountKey, amount, expenseGroup, extra = {}) => ({ date, entryDate: date, docNumber: '1', type: amount < 0 ? 'credit' : 'invoice', amount, supplierName, accountKey, expenseGroup, expenseName: 'x', ...extra });
+  const companies = [{ key: 'pastaLina', label: 'פסטה לינה' }, { key: 'eatalia', label: 'פרימיום איטליה' }];
+  const books = { companies: [{ companyKey: 'pastaLina', available: true, count: 4, shown: 4, rows: [
+    inv('2026-11-03', 'אוטו דגים', '500001', 1180, 'קניות'), inv('2026-11-20', 'אוטו דגים', '500001', -180, 'קניות'),
+    inv('2026-11-10', 'חשמל', '500002', 590, 'הוצאות כלליות'), inv('2026-12-02', 'חשמל', '500002', 999, 'הוצאות כלליות'),
+  ] }], notLoaded: ['פרימיום איטליה'] };
+  const tracking = { companies: [{ companyKey: 'pastaLina', available: true, summary: { drive: 3 }, page: '/invoices/tracking?company=pastaLina',
+    driveOnly: [{ date: '2026-11-15', number: '777', party: 'ירקות השדה', total: 350, driveFileId: 'f1', links: { open: '/api/joya/invoices/file/f1' } }, { date: '2026-10-30', number: '5', party: 'old', total: 10 }],
+    booksOnly: [{ date: '2026-11-10', total: 590 }] }] };
+  const vat = { companies: [{ companyKey: 'pastaLina', available: true, months: [{ month: '2026-11', inputVat: 240.5, salesVat: 0 }] }] };
+  const r = buildVatInput({ from: '2026-11-01', to: '2026-11-30', detail: true, companies, books, tracking, vat });
+  assert.equal(r.alert, true);
+  const m = r.companies[0].months[0];
+  assert.equal(m.books.total, 1590); // 1180 − 180 + 590; December is out
+  assert.deepEqual(m.books.credits, { count: 1, total: -180 });
+  assert.deepEqual(m.books.byGroup.map((g) => [g.group, g.count, g.total]), [['קניות', 2, 1000], ['הוצאות כלליות', 1, 590]]);
+  assert.deepEqual(m.books.suppliers.map((g) => [g.supplier, g.count, g.total, g.invoices]), [['אוטו דגים', 2, 1000, undefined], ['חשמל', 1, 590, undefined]]);
+  assert.equal(m.vat.inputVat, 240.5);
+  assert.deepEqual([m.archive.alert, m.archive.notInBooks.count, m.archive.notInBooks.total], [true, 1, 350]); // the October one is out
+  assert.deepEqual(m.archive.notInBooks.rows[0], { date: '2026-11-15', number: '777', supplier: 'ירקות השדה', total: 350, links: { open: '/api/joya/invoices/file/f1' }, driveUrl: null });
+  assert.deepEqual(m.archive.booksWithoutFile, { count: 1, total: 590 });
+  assert.equal(m.archive.page, '/invoices/tracking?company=pastaLina');
+  assert.deepEqual(m.report, { expensesWithVat: 1590, inputVatPosted: 240.5, vatIfAll18: Math.round(((1590 * 18) / 118) * 100) / 100, notInBooks: 350 });
+  assert.equal(m.incomplete, undefined);
+  const ea = r.companies[1].months[0];
+  assert.deepEqual(ea.incomplete, ['books', 'vat', 'archive']);
+  assert.match(ea.books.note, /no finance data/);
+  assert.equal(r.total[0].report.expensesWithVat, 1590);
+  assert.equal(r.total[0].report.notInBooksCount, 1);
+  // regular: no suppliers table; with invoices: the rows under each supplier
+  const plain = buildVatInput({ from: '2026-11-01', to: '2026-11-30', companies, books, tracking, vat });
+  assert.equal(plain.companies[0].months[0].books.suppliers, undefined);
+  const withRows = buildVatInput({ from: '2026-11-01', to: '2026-11-30', invoices: true, companies, books, tracking, vat });
+  assert.deepEqual(withRows.companies[0].months[0].books.suppliers[0].invoices.map((i) => i.amount), [1180, -180]);
+  // no alert when the archive and the books agree
+  const ok = buildVatInput({ from: '2026-11-01', to: '2026-11-30', companies: companies.slice(0, 1), books, tracking: { companies: [{ companyKey: 'pastaLina', available: true, driveOnly: [], booksOnly: [] }] }, vat });
+  assert.equal(ok.alert, false);
+  assert.equal(groupRows([], () => 1, () => ({})).length, 0);
+});
+
 // ---- file answers (owner 2026-11-09): every row list of the results becomes a sheet tab
 t('sheetTabs: row lists become tabs, biggest first; containers, warnings and plain lists are not tabs; nested objects flatten', () => {
   const results = [
@@ -575,7 +617,7 @@ t('the books are for the chain admin only; every finance calc is in the catalogu
   const admin = { role: 'CHAIN_ADMIN', isAdmin: true };
   const manager = { role: 'LOCATION_MANAGER', isAdmin: false };
   const accountant = { role: 'ACCOUNTANT', isAdmin: false };
-  assert.equal(FINANCE_CALCS.size, 34); // 2026-12-03: + drive_invoices, invoice_tracking; 2026-11-22: + latest_invoices; 2026-11-08: + missing_invoices; 2026-11-09: + supplier_invoices; 2026-11-10: + statement_compare; 2026-11-11: + priority_cheques, cheques_file; 2026-11-16: + cheque_archive
+  assert.equal(FINANCE_CALCS.size, 35); // 2026-12-26: + vat_input; 2026-12-03: + drive_invoices, invoice_tracking; 2026-11-22: + latest_invoices; 2026-11-08: + missing_invoices; 2026-11-09: + supplier_invoices; 2026-11-10: + statement_compare; 2026-11-11: + priority_cheques, cheques_file; 2026-11-16: + cheque_archive
   for (const name of FINANCE_CALCS) {
     assert.ok(CALCS[name] && typeof CALCS[name].run === 'function', `${name} is a calc`);
     assert.equal(mayRun(admin, name), true);

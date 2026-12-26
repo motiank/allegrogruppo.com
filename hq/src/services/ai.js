@@ -21,6 +21,7 @@ import * as shiftModel from './shiftModel.js';
 import * as bank from './bank.js';
 import * as fin from './finance.js';
 import * as vatIncome from './vatIncome.js';
+import * as vatInput from './vatInput.js';
 import * as legal from './legal.js';
 import { createSheet, sheetsUnavailable, upsertDriveFile } from './sheets.js';
 import { upsertDriveDoc, readDriveDocText, exportDriveDoc } from './docs.js';
@@ -774,6 +775,16 @@ export const CALCS = {
     about: 'VAT from the BOOKS per month: sales VAT, input VAT, VAT on fixed assets, to pay (sales − input − assets), the VAT accounts and their balances; issues = also the 874 report runs with their totals by record type (not checked yet). For the Beecomm-based VAT report use vat_report instead',
     run: finCalc(fin.vatSummary),
   },
+  vat_input: {
+    params: `{ companyKeys?, from: "YYYY-MM-DD", to: "YYYY-MM-DD" (whole months), detail?: true, invoices?: true }`,
+    about:
+      'the input VAT report (מע"מ תשומות) per company and month, every number WITH VAT: the supplier invoices and credit notes of the month from the books by expense group (detail true: also one row per supplier; invoices true ONLY when the user asks for the invoices themselves — every invoice under its supplier, for the file), the input VAT the accountant posted that month (the real VAT number) and 18/118 of the expenses as a reference; AND the Drive invoice archive compared with the books — the invoices that are in the archive and NOT in the books are an alert the answer must open with (their VAT is missing until they are entered). Chain admin only',
+    run: finCalc((cos, p) => {
+      const flag = (v) => v === true || v === 'true' || v === 1;
+      const [from, to] = range(p);
+      return vatInput.vatInput(cos, { from, to, detail: flag(p.detail), invoices: flag(p.invoices) });
+    }),
+  },
   withholding: {
     params: '{ companyKeys?, from?, to?, expiring?: number (days, default 60), q?: "part of a supplier name", account? }',
     about: 'tax deducted at source (ניכוי במקור): per supplier the payments, the amount deducted and its %; the suppliers\' withholding certificates with their end date and state (valid / expiring / expired) and how many have none',
@@ -910,7 +921,7 @@ export const CHAT_AREA = 8;
 // uploaded Excel file — owner 2026-10-31)
 const ACCOUNTANT_CALCS = new Set(['team_rules', 'vat_report', 'cards_vs_bank', 'bank_summary', 'bank_transactions', 'payments_summary', 'card_income_week', 'sales_summary', 'sales_daily']);
 // the books (the Finance API): chain admin only (owner 2026-11-07); the accountant may get them later by adding them to ACCOUNTANT_CALCS
-export const FINANCE_CALCS = new Set(['finance_status', 'pnl', 'cash_position', 'branch_costs', 'sales_vs_books', 'spending', 'aging', 'intercompany', 'trial_balance', 'account_card', 'journal_search', 'bank_reconciliation', 'bank_recon_report', 'bank_open_items', 'bank_match_suggestions', 'customer_invoices', 'supplier_invoices', 'statement_compare', 'account_statement', 'cheques', 'priority_cheques', 'cheque_archive', 'cheques_file', 'vat_summary', 'withholding', 'allocation_numbers', 'missing_invoices', 'latest_invoices', 'drive_invoices', 'invoice_tracking', 'payroll_check', 'exceptions', 'change_history', 'payments_due']);
+export const FINANCE_CALCS = new Set(['finance_status', 'pnl', 'cash_position', 'branch_costs', 'sales_vs_books', 'spending', 'aging', 'intercompany', 'trial_balance', 'account_card', 'journal_search', 'bank_reconciliation', 'bank_recon_report', 'bank_open_items', 'bank_match_suggestions', 'customer_invoices', 'supplier_invoices', 'statement_compare', 'account_statement', 'cheques', 'priority_cheques', 'cheque_archive', 'cheques_file', 'vat_summary', 'vat_input', 'withholding', 'allocation_numbers', 'missing_invoices', 'latest_invoices', 'drive_invoices', 'invoice_tracking', 'payroll_check', 'exceptions', 'change_history', 'payments_due']);
 // the owners' court cases (services/legal.js): chain admin only (owner 2026-11-18)
 export const LEGAL_CALCS = new Set(['legal_cases', 'legal_case', 'legal_hearings', 'legal_tasks', 'legal_documents', 'legal_document']);
 export const mayRun = (access, name) => (FINANCE_CALCS.has(name) || LEGAL_CALCS.has(name) ? !!access.isAdmin : access.role !== 'ACCOUNTANT' || ACCOUNTANT_CALCS.has(name));

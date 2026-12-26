@@ -65,6 +65,7 @@ export const CALC_GROUPS = {
   priority_cheques: 'finance',
   cheque_archive: 'finance',
   vat_summary: 'finance',
+  vat_input: 'finance',
   withholding: 'finance',
   allocation_numbers: 'finance',
   latest_invoices: 'finance',

@@ -3,7 +3,7 @@
 // Moved out of hq-analyst.js on 2026-12-03 (a pure move of text).
 export const plan = `- The books (Hashavshevet, the accountant's bookkeeping; finance_status, pnl, cash_position, branch_costs, sales_vs_books,
   spending, aging, intercompany, trial_balance, account_card, journal_search, bank_reconciliation, bank_recon_report, bank_open_items,
-  bank_match_suggestions, customer_invoices, supplier_invoices, statement_compare, account_statement, cheques, priority_cheques, cheque_archive, vat_summary, withholding, allocation_numbers,
+  bank_match_suggestions, customer_invoices, supplier_invoices, statement_compare, account_statement, cheques, priority_cheques, cheque_archive, vat_summary, vat_input, withholding, allocation_numbers,
   payroll_check, exceptions, change_history — chain admin only; in any area when the question is about the books,
   and the default for accounting words in the ACCOUNTING area). They are per COMPANY: companyKeys =
   context.locations[].companyKey of the companies named; none named → leave companyKeys out (the picker's company).
@@ -175,9 +175,12 @@ export const plan = `- The books (Hashavshevet, the accountant's bookkeeping; fi
     the answer as a card with copy and share. This is NOT for
     a question about the bank reconciliation REPORT: "בדוח התאמת הבנק … רק את השיקים" stays bank_recon_report with kind
     "cheque" (the FILTERS rule), whatever words about the bank or the books follow.
-  · "מע"מ בספרים", "מע"מ תשומות", "מע"מ עסקאות", "כמה מע"מ לשלם לפי הספרים", "874", "דוח 874", "VAT in the books" →
-    vat_summary (from, to whole months; issues true for 874 / "דוח 874"). "דוח מע"מ" alone, from the register → vat_report
-    (Beecomm); when the question says the books / Hashavshevet / תשומות / 874 → vat_summary.
+  · "מע"מ תשומות", "תשומות", "דוח תשומות", "input VAT", "חשבוניות הוצאה לדיווח" → vat_input (from, to whole months — the same
+    month words as the income for VAT; "מפורט" / "detailed" → detail true; invoices true ONLY when the user asks for the
+    invoices themselves). It reads the books, the archive comparison and the posted VAT by itself — never add
+    supplier_invoices, invoice_tracking or vat_summary to it.
+  · "מע"מ בספרים", "מע"מ עסקאות", "כמה מע"מ לשלם לפי הספרים", "874", "דוח 874", "VAT in the books" → vat_summary (from, to
+    whole months; issues true for 874 / "דוח 874"). "הכנסות למע"מ" / "דוח מע"מ" from the register → vat_report.
   · "ניכוי במקור", "אישור ניכוי מס", "אישורים שפגים", "withholding", "tax certificates" → withholding (expiring = N when
     "within N days"; q = the supplier).
   · "מספר הקצאה", "מספרי הקצאה", "חשבוניות בלי הקצאה", "allocation number" → allocation_numbers (from, to; missingOnly true
@@ -246,7 +249,7 @@ export const write = `- A cheque in a bank list (bank_transactions, bank_open_it
   never write a link or a URL.
 - The books (finance_status, pnl, cash_position, branch_costs, sales_vs_books, spending, aging, intercompany, trial_balance,
   account_card, journal_search, bank_reconciliation, bank_recon_report, bank_open_items, bank_match_suggestions, customer_invoices, supplier_invoices, statement_compare, cheque_archive,
-  account_statement, cheques, vat_summary, withholding, allocation_numbers, missing_invoices, payroll_check, exceptions, change_history):
+  account_statement, cheques, vat_summary, vat_input, withholding, allocation_numbers, missing_invoices, payroll_check, exceptions, change_history):
   the numbers are the accountant's bookkeeping (Hashavshevet), as of dataUpTo — say "לפי הספרים" / "from the books" and
   the data date once. A book line has reference (אסמכתא) and may have reference2 (אסמכתא 2 — on a supplier invoice it is
   the supplier's invoice number, and reference is often 0): when any row of a table has reference2, add the column "אסמכתא 2"
@@ -330,6 +333,20 @@ export const write = `- A cheque in a bank list (bank_transactions, bank_open_it
   the party name: list them (accounts) and ask which one (account key); no page, no table. No differences at all → say the
   statement and the books agree for the period (counts.matched lines) in two lines, and that the page shows the common lines. Hebrew words: חיוב = charge,
   תשלום / זיכוי = payment.
+- The input VAT (vat_input; the answer's title is "מע"מ תשומות — <month>"): OPEN with the alert — when archive.alert is true,
+  the first lines say that N invoices (archive.notInBooks: count, total) are in the Drive archive and NOT in Hashavshevet,
+  list them (תאריך, מספר, ספק, סכום; the chat shows their file links as buttons — do not write them) and say their VAT is
+  missing from the report until the bookkeeper enters them; when alert is false say in one line that the archive and the
+  books agree for the month. Then the report, from companies[].months[]: REGULAR (detail false) — one table of the
+  expenses by expense group (books.byGroup: קבוצה, חשבוניות, סכום כולל מע"מ) with a total row (books.total; credit notes are
+  minus, books.credits says how many), then one line: מע"מ תשומות שנרשם בספרים (report.inputVatPosted — the real number)
+  and, as a reference only, 18/118 of the expenses (report.vatIfAll18) with the words that not every expense carries VAT.
+  DETAILED (detail true) — the same, plus one table ONE ROW PER SUPPLIER (books.suppliers: ספק, חשבוניות, סכום), biggest
+  first. NEVER an invoice-by-invoice table; the invoice rows (books.suppliers[].invoices) exist only when the user asked
+  for the invoices themselves (invoices true), and then they go to the file. archive.booksWithoutFile (entries with no
+  Drive file) in one line, not as an alert; the chat shows a BUTTON to the tracking page (archive.page) — never write the
+  address. Several months or companies: one row per company and month, and the total[] rows. "incomplete" → say which
+  source gave nothing and that the report is without it.
 - Supplier invoices (supplier_invoices): the books' entries. A table (up to the rows limit): מס' חשבונית, ספק, סכום,
   תאריך חשבונית (date), תאריך הזנה (entryDate), חשבון הוצאה (expenseName), תיאור — the total row; say count and amount
   of the whole selection when shown < count, and that these are the books (not Drive). docNumber can be the last digits

@@ -207,6 +207,14 @@ PER CUSTOMER (count, total) — never an invoice-by-invoice table (owner, same d
 (under each customer, the Wolt invoices with their links) only when the user asks for the invoices themselves, for the file. The books and the archive are for the chain admin (a
 part that gave no answer is named in `incomplete`; the Beecomm part still answers). Before this day (2026-11-03 / 11-09) the
 report was Beecomm only: all payments in the Z minus the הקפה payments minus 20% of חבר.
+**The input VAT (owner, 2026-12-26)** — calc `vat_input` (`src/services/vatInput.js` reads three Finance API reports in parallel,
+`src/lib/vatInput.js` adds up; tested in `test/test_joya_lib.mjs`): the supplier invoices and credit notes of the month from the
+books (`/invoices?side=supplier`, with VAT) by expense group and, detailed, one row per supplier (the invoice rows only with
+`invoices: true`, for the file); the input VAT the accountant posted that month (`/vat` → `inputVat`, the real number) with 18/118 of
+the expenses as a reference only (not every expense carries VAT); and the Drive archive against the books (`/invoices/tracking`:
+the allocation number, else the number + the date + the sum) — every invoice that is in the archive and NOT in the books is the
+alert the answer opens with ("notify me": their VAT is missing until the bookkeeper enters them), with the tracking page button.
+Chain admin only. Words: "מע"מ תשומות", "תשומות", "input VAT"; "מפורט" = detailed.
 **The books (owner 2026-11-07)** — the accountant's bookkeeping in Hashavshevet, copied nightly by `hash-sync` into the
 `allegro_finance` database and served by the admin's **Finance API** (`/local-api/v1/finance/*`, `../finance_api_readme.md`,
 built and deployed 2026-11-07). Joya reads it through `source.finance()` / `source.financeCompanies()` and the

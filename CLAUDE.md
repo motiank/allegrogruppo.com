@@ -541,6 +541,12 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   `hq/src/lib/vatRules.js`, the sums in `hq/src/lib/vatIncome.js`; the register postings and the Wolt income accounts of the books are
   shown apart and not added (they would count the same money twice). No admin change. Deployed 2026-12-26 (`bc36eac`: pull, `joya-hq` +
   `joya-runner` restarted, no build). In that run the books' November 2026 register and Wolt postings looked doubled — for the bookkeeper.
+- **The input VAT in Joya HQ** (2026-12-26, owner: "support creation of input VAT (detailed and non detailed): all the expenses from
+  Hashavshevet, compared with the invoices archive; notify me about the invoices that are in the archive and not in Hashavshevet;
+  then show the report"): calc `vat_input` (`hq/src/services/vatInput.js`, sums in `hq/src/lib/vatInput.js`) over three Finance API
+  reports — the supplier invoices (`/invoices?side=supplier`), the tracking match of the Drive archive against the books
+  (`/invoices/tracking`) and the VAT accounts (`/vat`). The archive-only invoices open the answer as an alert. No admin change.
+  Deploy: pull, `joya-hq` + `joya-runner` restart (no build).
 - **One chat in Joya HQ** (2026-12-05, owner: "remove all the sections and have only one: chat; a floating chat icon elsewhere; delete all
   history of the other chats on production"): the main menu = צ׳אט (`/chat`, every user, area 8) + Tools; the old area routes redirect;
   a floating chat button on every other page; the server accepts area 8 only. The 311 requests of areas 1–7 were exported to

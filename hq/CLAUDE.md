@@ -85,6 +85,12 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   and Σ(paid − refunded) = the Z total = dish sales (checked all branches, Aug 2026). `paymentsSummary` charges =
   paid − refunded (Beecomm "סה״כ"), tips apart in `service` / `totalService`; `card_income_week` amount = card
   charges − card tips, `tips` apart; `cards_vs_bank` uses the card charges with their tips (the bank gets them).
+- **The input VAT** (2026-12-26, owner: "support creation of input VAT (detailed and non detailed): all the expenses from Hashavshevet,
+  compared with the invoices archive; notify me about the invoices that are in the archive and not in Hashavshevet; then show the
+  report"; calc `vat_input`, chain admin): the books' supplier invoices of the month by expense group (detailed: also per supplier;
+  `invoices: true` = the rows, for the file), the posted input VAT (the real number; 18/118 of the expenses only as a reference), and
+  the tracking match of the Drive archive against the books — archive-only invoices = the alert the answer opens with.
+  `src/services/vatInput.js`, `src/lib/vatInput.js`; the Writer's format in `runner/team/parts/finance.js`. README → "The input VAT".
 - **The income for VAT** (2026-12-26, owner: "refactor the income calculation for VAT"; calc `vat_report`, before: the Beecomm-only
   report of 2026-11-03 / 11-09): every number WITH VAT = Beecomm credit cards (each brand apart) + 80% of חבר (both "PRIVATE LABEL
   BRAND" brands) + the cash, the other Beecomm types ignored and listed; + the income invoices to Wolt of the month from the Drive
