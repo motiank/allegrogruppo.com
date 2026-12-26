@@ -538,7 +538,8 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   חבר after the 20%, the customers with their totals; all numbers with VAT"): calc `vat_report` rebuilt — `hq/src/services/vatIncome.js`
   (Beecomm per restaurant, the Drive archive through `/finance/invoices/drive`, the books through `/finance/invoices`), the rules in
   `hq/src/lib/vatRules.js`, the sums in `hq/src/lib/vatIncome.js`; the register postings and the Wolt income accounts of the books are
-  shown apart and not added (they would count the same money twice). No admin change. Deploy: pull, `joya-hq` + `joya-runner` restart.
+  shown apart and not added (they would count the same money twice). No admin change. Deployed 2026-12-26 (`bc36eac`: pull, `joya-hq` +
+  `joya-runner` restarted, no build). In that run the books' November 2026 register and Wolt postings looked doubled — for the bookkeeper.
 - **One chat in Joya HQ** (2026-12-05, owner: "remove all the sections and have only one: chat; a floating chat icon elsewhere; delete all
   history of the other chats on production"): the main menu = צ׳אט (`/chat`, every user, area 8) + Tools; the old area routes redirect;
   a floating chat button on every other page; the server accepts area 8 only. The 311 requests of areas 1–7 were exported to
