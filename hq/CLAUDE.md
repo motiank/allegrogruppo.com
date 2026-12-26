@@ -535,8 +535,8 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   not correct or full it is its duty to tell the CEO for completion or look back in the history"): a part of the request with no
   data that a member could bring → the Writer ends with `[[incomplete: {"missing", "need"}]]` → the CEO's `completionPrompt`
   (`team/ceo.js`, step `completion`) orders the completing tasks (one round, ≤ 3) → the Writer writes again with `<signoff>` (its
-  first draft, the added tasks); `meta.team.signoff`. `runner/README.md` → "The Writer's complete answer". Deploy: pull,
-  hq build (the team map text), `joya-hq` + `joya-runner` restarted.
+  first draft, the added tasks); `meta.team.signoff`. `runner/README.md` → "The Writer's complete answer". Deployed 2026-12-26
+  (`1612ade`: pull, hq build, `joya-hq` + `joya-runner` restarted).
 - **One chat** (2026-12-05, owner: "remove all the sections and have only one: chat; whenever we are not on the chat show a floating chat
   icon that moves us to chat; delete all history of the other chats on production"): the main menu is `/chat` (every user, the accountant
   too) + the Tools submenu; `client/pages/Area.js` `AREAS = { chat: { id: 8 } }` (5 suggestions + 6 for the chain admin, `team.*.js`

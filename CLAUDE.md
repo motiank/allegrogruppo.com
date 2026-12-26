@@ -530,7 +530,8 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   partial answers sent the user into an endless loop"): the Writer reads the last 8 questions with their answers, must answer every
   part of the request and never repeat a partial answer, and can ask the hub for a Google Sheet of every row (`[[file: …]]` →
   `POST /joya/ai/runner/:id/file`, `hq/src/services/ai.js` `fileForAnswer`). The Writer signs the answer off: a part a member could
-  still bring → `[[incomplete: …]]` → the CEO's completion round → the Writer writes again. `hq/CLAUDE.md`. Deploy: pull, hq build, `joya-hq` + `joya-runner`.
+  still bring → `[[incomplete: …]]` → the CEO's completion round → the Writer writes again. `hq/CLAUDE.md`. Deployed 2026-12-26 (`1612ade`: pull, hq build,
+  `joya-hq` + `joya-runner` restarted; the runner logs "CEO fable … writer fable", build `1612ade-202612260217`).
 - **One chat in Joya HQ** (2026-12-05, owner: "remove all the sections and have only one: chat; a floating chat icon elsewhere; delete all
   history of the other chats on production"): the main menu = צ׳אט (`/chat`, every user, area 8) + Tools; the old area routes redirect;
   a floating chat button on every other page; the server accepts area 8 only. The 311 requests of areas 1–7 were exported to
