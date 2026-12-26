@@ -115,7 +115,8 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   takes every restaurant of the companies in scope, closed ones too, unless restaurants are named (the picker's company scope and the
   planner keep only the open ones). Beecomm holds Herzliya 2025-04-01 → 2025-06-21. A month with no Wolt invoice in the archive takes
   the books' Wolt income accounts as the Wolt line (`wolt.source` books), and when the books have none either (2025) the Beecomm Wolt
-  payments (`wolt.source` beecomm) — said in the answer.
+  payments (`wolt.source` beecomm) — said in the answer. Deployed 2026-12-26 (`d10bfe1`: pull, `joya-hq` + `joya-runner` restarted, no
+  build; checked live before: Pasta Lina April–June 2025 with Herzliya in every month).
 - **The input VAT** (2026-12-26, owner: "support creation of input VAT (detailed and non detailed): all the expenses from Hashavshevet,
   compared with the invoices archive; notify me about the invoices that are in the archive and not in Hashavshevet; then show the
   report"; calc `vat_input`, chain admin): the books' supplier invoices of the month by expense group (detailed: also per supplier;
