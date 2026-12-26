@@ -124,7 +124,7 @@ export function buildVatReport({ from, to, detail = false, locations = [], compa
     rule: VAT_RULE,
     vatRatePct: VAT_RATE_PCT,
     heverCountPct: HEVER_COUNT_PCT,
-    source: {
+    sources: {
       beecomm: 'Beecomm payments report via Allegro (/beecomm/payments/stored): payments in the Z, paid − refunded (Beecomm "סה״כ", no tips)',
       wolt: "the invoice agent's Google Drive archive (income invoices, customer Wolt), through the admin Finance API /invoices/drive",
       books: 'the Hashavshevet books (allegro_finance) through the admin Finance API /invoices (customer invoices ע and credit notes חז, posted entries)',
