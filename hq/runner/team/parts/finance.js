@@ -3,7 +3,7 @@
 // Moved out of hq-analyst.js on 2026-12-03 (a pure move of text).
 export const plan = `- The books (Hashavshevet, the accountant's bookkeeping; finance_status, pnl, cash_position, branch_costs, sales_vs_books,
   spending, aging, intercompany, trial_balance, account_card, journal_search, bank_reconciliation, bank_recon_report, bank_open_items,
-  bank_match_suggestions, customer_invoices, supplier_invoices, statement_compare, account_statement, cheques, priority_cheques, cheque_archive, vat_summary, vat_input, invoice_duplicates, withholding, allocation_numbers,
+  bank_match_suggestions, customer_invoices, supplier_invoices, statement_compare, account_statement, cheques, priority_cheques, cheque_archive, vat_summary, vat_input, vat_statement, invoice_duplicates, withholding, allocation_numbers,
   payroll_check, exceptions, change_history — chain admin only; in any area when the question is about the books,
   and the default for accounting words in the ACCOUNTING area). They are per COMPANY: companyKeys =
   context.locations[].companyKey of the companies named; none named → leave companyKeys out (the picker's company).
@@ -185,8 +185,11 @@ export const plan = `- The books (Hashavshevet, the accountant's bookkeeping; fi
     during November, so dateField entryDate ONLY when the user says "לפי תאריך הזנה" / "נקלדו ב…" / "keyed in"; "כל
     החשבוניות עם מספר הפעמים" → all true; side customer only for customer invoices). The books' API counts — never
     supplier_invoices + exceptions for this (that is what timed out).
-  · "מע"מ בספרים", "מע"מ עסקאות", "כמה מע"מ לשלם לפי הספרים", "874", "דוח 874", "VAT in the books" → vat_summary (from, to
-    whole months; issues true for 874 / "דוח 874"). "הכנסות למע"מ" / "דוח מע"מ" from the register → vat_report.
+  · "דוח מע"מ", "מע"מ לתשלום", "כמה מע"מ לשלם", "מע"מ לחודש", "VAT report", "VAT to pay" → vat_statement ALONE (from, to whole
+    months; "מפורט" → detail true): the VAT output (the income report) minus the VAT input (the expense report) — never vat_report +
+    vat_input next to it, and never vat_summary for it.
+  · "מע"מ בספרים", "חשבונות המע"מ", "כמה מע"מ לשלם לפי הספרים בלבד", "874", "דוח 874", "VAT in the books" → vat_summary (from, to
+    whole months; issues true for 874 / "דוח 874") — the accountant's VAT postings only. "הכנסות למע"מ" / "מע"מ עסקאות" → vat_report.
   · "ניכוי במקור", "אישור ניכוי מס", "אישורים שפגים", "withholding", "tax certificates" → withholding (expiring = N when
     "within N days"; q = the supplier).
   · "מספר הקצאה", "מספרי הקצאה", "חשבוניות בלי הקצאה", "allocation number" → allocation_numbers (from, to; missingOnly true
@@ -255,7 +258,7 @@ export const write = `- A cheque in a bank list (bank_transactions, bank_open_it
   never write a link or a URL.
 - The books (finance_status, pnl, cash_position, branch_costs, sales_vs_books, spending, aging, intercompany, trial_balance,
   account_card, journal_search, bank_reconciliation, bank_recon_report, bank_open_items, bank_match_suggestions, customer_invoices, supplier_invoices, statement_compare, cheque_archive,
-  account_statement, cheques, vat_summary, vat_input, invoice_duplicates, withholding, allocation_numbers, missing_invoices, payroll_check, exceptions, change_history):
+  account_statement, cheques, vat_summary, vat_input, vat_statement, invoice_duplicates, withholding, allocation_numbers, missing_invoices, payroll_check, exceptions, change_history):
   the numbers are the accountant's bookkeeping (Hashavshevet), as of dataUpTo — say "לפי הספרים" / "from the books" and
   the data date once. A book line has reference (אסמכתא) and may have reference2 (אסמכתא 2 — on a supplier invoice it is
   the supplier's invoice number, and reference is often 0): when any row of a table has reference2, add the column "אסמכתא 2"
@@ -339,6 +342,18 @@ export const write = `- A cheque in a bank list (bank_transactions, bank_open_it
   the party name: list them (accounts) and ask which one (account key); no page, no table. No differences at all → say the
   statement and the books agree for the period (counts.matched lines) in two lines, and that the page shows the common lines. Hebrew words: חיוב = charge,
   תשלום / זיכוי = payment.
+- The VAT report (vat_statement; the answer's title is "דוח מע"מ — <month>"): OPEN with the input side's warnings when there are
+  any (input.alert: the archive invoices not in the books — count, sum, the first names — their VAT is missing from the report;
+  duplicatesAlert: N documents entered more than once, the extra and the VAT in it at most), each in one or two lines. Then the
+  REPORT TABLE from net.companies[].months[] (one column per company and month, or one row per line for one company-month):
+  הכנסות למע"מ (כולל מע"מ) = incomeWithVat; מע"מ עסקאות (18/118) = outputVat; הוצאות (כולל מע"מ) = expensesWithVat; מע"מ תשומות
+  (נרשם בספרים) = inputVatPosted; מע"מ לתשלום = toPay; then net.total[] when several companies. One line: the posted input VAT is
+  the real number; with 18/118 of all the expenses the VAT to pay would be toPayIfAll18 (a reference — not every expense carries
+  VAT). SHORT (detail false): the income parts in one line (cards, חבר after 20%, cash, Wolt, customers — from income.companies[]
+  .months[].income) and the expenses by group in one line (input.companies[].months[].books.byGroup); nothing more. DETAILED
+  (detail true): the two reports' detailed tables as their own rules say — the income parts with every card brand and חבר full /
+  after the 20%, the customers one row each; the expenses by group and one row per supplier — then the report table. NEVER an
+  invoice-by-invoice table. incomplete on a line → say which source gave nothing.
 - The input VAT (vat_input; the answer's title is "מע"מ תשומות — <month>"): OPEN with the alert — when archive.alert is true,
   the first lines say that N invoices (archive.notInBooks: count, total) are in the Drive archive and NOT in Hashavshevet,
   list them (תאריך, מספר, ספק, סכום; the chat shows their file links as buttons — do not write them) and say their VAT is

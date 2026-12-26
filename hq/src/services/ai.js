@@ -22,6 +22,7 @@ import * as bank from './bank.js';
 import * as fin from './finance.js';
 import * as vatIncome from './vatIncome.js';
 import * as vatInput from './vatInput.js';
+import * as vatStatement from './vatStatement.js';
 import * as legal from './legal.js';
 import { createSheet, sheetsUnavailable, upsertDriveFile } from './sheets.js';
 import { upsertDriveDoc, readDriveDocText, exportDriveDoc } from './docs.js';
@@ -448,6 +449,25 @@ function range(p) {
   return [p.from, p.to];
 }
 
+const flagOn = (v) => v === true || v === 'true' || v === 1;
+/**
+ * The scope of the VAT reports (owner 2026-12-26): the restaurants in scope with their companies (Beecomm), the period, and the
+ * companies whose books and archive may be read (the chain admin only; null for the others — the Beecomm part still answers).
+ */
+async function vatScope(a, p) {
+  const all = await listLocations(a);
+  const info = new Map(all.map((l) => [String(l.id), { name: l.name, company: l.company?.label ?? null, companyKey: l.company?.key ?? null, active: l.active }]));
+  const [from, to] = range(p);
+  let locationIds = locs(a, p);
+  let companies = null;
+  if (a.isAdmin) {
+    companies = await bankCompanies(a, p);
+    if (p.companyKeys || p.companyKey) locationIds = locationIds.filter((id) => companies.some((c) => c.key === info.get(String(id))?.companyKey)); // the asked companies' restaurants
+    else companies = companies.filter((c) => locationIds.some((id) => info.get(String(id))?.companyKey === c.key)); // the chosen restaurants' companies
+  }
+  return { locationIds, info, companies, from, to };
+}
+
 /** The calculations the model may ask for. Each result carries its period and source. */
 export const CALCS = {
   sales_summary: {
@@ -468,18 +488,18 @@ export const CALCS = {
     about:
       'the income for VAT per month (הכנסות למע"מ), per company and in total, every number WITH VAT: from Beecomm the credit cards (VISA, MASTERCARD, AMEX, DINERS…, each brand apart), the חבר payments (both PRIVATE LABEL BRAND brands) in full and the 80% that counts (20% = Hever\'s commission), the cash, and the other payment types that are ignored (Wolt, הקפה, מולטיפס… — invoiced, listed with their amounts); from the invoice archive in Drive the income invoices to Wolt of the month; from the books every customer invoice and credit note of the month grouped by the customer — one row per customer with its count and total (the invoice rows only with invoices true); the register postings and the Wolt accounts of the books apart, not added; the total, the VAT inside it (18/118) and the amount before VAT. The books and the archive need the chain admin',
     run: async (a, p) => {
-      const all = await listLocations(a);
-      const info = new Map(all.map((l) => [String(l.id), { name: l.name, company: l.company?.label ?? null, companyKey: l.company?.key ?? null, active: l.active }]));
-      const [from, to] = range(p);
-      let ids = locs(a, p);
-      let companies = null; // the books and the archive: the chain admin only
-      if (a.isAdmin) {
-        companies = await bankCompanies(a, p);
-        if (p.companyKeys || p.companyKey) ids = ids.filter((id) => companies.some((c) => c.key === info.get(String(id))?.companyKey)); // the asked companies' restaurants
-        else companies = companies.filter((c) => ids.some((id) => info.get(String(id))?.companyKey === c.key)); // the chosen restaurants' companies
-      }
-      const flag = (v) => v === true || v === 'true' || v === 1;
-      return vatIncome.vatReport({ locationIds: ids, from, to, info, companies, detail: flag(p.detail), invoices: flag(p.invoices) });
+      const scope = await vatScope(a, p);
+      return vatIncome.vatReport({ ...scope, detail: flagOn(p.detail), invoices: flagOn(p.invoices) });
+    },
+  },
+  vat_statement: {
+    params: '{ locationIds?, companyKeys?, from, to, detail?: true, invoices?: true }  (whole months; detail true = the detailed report)',
+    about:
+      'the VAT REPORT (דוח מע"מ) per company and month = the VAT output minus the VAT input: the income for VAT (vat_report: cards + 80% of חבר + cash + Wolt + customers, with VAT) and the VAT inside it (18/118 = מע"מ עסקאות), the expenses of the month from the books (vat_input) and the input VAT the accountant posted (מע"מ תשומות, the real number), and the VAT to pay (מע"מ לתשלום = output − input); carries both full reports and their warnings (archive invoices not in the books, documents entered twice). Ask it for "דוח מע"מ", "מע"מ לתשלום", "כמה מע"מ לשלם", "עסקאות פחות תשומות"; for ONE side alone use vat_report (income) or vat_input (expenses). Chain admin only',
+    run: async (a, p) => {
+      if (!a.isAdmin) throw err('FORBIDDEN', 'the VAT report reads the books: the chain admin only');
+      const scope = await vatScope(a, p);
+      return vatStatement.vatStatement(scope, { detail: flagOn(p.detail), invoices: flagOn(p.invoices) });
     },
   },
   month_vs_last_year: {
@@ -927,7 +947,7 @@ export const CHAT_AREA = 8;
 // uploaded Excel file — owner 2026-10-31)
 const ACCOUNTANT_CALCS = new Set(['team_rules', 'vat_report', 'cards_vs_bank', 'bank_summary', 'bank_transactions', 'payments_summary', 'card_income_week', 'sales_summary', 'sales_daily']);
 // the books (the Finance API): chain admin only (owner 2026-11-07); the accountant may get them later by adding them to ACCOUNTANT_CALCS
-export const FINANCE_CALCS = new Set(['finance_status', 'pnl', 'cash_position', 'branch_costs', 'sales_vs_books', 'spending', 'aging', 'intercompany', 'trial_balance', 'account_card', 'journal_search', 'bank_reconciliation', 'bank_recon_report', 'bank_open_items', 'bank_match_suggestions', 'customer_invoices', 'supplier_invoices', 'statement_compare', 'account_statement', 'cheques', 'priority_cheques', 'cheque_archive', 'cheques_file', 'vat_summary', 'vat_input', 'invoice_duplicates', 'withholding', 'allocation_numbers', 'missing_invoices', 'latest_invoices', 'drive_invoices', 'invoice_tracking', 'payroll_check', 'exceptions', 'change_history', 'payments_due']);
+export const FINANCE_CALCS = new Set(['finance_status', 'pnl', 'cash_position', 'branch_costs', 'sales_vs_books', 'spending', 'aging', 'intercompany', 'trial_balance', 'account_card', 'journal_search', 'bank_reconciliation', 'bank_recon_report', 'bank_open_items', 'bank_match_suggestions', 'customer_invoices', 'supplier_invoices', 'statement_compare', 'account_statement', 'cheques', 'priority_cheques', 'cheque_archive', 'cheques_file', 'vat_summary', 'vat_input', 'vat_statement', 'invoice_duplicates', 'withholding', 'allocation_numbers', 'missing_invoices', 'latest_invoices', 'drive_invoices', 'invoice_tracking', 'payroll_check', 'exceptions', 'change_history', 'payments_due']);
 // the owners' court cases (services/legal.js): chain admin only (owner 2026-11-18)
 export const LEGAL_CALCS = new Set(['legal_cases', 'legal_case', 'legal_hearings', 'legal_tasks', 'legal_documents', 'legal_document']);
 export const mayRun = (access, name) => (FINANCE_CALCS.has(name) || LEGAL_CALCS.has(name) ? !!access.isAdmin : access.role !== 'ACCOUNTANT' || ACCOUNTANT_CALCS.has(name));

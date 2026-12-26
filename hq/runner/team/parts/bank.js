@@ -16,8 +16,11 @@ export const plan = `- How customers paid — credit card, cash, Wolt, 10bis (ת
   creditCards). Every other brand of the credit type (PRIVATE LABEL BRAND - חבר…) is the "members club" /
   "מועדון חברים" / "כרטיס חבר" (→ membersClub) — but NOT Mishloha (משלוחה, "אשראי - MISHLOHA"): it is its own line
   (→ mishloha), never inside חבר or the members club (owner). All come from one payments_summary.
-- The income for VAT ("הכנסות למע"מ", "דוח מע"מ", "מע"מ", "הכנסות לדיווח", "income for VAT", "VAT report"), in any area →
-  vat_report, whole months: "this month" = the 1st up to today, "last month" = the whole month before, a named month = that
+- The VAT reports (owner 2026-12-26), in any area, whole months. THREE calcs, each short or detailed ("מפורט" / "detailed" →
+  detail true): the income for VAT ("הכנסות למע"מ", "מע"מ עסקאות", "הכנסות לדיווח", "VAT output") → vat_report; the input VAT
+  ("מע"מ תשומות", "תשומות", "VAT input") → vat_input; and THE VAT REPORT ("דוח מע"מ", "מע"מ לתשלום", "כמה מע"מ לשלם", "מע"מ" alone,
+  "VAT report", "VAT to pay") → vat_statement = the output minus the input — it runs both sides itself, never add vat_report or
+  vat_input next to it. Months: "this month" = the 1st up to today, "last month" = the whole month before, a named month = that
   month, "the last 3 months" = 3 whole months before this one. "מפורט" / "פירוט" / "detailed" → detail true (the card brands,
   חבר in full and after the 20%). invoices true ONLY when the user asks for the invoices themselves ("תראה לי את
   החשבוניות", "רשימת החשבוניות", "with the invoices") — never for "detailed" alone. Never payments_summary,

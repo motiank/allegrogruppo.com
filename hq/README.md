@@ -207,6 +207,13 @@ PER CUSTOMER (count, total) — never an invoice-by-invoice table (owner, same d
 (under each customer, the Wolt invoices with their links) only when the user asks for the invoices themselves, for the file. The books and the archive are for the chain admin (a
 part that gave no answer is named in `incomplete`; the Beecomm part still answers). Before this day (2026-11-03 / 11-09) the
 report was Beecomm only: all payments in the Z minus the הקפה payments minus 20% of חבר.
+**The VAT report (owner, 2026-12-26: "the VAT report = the VAT output minus the VAT input")** — calc `vat_statement`
+(`src/services/vatStatement.js` runs the two reports below together, `src/lib/vatStatement.js` composes; tested in
+`test/test_joya_lib.mjs`): per company and month the income for VAT with VAT (`vat_report`) and the VAT inside it (18/118 = מע"מ
+עסקאות), the expenses of the month with VAT (`vat_input`) and the input VAT the accountant posted (מע"מ תשומות, the real number), and
+the VAT to pay = output − input (with 18/118 of all the expenses as a reference). Short = the report table with the income parts and
+the expense groups in one line each; detailed = both reports' detailed tables, then the report table. It carries both reports and
+their warnings. Words: "דוח מע"מ", "מע"מ לתשלום", "כמה מע"מ לשלם"; one side alone → `vat_report` / `vat_input`. Chain admin only.
 **The input VAT (owner, 2026-12-26)** — calc `vat_input` (`src/services/vatInput.js` reads three Finance API reports in parallel,
 `src/lib/vatInput.js` adds up; tested in `test/test_joya_lib.mjs`): the supplier invoices and credit notes of the month from the
 books (`/invoices?side=supplier`, with VAT) by expense group and, detailed, one row per supplier (the invoice rows only with

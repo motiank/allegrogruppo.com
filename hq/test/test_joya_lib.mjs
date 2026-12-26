@@ -10,6 +10,7 @@ import { shiftOfCheck, loadByShift, shiftProfile, learnRatios, forecastShifts, s
 import { addRow, blankSums, beecommLine, incomeLine, groupByCustomer, isCash, isWoltName } from '../src/lib/vatRules.js';
 import { buildVatReport, monthKeys } from '../src/lib/vatIncome.js';
 import { buildVatInput, groupRows } from '../src/lib/vatInput.js';
+import { buildVatStatement, netLine } from '../src/lib/vatStatement.js';
 import { tabsOf, flattenRow, cleanName, cellDate } from '../src/lib/sheetTabs.js';
 
 let n = 0;
@@ -555,6 +556,31 @@ t('vatInput: the expenses by group and supplier, the posted input VAT, and the a
   assert.equal(groupRows([], () => 1, () => ({})).length, 0);
 });
 
+t('vatStatement: the VAT report = the output (18/118 of the income) minus the posted input VAT, per company and month, with the warnings', () => {
+  const income = { period: { from: '2026-11-01', to: '2026-11-30' }, detail: true, companies: [
+    { company: 'פסטה לינה', companyKey: 'pastaLina', months: [{ month: '2026-11', income: { total: 1180, vat: 180, beforeVat: 1000 } }] },
+    { company: 'איטליה', companyKey: 'eatalia', months: [{ month: '2026-11', income: { total: 236, vat: 36, beforeVat: 200 }, incomplete: ['books'] }] },
+  ], total: [{ month: '2026-11', income: { total: 1416, vat: 216, beforeVat: 1200 } }] };
+  const input = { alert: true, duplicatesAlert: false, companies: [
+    { company: 'פסטה לינה', companyKey: 'pastaLina', months: [{ month: '2026-11', report: { expensesWithVat: 590, inputVatPosted: 80, vatIfAll18: 90 }, archive: { available: true, notInBooks: { count: 2, total: 350 } }, duplicates: { available: true, documents: 0, extraAmount: 0, vatIfAll18OfExtra: 0 } }] },
+  ], total: [{ month: '2026-11', report: { expensesWithVat: 590, inputVatPosted: 80, vatIfAll18: 90 } }] };
+  const r = buildVatStatement(income, input);
+  assert.equal(r.report, 'vat_statement');
+  assert.equal(r.detail, true);
+  assert.equal(r.alert, true);
+  const pl = r.net.companies[0].months[0];
+  assert.deepEqual([pl.incomeWithVat, pl.outputVat, pl.expensesWithVat, pl.inputVatPosted, pl.toPay, pl.toPayIfAll18], [1180, 180, 590, 80, 100, 90]);
+  assert.deepEqual(pl.alerts.archiveNotInBooks, { count: 2, total: 350 });
+  assert.deepEqual(pl.incomplete, []);
+  const ea = r.net.companies[1].months[0];
+  assert.deepEqual([ea.outputVat, ea.inputVatPosted, ea.toPay], [36, null, null]); // no input side for this company
+  assert.deepEqual(ea.incomplete, ['income:books']);
+  assert.deepEqual(r.net.total[0], { month: '2026-11', incomeWithVat: 1416, outputVat: 216, expensesWithVat: 590, inputVatPosted: 80, inputVatIfAll18: 90, toPay: 136, toPayIfAll18: 126 });
+  assert.equal(r.income, income);
+  assert.equal(r.input, input);
+  assert.equal(netLine(null, null).toPay, null);
+});
+
 // ---- file answers (owner 2026-11-09): every row list of the results becomes a sheet tab
 t('sheetTabs: row lists become tabs, biggest first; containers, warnings and plain lists are not tabs; nested objects flatten', () => {
   const results = [
@@ -627,7 +653,7 @@ t('the books are for the chain admin only; every finance calc is in the catalogu
   const admin = { role: 'CHAIN_ADMIN', isAdmin: true };
   const manager = { role: 'LOCATION_MANAGER', isAdmin: false };
   const accountant = { role: 'ACCOUNTANT', isAdmin: false };
-  assert.equal(FINANCE_CALCS.size, 36); // 2026-12-26: + vat_input, invoice_duplicates; 2026-12-03: + drive_invoices, invoice_tracking; 2026-11-22: + latest_invoices; 2026-11-08: + missing_invoices; 2026-11-09: + supplier_invoices; 2026-11-10: + statement_compare; 2026-11-11: + priority_cheques, cheques_file; 2026-11-16: + cheque_archive
+  assert.equal(FINANCE_CALCS.size, 37); // 2026-12-26: + vat_input, invoice_duplicates, vat_statement; 2026-12-03: + drive_invoices, invoice_tracking; 2026-11-22: + latest_invoices; 2026-11-08: + missing_invoices; 2026-11-09: + supplier_invoices; 2026-11-10: + statement_compare; 2026-11-11: + priority_cheques, cheques_file; 2026-11-16: + cheque_archive
   for (const name of FINANCE_CALCS) {
     assert.ok(CALCS[name] && typeof CALCS[name].run === 'function', `${name} is a calc`);
     assert.equal(mayRun(admin, name), true);

@@ -100,6 +100,11 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   README → "Invoices entered more than once". Deployed 2026-12-26 (`79f5991`: pull, `allegro-admin`, `joya-hq` + `joya-runner` restarted, no
   build). On production, October 2026 by the invoice date: 30 documents entered more than once (keyed in on 16–18 November); by the entry
   date (keyed in during October) only 3 — so "הוזנו באוקטובר" is read as October's invoices, `dateField=entryDate` only when asked.
+- **The VAT report** (2026-12-26, owner: "short and detailed reports: VAT income (VAT output), VAT expense (VAT input), and the VAT
+  report = output minus input"; calc `vat_statement`, chain admin): `src/services/vatStatement.js` runs `vat_report` and `vat_input`
+  together, `src/lib/vatStatement.js` composes the net lines (incomeWithVat, outputVat = 18/118, expensesWithVat, inputVatPosted, toPay)
+  per company and month with the two warnings; "דוח מע"מ" / "מע"מ לתשלום" now go to it (the income side is "הכנסות למע"מ"). The
+  Writer's format in `runner/team/parts/finance.js`. README → "The VAT report".
 - **The input VAT** (2026-12-26, owner: "support creation of input VAT (detailed and non detailed): all the expenses from Hashavshevet,
   compared with the invoices archive; notify me about the invoices that are in the archive and not in Hashavshevet; then show the
   report"; calc `vat_input`, chain admin): the books' supplier invoices of the month by expense group (detailed: also per supplier;

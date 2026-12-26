@@ -541,6 +541,10 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   `hq/src/lib/vatRules.js`, the sums in `hq/src/lib/vatIncome.js`; the register postings and the Wolt income accounts of the books are
   shown apart and not added (they would count the same money twice). No admin change. Deployed 2026-12-26 (`bc36eac`: pull, `joya-hq` +
   `joya-runner` restarted, no build). In that run the books' November 2026 register and Wolt postings looked doubled — for the bookkeeper.
+- **The VAT report in Joya HQ** (2026-12-26, owner: "short and detailed reports: VAT income (VAT output), VAT expense (VAT input), and the
+  VAT report, which contains the VAT output minus the VAT input"): calc `vat_statement` (`hq/src/services/vatStatement.js`,
+  `hq/src/lib/vatStatement.js`) runs the income and the input reports together and gives the VAT to pay per company and month; the chat
+  words "דוח מע"מ" / "מע"מ לתשלום" go to it. No admin change. Deploy: pull, `joya-hq` + `joya-runner` restart (no build).
 - **The input VAT in Joya HQ** (2026-12-26, owner: "support creation of input VAT (detailed and non detailed): all the expenses from
   Hashavshevet, compared with the invoices archive; notify me about the invoices that are in the archive and not in Hashavshevet;
   then show the report"): calc `vat_input` (`hq/src/services/vatInput.js`, sums in `hq/src/lib/vatInput.js`) over three Finance API
