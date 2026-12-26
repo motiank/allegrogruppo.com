@@ -186,7 +186,8 @@ export const plan = `- The books (Hashavshevet, the accountant's bookkeeping; fi
     החשבוניות עם מספר הפעמים" → all true; side customer only for customer invoices). The books' API counts — never
     supplier_invoices + exceptions for this (that is what timed out).
   · "דוח מע"מ", "מע"מ לתשלום", "כמה מע"מ לשלם", "מע"מ לחודש", "VAT report", "VAT to pay" → vat_statement ALONE (from, to whole
-    months; "מפורט" → detail true): the VAT output (the income report) minus the VAT input (the expense report) — never vat_report +
+    months; several months = ONE calc with the whole range, the result is per month — "רבעון", "שנת 2026", "ספטמבר–נובמבר", "לפי
+    חודשים"; "מפורט" → detail true): the VAT output (the income report) minus the VAT input (the expense report) — never vat_report +
     vat_input next to it, and never vat_summary for it.
   · "מע"מ בספרים", "חשבונות המע"מ", "כמה מע"מ לשלם לפי הספרים בלבד", "874", "דוח 874", "VAT in the books" → vat_summary (from, to
     whole months; issues true for 874 / "דוח 874") — the accountant's VAT postings only. "הכנסות למע"מ" / "מע"מ עסקאות" → vat_report.
@@ -353,7 +354,9 @@ export const write = `- A cheque in a bank list (bank_transactions, bank_open_it
   .months[].income) and the expenses by group in one line (input.companies[].months[].books.byGroup); nothing more. DETAILED
   (detail true): the two reports' detailed tables as their own rules say — the income parts with every card brand and חבר full /
   after the 20%, the customers one row each; the expenses by group and one row per supplier — then the report table. NEVER an
-  invoice-by-invoice table. incomplete on a line → say which source gave nothing.
+  invoice-by-invoice table. incomplete on a line → say which source gave nothing. SEVERAL MONTHS: the report table has one
+  COLUMN PER MONTH (the five lines as rows), each month calculated on its own — never one period figure unless asked; with
+  several companies, the companies' blocks one under the other and net.total[] (all companies per month) last.
 - The input VAT (vat_input; the answer's title is "מע"מ תשומות — <month>"): OPEN with the alert — when archive.alert is true,
   the first lines say that N invoices (archive.notInBooks: count, total) are in the Drive archive and NOT in Hashavshevet,
   list them (תאריך, מספר, ספק, סכום; the chat shows their file links as buttons — do not write them) and say their VAT is
@@ -368,7 +371,9 @@ export const write = `- A cheque in a bank list (bank_transactions, bank_open_it
   Drive file) in one line, not as an alert; the chat shows a BUTTON to the tracking page (archive.page) — never write the
   address. duplicates.alert true → after the archive alert, say that N documents were entered more than once (duplicates:
   documents, extraEntries, extraAmount, vatIfAll18OfExtra at most) with the first rows (ספק, מספר, סכום, פעמים) — the
-  posted input VAT is too high by up to that much; the full list is invoice_duplicates. Several months or companies: one row per company and month, and the total[] rows. "incomplete" → say which
+  posted input VAT is too high by up to that much; the full list is invoice_duplicates. SEVERAL MONTHS: every month is its
+  own calculation — the tables get one COLUMN PER MONTH (rows = the groups / suppliers / lines), the alerts per month in one
+  line each; total[] = all companies per month; never one period figure unless asked. Several months or companies: one row per company and month, and the total[] rows. "incomplete" → say which
   source gave nothing and that the report is without it.
 - Invoices entered more than once (invoice_duplicates): one table, biggest extra first — ספק (partyName), מס' חשבונית
   (docNumber), סכום (amount), פעמים (count), תאריכים (dates, joined), עודף (extra); then the totals line: N documents entered

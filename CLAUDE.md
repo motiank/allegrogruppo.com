@@ -544,7 +544,8 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
 - **The VAT report in Joya HQ** (2026-12-26, owner: "short and detailed reports: VAT income (VAT output), VAT expense (VAT input), and the
   VAT report, which contains the VAT output minus the VAT input"): calc `vat_statement` (`hq/src/services/vatStatement.js`,
   `hq/src/lib/vatStatement.js`) runs the income and the input reports together and gives the VAT to pay per company and month; the chat
-  words "דוח מע"מ" / "מע"מ לתשלום" go to it. No admin change. Deploy: pull, `joya-hq` + `joya-runner` restart (no build).
+  words "דוח מע"מ" / "מע"מ לתשלום" go to it. Several months (same day): one calc over the range, every month computed and shown on its own,
+  a 3-minute task deadline for these calcs, Beecomm months fetched 4 at a time. No admin change. Deploy: pull, `joya-hq` + `joya-runner` restart (no build).
 - **The input VAT in Joya HQ** (2026-12-26, owner: "support creation of input VAT (detailed and non detailed): all the expenses from
   Hashavshevet, compared with the invoices archive; notify me about the invoices that are in the archive and not in Hashavshevet;
   then show the report"): calc `vat_input` (`hq/src/services/vatInput.js`, sums in `hq/src/lib/vatInput.js`) over three Finance API

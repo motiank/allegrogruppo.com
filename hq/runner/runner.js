@@ -577,6 +577,9 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
 }
 
 const HEARTBEAT_MS = 10_000;
+/** The calcs that read several sources per month over a period: their task may take up to SLOW_TASK_TIMEOUT_MS (3 minutes). */
+export const SLOW_CALCS = new Set(['vat_report', 'vat_input', 'vat_statement']);
+export const SLOW_TASK_TIMEOUT_MS = 180_000;
 /** The progress words the chat shows (short, the user's language). */
 export function progressWords(lang) {
   const en = lang === 'en';
@@ -611,7 +614,7 @@ async function runTask({ id, ctx, hub, team, sessions, planner, task, round, ste
   const member = task.member;
   // the legal writer's document (Opus) takes longer than a data task: its own limit (owner: a minute for the tasks; a document is the exception)
   const drafting = member === 'drafter' && !!team?.drafter;
-  const deadline = started + (drafting ? DRAFT_TIMEOUT_MS : TASK_TIMEOUT_MS);
+  let deadline = started + (drafting ? DRAFT_TIMEOUT_MS : TASK_TIMEOUT_MS);
   const left = () => deadline - Date.now();
   // the current document of a dialogue with the writer (ctx.request.direct, from the hub: the Doc's text); the planner gets only its start
   const doc = ctx.request?.direct?.document || null;
@@ -640,6 +643,9 @@ async function runTask({ id, ctx, hub, team, sessions, planner, task, round, ste
     }
     // a pure explanation plans nothing: compute still records the (empty) plan and returns the request's results shape
     const plan = out.plan;
+    // a slow calculation (the VAT reports: three sources per month over the period, owner 2026-12-26 "a report over several months")
+    // gets more than the minute — the chat shows the progress meanwhile
+    if ((plan.calcs || []).some((c) => SLOW_CALCS.has(c.calc))) deadline = Math.max(deadline, started + SLOW_TASK_TIMEOUT_MS);
     out.computed = await withDeadline(compute({ calcs: plan.calcs, ops: plan.ops, whatIf: plan.whatIf, draft: plan.draft, rule: plan.rule, payments: plan.payments, file: plan.file }), left(), 'the computation');
     if (task.mode !== 'data' && team?.advisor) {
       const depth = team.adviceAllowed?.(ctx) === false ? 'explain' : task.depth; // past the daily cap the opinion runs on the cheaper model

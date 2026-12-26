@@ -105,6 +105,10 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   together, `src/lib/vatStatement.js` composes the net lines (incomeWithVat, outputVat = 18/118, expensesWithVat, inputVatPosted, toPay)
   per company and month with the two warnings; "דוח מע"מ" / "מע"מ לתשלום" now go to it (the income side is "הכנסות למע"מ"). The
   Writer's format in `runner/team/parts/finance.js`. README → "The VAT report".
+  **Several months** (same day, owner: "a report over several months, calculation and results per month"): the three VAT calcs take any
+  range of whole months in one calc and give every month on its own (`months[]`, `total[]` per month); the Writer shows a column per
+  month and never a period sum unless asked; their task deadline is 3 minutes (`SLOW_CALCS`, `runner/runner.js`); Beecomm months are
+  fetched 4 at a time (`source.js` `byMonth`).
 - **The input VAT** (2026-12-26, owner: "support creation of input VAT (detailed and non detailed): all the expenses from Hashavshevet,
   compared with the invoices archive; notify me about the invoices that are in the archive and not in Hashavshevet; then show the
   report"; calc `vat_input`, chain admin): the books' supplier invoices of the month by expense group (detailed: also per supplier;

@@ -579,6 +579,13 @@ t('vatStatement: the VAT report = the output (18/118 of the income) minus the po
   assert.equal(r.income, income);
   assert.equal(r.input, input);
   assert.equal(netLine(null, null).toPay, null);
+  // several months: every month its own line, none added up (owner 2026-12-26)
+  const two = buildVatStatement(
+    { companies: [{ company: 'פ', companyKey: 'p', months: [{ month: '2026-10', income: { total: 1180, vat: 180 } }, { month: '2026-11', income: { total: 2360, vat: 360 } }] }], total: [{ month: '2026-10', income: { total: 1180, vat: 180 } }, { month: '2026-11', income: { total: 2360, vat: 360 } }] },
+    { companies: [{ company: 'פ', companyKey: 'p', months: [{ month: '2026-10', report: { expensesWithVat: 590, inputVatPosted: 50, vatIfAll18: 90 } }, { month: '2026-11', report: { expensesWithVat: 1180, inputVatPosted: 100, vatIfAll18: 180 } }] }], total: [{ month: '2026-10', report: { expensesWithVat: 590, inputVatPosted: 50, vatIfAll18: 90 } }, { month: '2026-11', report: { expensesWithVat: 1180, inputVatPosted: 100, vatIfAll18: 180 } }] },
+  );
+  assert.deepEqual(two.net.companies[0].months.map((m) => [m.month, m.toPay]), [['2026-10', 130], ['2026-11', 260]]);
+  assert.deepEqual(two.net.total.map((m) => [m.month, m.toPay]), [['2026-10', 130], ['2026-11', 260]]);
 });
 
 // ---- file answers (owner 2026-11-09): every row list of the results becomes a sheet tab

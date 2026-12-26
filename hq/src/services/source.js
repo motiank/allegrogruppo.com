@@ -101,11 +101,14 @@ export async function roleCodeOf(name) {
 
 // ---------------------------------------------------------------- dated data, per branch and month
 
+// the months a few at a time (owner 2026-12-26: a report over several months — a year of one restaurant was 12 calls one after the other)
+const MONTHS_AT_ONCE = 4;
 async function byMonth(path, branch, from, to, extra = {}) {
+  const months = monthsBetween(from, to);
   const out = [];
-  for (const m of monthsBetween(from, to)) {
-    const { data } = await get(path, { from: `${m}-01`, to: monthEnd(m), branch, ...extra });
-    out.push(...(data || []));
+  for (let i = 0; i < months.length; i += MONTHS_AT_ONCE) {
+    const part = await Promise.all(months.slice(i, i + MONTHS_AT_ONCE).map((m) => get(path, { from: `${m}-01`, to: monthEnd(m), branch, ...extra })));
+    for (const { data } of part) out.push(...(data || []));
   }
   return out;
 }

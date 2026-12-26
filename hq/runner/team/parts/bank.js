@@ -20,7 +20,10 @@ export const plan = `- How customers paid — credit card, cash, Wolt, 10bis (ת
   detail true): the income for VAT ("הכנסות למע"מ", "מע"מ עסקאות", "הכנסות לדיווח", "VAT output") → vat_report; the input VAT
   ("מע"מ תשומות", "תשומות", "VAT input") → vat_input; and THE VAT REPORT ("דוח מע"מ", "מע"מ לתשלום", "כמה מע"מ לשלם", "מע"מ" alone,
   "VAT report", "VAT to pay") → vat_statement = the output minus the input — it runs both sides itself, never add vat_report or
-  vat_input next to it. Months: "this month" = the 1st up to today, "last month" = the whole month before, a named month = that
+  vat_input next to it. SEVERAL MONTHS (owner 2026-12-26: a report over several months is CALCULATED AND SHOWN PER MONTH): ONE
+  calc with the whole range (from = the 1st of the first month, to = the last day of the last whole month) — never one calc per
+  month; "רבעון" = its 3 whole months, "שנת 2026" / "השנה" = January 1 to the last whole month, "מספטמבר עד נובמבר" / "ספטמבר–
+  נובמבר" = those months, "לפי חודשים" / "לכל חודש" / "per month" = the range said. Months: "this month" = the 1st up to today, "last month" = the whole month before, a named month = that
   month, "the last 3 months" = 3 whole months before this one. "מפורט" / "פירוט" / "detailed" → detail true (the card brands,
   חבר in full and after the 20%). invoices true ONLY when the user asks for the invoices themselves ("תראה לי את
   החשבוניות", "רשימת החשבוניות", "with the invoices") — never for "detailed" alone. Never payments_summary,
@@ -87,7 +90,10 @@ export const write = `- Credit card in Beecomm = creditCards (VISA, Mastercard, 
   books.register (the monthly Z postings) and books.woltInBooks were not added, with their amounts (the Wolt amount of
   the books next to wolt.total: a gap is for the bookkeeper to check); "incomplete" → say which source gave nothing (its
   note) and that the total is without it. Restaurants only when asked (beecomm.locations); a partial month (partial) and
-  an open restaurant with no data (beecomm.missing) are noted.
+  an open restaurant with no data (beecomm.missing) are noted. SEVERAL MONTHS: every month is its own calculation — the
+  first table gets one COLUMN PER MONTH (the lines as rows; with several companies a row per company × month), the customers'
+  table a row per customer per month (long → the file); total[] = all companies per month; NEVER add the months up into one
+  period figure unless the user asked for a period total.
 - Card income from both sources: give the register amount (payments_summary, gross, the day of the sale) and the
   amount that arrived in the bank (bank, net after fees, paid days later) as two separate numbers with their
   names; do not add them up. The difference is mostly timing and card-company fees.`;

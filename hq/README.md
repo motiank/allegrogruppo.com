@@ -214,6 +214,11 @@ report was Beecomm only: all payments in the Z minus the הקפה payments minus
 the VAT to pay = output − input (with 18/118 of all the expenses as a reference). Short = the report table with the income parts and
 the expense groups in one line each; detailed = both reports' detailed tables, then the report table. It carries both reports and
 their warnings. Words: "דוח מע"מ", "מע"מ לתשלום", "כמה מע"מ לשלם"; one side alone → `vat_report` / `vat_input`. Chain admin only.
+**Several months (owner, 2026-12-26: "a report over several months, calculated and shown per month")** — all three take any range of
+whole months in ONE calc ("רבעון", "שנת 2026", "ספטמבר–נובמבר"): every month is computed on its own (`companies[].months[]`,
+`total[]` = all companies per month) and the Writer shows one column per month, never a period sum unless asked. The task's deadline
+for these calcs is 3 minutes instead of 1 (`SLOW_CALCS` in `runner/runner.js`; the chat shows the progress meanwhile), and the
+Beecomm months are fetched four at a time (`source.js` `byMonth`).
 **The input VAT (owner, 2026-12-26)** — calc `vat_input` (`src/services/vatInput.js` reads three Finance API reports in parallel,
 `src/lib/vatInput.js` adds up; tested in `test/test_joya_lib.mjs`): the supplier invoices and credit notes of the month from the
 books (`/invoices?side=supplier`, with VAT) by expense group and, detailed, one row per supplier (the invoice rows only with
