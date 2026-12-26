@@ -461,7 +461,7 @@ t('vatIncome: the report per company and month — Beecomm + Wolt (archive) + th
     { companyKey: 'eatalia', available: false, note: 'no folder' },
   ] };
   const companies = [{ key: 'pastaLina', label: 'פסטה לינה' }, { key: 'eatalia', label: 'פרימיום איטליה' }];
-  const r = buildVatReport({ from: '2026-11-01', to: '2026-11-30', detail: true, locations, companies, books, wolt });
+  const r = buildVatReport({ from: '2026-11-01', to: '2026-11-30', detail: true, invoices: true, locations, companies, books, wolt });
   assert.deepEqual(r.companies.map((c) => c.companyKey), ['pastaLina', 'eatalia']);
   const pl = r.companies[0].months[0];
   assert.equal(pl.month, '2026-11');
@@ -489,10 +489,13 @@ t('vatIncome: the report per company and month — Beecomm + Wolt (archive) + th
   assert.deepEqual(ea.incomplete, ['wolt', 'books']);
   assert.equal(ea.income.total, 70);
   assert.equal(r.total[0].income.total, pl.income.total + 70);
-  // the regular report: the customers' totals only, no invoice rows
-  const plain = buildVatReport({ from: '2026-11-01', to: '2026-11-30', locations, companies, books, wolt });
-  assert.equal(plain.detail, false);
+  // the regular AND the detailed report: one row per customer, no invoice rows (owner: never an invoice table); the rows only with invoices true
+  const plain = buildVatReport({ from: '2026-11-01', to: '2026-11-30', detail: true, locations, companies, books, wolt });
+  assert.equal(plain.detail, true);
+  assert.equal(plain.invoices, false);
   assert.equal(plain.companies[0].months[0].books.customers[0].invoices, undefined);
+  assert.equal(plain.companies[0].months[0].wolt.invoices, undefined);
+  assert.deepEqual([plain.companies[0].months[0].wolt.count, plain.companies[0].months[0].wolt.total], [1, 944]);
   // two months, the second cut by `to`; a user who may not read the books gets the Beecomm part only
   const two = buildVatReport({ from: '2026-11-01', to: '2026-12-15', locations, companies: [], books: null, wolt: null });
   assert.deepEqual(two.companies[0].months.map((m) => [m.month, m.partial ?? false, m.beecomm.creditCards]), [['2026-11', false, 600], ['2026-12', true, 50]]);

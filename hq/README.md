@@ -200,9 +200,11 @@ invoiced, so its VAT comes through the invoices — and listed under `ignored` w
 invoices ע and credit notes חז): every customer invoice of the month grouped by the customer — except the register postings
 (kind `register`, the monthly Z: counted through Beecomm) and the Wolt income accounts (Wolt comes from the archive), both
 reported apart and not added. `income.total` = cards + 80% חבר + cash + Wolt + customers; `vat` = 18/118 of it; `beforeVat`.
-Per company and month, with a total per month. `detail: true` ("מפורט") = the detailed report: every brand, חבר in full and
-after the 20%, and every invoice under its customer (one table grouped by the customer); the regular report = the cards,
-חבר after the 20%, the cash, Wolt, and the customers with their totals. The books and the archive are for the chain admin (a
+Per company and month, with a total per month. The answer is called "הכנסות למע"מ" (owner: "be precise — the request is
+income for VAT"). `detail: true` ("מפורט") = the detailed report: also every card brand and חבר in full, the 20% and after
+it; the regular report = the cards, חבר after the 20%, the cash, Wolt, and the customers. In both the customers are ONE ROW
+PER CUSTOMER (count, total) — never an invoice-by-invoice table (owner, same day); `invoices: true` brings the invoice rows
+(under each customer, the Wolt invoices with their links) only when the user asks for the invoices themselves, for the file. The books and the archive are for the chain admin (a
 part that gave no answer is named in `incomplete`; the Beecomm part still answers). Before this day (2026-11-03 / 11-09) the
 report was Beecomm only: all payments in the Z minus the הקפה payments minus 20% of חבר.
 **The books (owner 2026-11-07)** — the accountant's bookkeeping in Hashavshevet, copied nightly by `hash-sync` into the

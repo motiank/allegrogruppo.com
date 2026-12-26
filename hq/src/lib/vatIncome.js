@@ -26,14 +26,15 @@ const inMonth = (ym) => (r) => monthOf(r.date) === ym;
 /**
  * @param {object} inputs
  *  from, to            the period (whole months expected)
- *  detail              true = the detailed report (every invoice under its customer)
+ *  detail              true = the detailed report (the Writer shows every card brand and חבר in full and after the 20%)
+ *  invoices            true = also every invoice row (under its customer; the Wolt invoices with their links) — only when the user asks for the invoices themselves
  *  locations           [{ locationId, name, companyKey, company, active, available, reason?, rows? }] — rows = payments rows in the Z
  *  companies           [{ key, label }] the companies in scope (the locations' companies, and the asked ones)
  *  books               null = not allowed (not the chain admin) | { available: false, note } |
  *                      { companies: [{ companyKey, company, available, note?, rows, count, shown, warnings }], notLoaded? }
  *  wolt                null | { available: false, note } | { companies: [{ companyKey, available, note?, rows }] } — rows = Drive income invoices
  */
-export function buildVatReport({ from, to, detail = false, locations = [], companies = [], books = null, wolt = null }) {
+export function buildVatReport({ from, to, detail = false, invoices = false, locations = [], companies = [], books = null, wolt = null }) {
   const months = monthKeys(from, to);
   const partialOf = (ym) => (`${ym}-01` < from || lastDay(ym) > to ? { partial: true } : {});
   const booksOf = (key) => (books?.companies ? books.companies.find((c) => c.companyKey === key) || null : null);
@@ -76,7 +77,7 @@ export function buildVatReport({ from, to, detail = false, locations = [], compa
         else if (!wl.available) woltPart = { available: false, note: wl.note };
         else {
           const inv = (wl.rows || []).filter(inMonth(ym)).sort((a, b) => (a.date < b.date ? -1 : 1));
-          woltPart = { available: true, count: inv.length, total: sum(inv, (r) => r.total), invoices: inv.map((x) => ({ date: x.date, number: x.number, docType: x.docType ?? null, total: r2(x.total), ...(x.currency && x.currency !== 'ILS' ? { currency: x.currency } : {}), party: x.partyName || x.party, ...(x.books ? { books: x.books } : {}), links: x.links ?? null, driveUrl: x.driveUrl ?? null })) };
+          woltPart = { available: true, count: inv.length, total: sum(inv, (r) => r.total), ...(invoices ? { invoices: inv.map((x) => ({ date: x.date, number: x.number, docType: x.docType ?? null, total: r2(x.total), ...(x.currency && x.currency !== 'ILS' ? { currency: x.currency } : {}), party: x.partyName || x.party, ...(x.books ? { books: x.books } : {}), links: x.links ?? null, driveUrl: x.driveUrl ?? null })) } : {}) };
         }
       }
 
@@ -90,14 +91,14 @@ export function buildVatReport({ from, to, detail = false, locations = [], compa
           const cust = all.filter((r) => bookGroup(r) === 'customer');
           const reg = all.filter((r) => bookGroup(r) === 'register');
           const wib = all.filter((r) => bookGroup(r) === 'wolt');
-          const customers = groupByCustomer(cust, { withInvoices: detail });
+          const customers = groupByCustomer(cust, { withInvoices: invoices });
           booksPart = {
             available: true,
             customersTotal: sum(cust),
             customersCount: cust.length,
             customers,
             register: { count: reg.length, total: sum(reg), note: 'the monthly register postings (the Z) — not added: this money is counted through Beecomm' },
-            woltInBooks: { count: wib.length, total: sum(wib), note: 'the Wolt income accounts of the books — not added: Wolt is taken from the invoice archive; compare with wolt.total', ...(detail && wib.length ? { customers: groupByCustomer(wib, { withInvoices: true }) } : {}) },
+            woltInBooks: { count: wib.length, total: sum(wib), note: 'the Wolt income accounts of the books — not added: Wolt is taken from the invoice archive; compare with wolt.total', ...(invoices && wib.length ? { customers: groupByCustomer(wib, { withInvoices: true }) } : {}) },
             ...(bk.count != null && bk.shown != null && bk.count > bk.shown ? { cut: `the books hold ${bk.count} customer invoices in the period, ${bk.shown} were read` } : {}),
             ...(bk.warnings?.length ? { warnings: bk.warnings } : {}),
           };
@@ -121,6 +122,7 @@ export function buildVatReport({ from, to, detail = false, locations = [], compa
     report: 'vat_report',
     period: { from, to },
     detail: Boolean(detail),
+    invoices: Boolean(invoices),
     rule: VAT_RULE,
     vatRatePct: VAT_RATE_PCT,
     heverCountPct: HEVER_COUNT_PCT,
@@ -134,7 +136,7 @@ export function buildVatReport({ from, to, detail = false, locations = [], compa
     note:
       'income.total = creditCards + hever (after the 20%) + cash + wolt + customers, WITH VAT; vat = 18/118 of it, beforeVat = total − vat. ' +
       'beecomm.brands = every card brand apart; beecomm.hever = the full חבר amount, heverCounted = the 80% that is income, heverDeduction = the 20%; beecomm.ignored = the other Beecomm payment types and their amounts (not income here — invoiced). ' +
-      'books.customers = the customer invoices grouped by the customer (count, total; the detailed report has every invoice under its customer); books.register and books.woltInBooks are reported and NOT added. ' +
+      'books.customers = the customer invoices grouped by the customer — one row per customer (count, total); the invoice rows themselves are there only when invoices is true. books.register and books.woltInBooks are reported and NOT added. ' +
       'incomplete names a source that gave no answer for that month — the total is then without that part: say so.',
   };
 }

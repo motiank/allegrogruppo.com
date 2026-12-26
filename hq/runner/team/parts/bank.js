@@ -16,11 +16,13 @@ export const plan = `- How customers paid — credit card, cash, Wolt, 10bis (ת
   creditCards). Every other brand of the credit type (PRIVATE LABEL BRAND - חבר…) is the "members club" /
   "מועדון חברים" / "כרטיס חבר" (→ membersClub) — but NOT Mishloha (משלוחה, "אשראי - MISHLOHA"): it is its own line
   (→ mishloha), never inside חבר or the members club (owner). All come from one payments_summary.
-- VAT ("דוח מע"מ", "מע"מ", "הכנסות למע"מ", "הכנסות לדיווח", "VAT report"), in any area → vat_report, whole months: "this
-  month" = the 1st up to today, "last month" = the whole month before, a named month = that month, "the last 3 months" =
-  3 whole months before this one. "מפורט" / "פירוט" / "detailed" / "כל החשבוניות" / "לפי חשבונית" → detail true. Never
-  payments_summary, customer_invoices or drive_invoices for VAT: vat_report reads Beecomm, the Wolt invoices of the
-  archive and the customer invoices of the books by itself and adds them up by the owner's rule.
+- The income for VAT ("הכנסות למע"מ", "דוח מע"מ", "מע"מ", "הכנסות לדיווח", "income for VAT", "VAT report"), in any area →
+  vat_report, whole months: "this month" = the 1st up to today, "last month" = the whole month before, a named month = that
+  month, "the last 3 months" = 3 whole months before this one. "מפורט" / "פירוט" / "detailed" → detail true (the card brands,
+  חבר in full and after the 20%). invoices true ONLY when the user asks for the invoices themselves ("תראה לי את
+  החשבוניות", "רשימת החשבוניות", "with the invoices") — never for "detailed" alone. Never payments_summary,
+  customer_invoices or drive_invoices for this: vat_report reads Beecomm, the Wolt invoices of the archive and the
+  customer invoices of the books by itself and adds them up by the owner's rule.
 - Card income expected THIS week (or a named week): "צפי הכנסות השבוע מכרטיסי אשראי", "כמה כסף ייכנס השבוע
   מאשראי", "what card money comes in this week" → card_income_week (weekStart only for another week). It applies
   the pay rules itself: Max pays VISA + MASTERCARD + DINERS of last week on Wednesday; American Express pays
@@ -65,24 +67,24 @@ export const write = `- Credit card in Beecomm = creditCards (VISA, Mastercard, 
   · Not in these columns: the members club (חבר משרתי קבע, monthly), Max's 008… payouts (monthly), Isracard debits
     (fees). Only here the Beecomm amounts include the tips (the card company pays them too), to match the bank — say so
     in one line; this is a match of money, not income. The bank is after fees.
-- VAT report (vat_report, owner's rule 2026-12-26 — say it in one line): the income for VAT, every number WITH VAT = the
-  credit cards (Beecomm, no tips) + 80% of חבר (20% = Hever's commission, not invoiced) + the cash (Beecomm) + the income
-  invoices to Wolt of the month (the invoice archive) + the customer invoices of the month (the books, by customer).
-  REGULAR answer (detail false), from companies[].months[]: one table of the income parts — כרטיסי אשראי
-  (beecomm.creditCards), חבר אחרי 20% (beecomm.heverCounted), מזומן (beecomm.cash), וולט (wolt.total; say how many
-  invoices), לקוחות (books.customersTotal), סה"כ (income.total); then the customers' table — one row per customer
-  (books.customers: לקוח, חשבוניות, סה"כ) and a total row; then one line with the VAT inside the total (income.vat) and the
-  amount before VAT (income.beforeVat). Several months or companies: one row per company and month in the first table,
-  and the total[] rows. DETAILED answer (detail true): the first table also shows every card brand (beecomm.brands), חבר
-  in full (beecomm.hever) AND after the 20% (heverCounted, heverDeduction); then ONE invoice table — the Wolt invoices
-  (wolt.invoices: תאריך, מספר, לקוח, סכום) and every customer invoice (books.customers[].invoices) — grouped by the
-  customer: a header row per customer with its total, its invoices under it (תאריך, מספר חשבונית, סוג, סכום), biggest
-  customer first; then the totals line. Always: name the Beecomm types that were ignored (beecomm.ignored, with their
-  amounts) in one line; say that books.register (the monthly Z postings) and books.woltInBooks were not added, with their
-  amounts (the Wolt amount of the books next to wolt.total: a gap is for the bookkeeper to check); "incomplete" → say which
-  source gave nothing (its note) and that the total is without it. Restaurants only when asked (beecomm.locations); a
-  partial month (partial) and an open restaurant with no data (beecomm.missing) are noted. More invoice rows than fit the
-  chat → the file.
+- The income for VAT (vat_report; the answer's title is "הכנסות למע"מ — <month>", never "דוח מע"מ" unless the user said
+  so; the owner's rule 2026-12-26, say it in one line): every number WITH VAT = the credit cards (Beecomm, no tips) + 80%
+  of חבר (20% = Hever's commission, not invoiced) + the cash (Beecomm) + the income invoices to Wolt of the month (the
+  invoice archive) + the customer invoices of the month (the books, by customer). REGULAR answer (detail false), from
+  companies[].months[]: one table of the income parts — כרטיסי אשראי (beecomm.creditCards), חבר אחרי 20%
+  (beecomm.heverCounted), מזומן (beecomm.cash), וולט (wolt.total; say how many invoices), לקוחות (books.customersTotal),
+  סה"כ (income.total); then the customers' table — ONE ROW PER CUSTOMER (books.customers: לקוח, מספר חשבוניות, סה"כ) and a
+  total row; then one line with the VAT inside the total (income.vat) and the amount before VAT (income.beforeVat).
+  Several months or companies: one row per company and month in the first table, and the total[] rows. DETAILED answer
+  (detail true): the same two tables, and the first one also shows every card brand (beecomm.brands) and חבר in full
+  (beecomm.hever), the 20% (heverDeduction) and after the 20% (heverCounted). NEVER an invoice-by-invoice table — not in
+  the regular answer, not in the detailed one; the invoice rows (books.customers[].invoices, wolt.invoices) exist only
+  when the user asked for the invoices themselves (invoices true), and then they go to the file, with the two tables in
+  the chat. Always: name the Beecomm types that were ignored (beecomm.ignored, with their amounts) in one line; say that
+  books.register (the monthly Z postings) and books.woltInBooks were not added, with their amounts (the Wolt amount of
+  the books next to wolt.total: a gap is for the bookkeeper to check); "incomplete" → say which source gave nothing (its
+  note) and that the total is without it. Restaurants only when asked (beecomm.locations); a partial month (partial) and
+  an open restaurant with no data (beecomm.missing) are noted.
 - Card income from both sources: give the register amount (payments_summary, gross, the day of the sale) and the
   amount that arrived in the bank (bank, net after fees, paid days later) as two separate numbers with their
   names; do not add them up. The difference is mostly timing and card-company fees.`;

@@ -463,9 +463,9 @@ export const CALCS = {
     run: (a, p) => analytics.paymentsSummary(locs(a, p), ...range(p), p.brands, p.group),
   },
   vat_report: {
-    params: '{ locationIds?, companyKeys?, from, to, detail?: true }  (whole months: from = the 1st, to = the last day or today; detail true = the detailed report)',
+    params: '{ locationIds?, companyKeys?, from, to, detail?: true, invoices?: true }  (whole months: from = the 1st, to = the last day or today; detail true = the detailed report: every card brand, חבר in full and after the 20%; invoices true ONLY when the user asks for the invoices themselves — the rows under each customer)',
     about:
-      'the income for VAT per month (דוח מע"מ / הכנסות למע"מ), per company and in total, every number WITH VAT: from Beecomm the credit cards (VISA, MASTERCARD, AMEX, DINERS…, each brand apart), the חבר payments (both PRIVATE LABEL BRAND brands) in full and the 80% that counts (20% = Hever\'s commission), the cash, and the other payment types that are ignored (Wolt, הקפה, מולטיפס… — invoiced, listed with their amounts); from the invoice archive in Drive the income invoices to Wolt of the month; from the books every customer invoice and credit note of the month grouped by the customer (detail true: every invoice under its customer); the register postings and the Wolt accounts of the books apart, not added; the total, the VAT inside it (18/118) and the amount before VAT. The books and the archive need the chain admin',
+      'the income for VAT per month (הכנסות למע"מ), per company and in total, every number WITH VAT: from Beecomm the credit cards (VISA, MASTERCARD, AMEX, DINERS…, each brand apart), the חבר payments (both PRIVATE LABEL BRAND brands) in full and the 80% that counts (20% = Hever\'s commission), the cash, and the other payment types that are ignored (Wolt, הקפה, מולטיפס… — invoiced, listed with their amounts); from the invoice archive in Drive the income invoices to Wolt of the month; from the books every customer invoice and credit note of the month grouped by the customer — one row per customer with its count and total (the invoice rows only with invoices true); the register postings and the Wolt accounts of the books apart, not added; the total, the VAT inside it (18/118) and the amount before VAT. The books and the archive need the chain admin',
     run: async (a, p) => {
       const all = await listLocations(a);
       const info = new Map(all.map((l) => [String(l.id), { name: l.name, company: l.company?.label ?? null, companyKey: l.company?.key ?? null, active: l.active }]));
@@ -477,7 +477,8 @@ export const CALCS = {
         if (p.companyKeys || p.companyKey) ids = ids.filter((id) => companies.some((c) => c.key === info.get(String(id))?.companyKey)); // the asked companies' restaurants
         else companies = companies.filter((c) => ids.some((id) => info.get(String(id))?.companyKey === c.key)); // the chosen restaurants' companies
       }
-      return vatIncome.vatReport({ locationIds: ids, from, to, info, companies, detail: p.detail === true || p.detail === 'true' || p.detail === 1 });
+      const flag = (v) => v === true || v === 'true' || v === 1;
+      return vatIncome.vatReport({ locationIds: ids, from, to, info, companies, detail: flag(p.detail), invoices: flag(p.invoices) });
     },
   },
   month_vs_last_year: {

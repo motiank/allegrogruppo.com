@@ -534,8 +534,9 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   `joya-hq` + `joya-runner` restarted; the runner logs "CEO fable … writer fable", build `1612ade-202612260217`).
 - **The income for VAT in Joya HQ** (2026-12-26, owner: "refactor the income calculation for VAT: from Beecomm the credit cards + 80%
   of חבר + the cash, the rest ignored; the Wolt invoices of the month from the income invoice archive; all the income invoices from
-  Hashavshevet; detailed = every brand, חבר full and 20% less, all the invoices in one table grouped by the customer; regular = cards,
-  חבר after the 20%, the customers with their totals; all numbers with VAT"): calc `vat_report` rebuilt — `hq/src/services/vatIncome.js`
+  Hashavshevet; detailed = every brand, חבר full and 20% less; regular = cards, חבר after the 20%, the customers with their totals; all numbers with
+  VAT"; then: "be precise: the request is income for VAT; detailed — don't show me the invoices table" → the customers are one row per
+  customer in both, the invoice rows only on `invoices: true`): calc `vat_report` rebuilt — `hq/src/services/vatIncome.js`
   (Beecomm per restaurant, the Drive archive through `/finance/invoices/drive`, the books through `/finance/invoices`), the rules in
   `hq/src/lib/vatRules.js`, the sums in `hq/src/lib/vatIncome.js`; the register postings and the Wolt income accounts of the books are
   shown apart and not added (they would count the same money twice). No admin change. Deployed 2026-12-26 (`bc36eac`: pull, `joya-hq` +

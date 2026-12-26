@@ -16,16 +16,17 @@ const WOLT_PARTIES = ['wolt', 'וולט'];
  *  from, to      the period (whole months)
  *  info          Map(locationId → { name, company (label), companyKey, active })
  *  companies     [{ key, label }] the companies whose books and archive to read, or null when the user may not read them
- *  detail        true = the detailed report (every invoice under its customer)
+ *  detail        true = the detailed report (every card brand, חבר full and after the 20%)
+ *  invoices      true = also the invoice rows (only when the user asks for the invoices themselves)
  */
-export async function vatReport({ locationIds, from, to, info = new Map(), companies = null, detail = false }) {
+export async function vatReport({ locationIds, from, to, info = new Map(), companies = null, detail = false, invoices = false }) {
   // the three sources at once (one after the other, one company-month took 20 s)
   const [locations, books, wolt] = await Promise.all([
     Promise.all(locationIds.map((loc) => beecommOf(loc, info.get(String(loc)) || {}, from, to))),
     companies ? booksOf(companies, from, to) : null,
     companies ? Promise.all(companies.map((co) => woltOf(co, from, to))).then((list) => ({ companies: list })) : null,
   ]);
-  return buildVatReport({ from, to, detail, locations, companies: companies || [], books, wolt });
+  return buildVatReport({ from, to, detail, invoices, locations, companies: companies || [], books, wolt });
 }
 
 async function beecommOf(loc, i, from, to) {

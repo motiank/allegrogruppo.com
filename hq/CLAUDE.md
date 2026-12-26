@@ -90,7 +90,8 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   BRAND" brands) + the cash, the other Beecomm types ignored and listed; + the income invoices to Wolt of the month from the Drive
   archive; + every customer invoice of the month from the books grouped by the customer (the register postings and the Wolt income
   accounts of the books apart, not added); total, VAT 18/118 inside it, before VAT. `detail: true` = every brand, חבר full and after
-  the 20%, every invoice under its customer. `src/services/vatIncome.js`, `src/lib/vatIncome.js`, `src/lib/vatRules.js`; the Writer's
+  the 20% — the customers always one row per customer, never an invoice table (owner, same day: "the request is income for VAT; detailed
+  — don't show me the invoices table"); `invoices: true` = the invoice rows, only when asked for them. `src/services/vatIncome.js`, `src/lib/vatIncome.js`, `src/lib/vatRules.js`; the Writer's
   format in `runner/team/parts/bank.js`. README → "The income for VAT". Deployed 2026-12-26 (`bc36eac`: pull, `joya-hq` + `joya-runner` restarted, no build; checked live
   for Pasta Lina, November 2026 — the three sources answered, 15 Wolt invoices, 6 customers).
 - **The chat field's history and grey completion** (2026-12-03, owner: "remove the suggestions and the history-based list under
