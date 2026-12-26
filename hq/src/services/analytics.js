@@ -401,6 +401,8 @@ function periodRows(map, from, to, locations = 1) {
       membersClub: r2(g.membersClub),
       mishloha: r2(g.mishloha),
       brands: Object.fromEntries(Object.entries(g.brands).map(([k, v]) => [k, r2(v)])),
+      // every payment type of the period (Wolt, 10bis, cash, הקפה…), biggest first (owner 2026-12-26: "all the parameters by month")
+      types: [...g.types.values()].sort((a, b) => b.charges - a.charges).map((t) => ({ ...t, charges: r2(t.charges) })),
     }));
 }
 
@@ -410,7 +412,7 @@ function periodRows(map, from, to, locations = 1) {
 // sales, for all branches. So never subtract service again from a total; service / totalService = the tips, apart.
 export async function paymentsSummary(locationIds, from, to, brands = null, group = null) {
   const by = GROUPS.includes(group) ? group : null;
-  const newPeriod = (pp) => ({ from: pp.from, to: pp.to, days: new Set(), total: 0, creditCards: 0, membersClub: 0, mishloha: 0, brands: {} });
+  const newPeriod = (pp) => ({ from: pp.from, to: pp.to, days: new Set(), total: 0, creditCards: 0, membersClub: 0, mishloha: 0, brands: {}, types: new Map() });
   const allPeriods = new Map();
   const len = daysBetween(from, to) + 1;
   const want = Array.isArray(brands) && brands.length ? new Set(brands.map(brandKey)) : null;
@@ -443,6 +445,11 @@ export async function paymentsSummary(locationIds, from, to, brands = null, grou
           m.set(pp.key, g);
           g.days.add(m === periods ? r.date : `${loc}|${r.date}`);
           if (r.brand == null && r.inZ) g.total += r.charges;
+          if (r.brand == null) {
+            const t = g.types.get(r.type) || { type: r.type, name: r.typeName, inZ: r.inZ, charges: 0 };
+            t.charges += r.charges;
+            g.types.set(r.type, t);
+          }
           if (r.type === CREDIT_TYPE && r.brand != null) {
             g[groupOf(r.brand)] += r.charges;
             g.brands[brandKey(r.brand)] = (g.brands[brandKey(r.brand)] || 0) + r.charges;

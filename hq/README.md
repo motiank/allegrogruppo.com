@@ -150,7 +150,10 @@ location and `creditCardsTotal` / `membersClubTotal` / `mishlohaTotal`.
 
 **Weekly and monthly sums.** The model never adds numbers itself, so a table per week or month comes from one
 calculation with `group: "week"` (Sunday–Saturday) or `"month"`: `payments_summary` (`byPeriod`, `byPeriodTotal`) and
-`bank_summary` (`byPeriod`). **`cards_vs_bank`** follows how the card companies really pay (checked on Pasta Lina, Jun–Oct 2026):
+`bank_summary` (`byPeriod`). Every `payments_summary` period row carries the total, the three card groups, the brands AND
+`types` = every payment type of that period with its charges (Wolt, תן ביס, מזומן, הקפה, Sodexo…; owner 2026-12-26: "all
+the parameters by month from Beecomm" — before, a type per month was only the whole period's figure, and the Writer told the
+user to ask month by month). **`cards_vs_bank`** follows how the card companies really pay (checked on Pasta Lina, Jun–Oct 2026):
 - **Max** pays **VISA** (merchant numbers `002…`) and **MASTERCARD** (`007…`) every **Wednesday** for the Sunday–Saturday
   week before. Over 19 weeks the bank was **1.6% under** Beecomm = Max's fee. One week can be ±10–30% for one restaurant
   (a day paid a week late or early); the next week evens it out. Max's `008…` numbers pay once a month (28th), something else.

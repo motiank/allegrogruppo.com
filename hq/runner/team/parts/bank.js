@@ -7,7 +7,11 @@ export const plan = `- How customers paid — credit card, cash, Wolt, 10bis (ת
 - Sums per week or per month (a weekly / monthly table, "לפי שבועות", "שבועי", "per month", "3 last months by
   month") → ONE calculation over the whole range with group "week" (Sunday–Saturday) or "month":
   payments_summary (byPeriodTotal; byPeriod per location) or bank_summary (byPeriod). Never split the range into
-  several calculations, one per week or month. sales_daily gives days, not weeks.
+  several calculations, one per week or month. sales_daily gives days, not weeks. EVERY payment type is in the
+  period rows (byPeriod[].types / byPeriodTotal[].types: Wolt, תן ביס, מזומן, הקפה, Sodexo, מולטיפס… with their
+  charges), next to the card groups and brands — so "תן ביס לפי חודש", "וולט לפי מסעדה לפי חודש", "מזומן חודשי"
+  over any range is ONE payments_summary with group "month" (locationIds for a per-restaurant table), never a
+  calc per month (owner 2026-12-26).
 - Credit cards in Beecomm compared with what the card companies paid into the bank, week by week ("השווה
   אשראי בביקום לבנק", "did the card money arrive", "card fees") → cards_vs_bank (companyKeys, from, to). It already
   matches each Sunday–Saturday sales week with the payouts that arrived in the following week (and Amex by month).
@@ -62,7 +66,10 @@ export const write = `- Credit card in Beecomm = creditCards (VISA, Mastercard, 
   details have their letters in reverse order (הננער היו'ג = ג'ויה רעננה, א"ת היו'ג = ג'ויה ת"א, הניפ שאר =
   ראש פינה): write them the right way.
 - Weekly or monthly sums (byPeriod / byPeriodTotal): one line per week or month, oldest first, with its dates
-  (e.g. "26.7–1.8: 245,371 ₪"); mark partial periods; days without sales are closed days, not missing.
+  (e.g. "26.7–1.8: 245,371 ₪"); mark partial periods; days without sales are closed days, not missing. A payment
+  type per period (תן ביס, וולט, מזומן, הקפה…) is in the period row's types (name, charges) — give the month's own
+  figure from there, never the whole-period figure of the top-level types list for a month, and never say a type
+  is not available per month.
 - cards_vs_bank: the card companies pay differently, and the result follows that:
   · weeks: one line per Sunday–Saturday sales week: Beecomm VISA + MASTERCARD, what Max paid for them the next
     Wednesday (maxPaidOn), differencePct. visaMastercardTotal = all full weeks: about −1.6% is Max's fee — say so.
