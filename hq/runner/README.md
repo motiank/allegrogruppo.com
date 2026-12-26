@@ -74,6 +74,28 @@ although `sales_summary` already compares with it); after one prompt line on tha
 On the server it runs as a service next to Joya HQ (`node runner/index.js`, working directory `hq/`), started
 after it, as a user with a logged-in `claude` CLI.
 
+## Progress and the stop button (2026-12-26)
+
+Owner: "instead of 'no answer' after 150 seconds, the client should be able to ask for the status; after checking that nothing is
+really stuck, the answer explains in a few words what has been done so far and what is left; the user can halt the process at any
+state, with the halt button part of the progress notification."
+
+- **Progress reports.** `handle()` posts `POST /joya/ai/runner/:id/progress` at every stage (`ceo`, `tasks`, `merge`, `write`,
+  `completion`, `file`) with `done` (short lines: "the CEO gave 2 tasks", "payroll: 1 calc done"…), `left` and a `note`, in the
+  user's language (`progressWords`). A heartbeat repeats the last report every 10 s while a model works. The hub keeps it in
+  `meta_json.progress`, refreshes `claimed_at` (so a live request never goes stale — `failStale` looks at the last report, not at
+  the start) and answers with the user's stop request. The chat polls the request every 3 s and shows "בוצע / נותר" with the seconds
+  under the typing dots, and the **עצור** button.
+- **The stop.** The button calls `POST /joya/ai/requests/:id/halt` (the asking user only) → `meta_json.halt`. The runner sees it on
+  the next report (within 10 s), aborts an `AbortController`: a running model process is killed (`TriageModel.call` / `LiveModel.call`
+  take `{ signal }`, error code `HALTED`), the next stage check throws, and the catch posts a **short answer** — "הופסק לבקשתך אחרי N
+  שניות. בוצע: … לא בוצע: …" — as ANSWERED with `meta.halted`, never a failure. The calcs already computed stay on the request.
+- **Soft and hard limits.** `TriageModel` has `timeoutMs` (soft) and `hardTimeoutMs`: at the soft limit the call goes on and
+  `onSlow` is told (the runner reports "the Writer is still writing (N s)"); at the hard limit it fails with code `TIMEOUT`, and the
+  runner answers the same short way ("הכותב/ת לא סיים/ה את התשובה בזמן"), with `meta.timedOut`. The Writer: 150 s soft, 7 minutes
+  hard; the advisors: 180 s / 6 minutes; the CEO and the planners keep their single limit (they have fallbacks). Tests in
+  `runner/test/runner.test.js` (`progress:`, `stop:`, `model:` — node plays the CLI).
+
 ## The AI team (2026-12-03)
 
 The one analyst became a team (owner: "a GM, an accounting team — CPA, accountant, payroll accountant — and a legal team").

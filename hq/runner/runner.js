@@ -10,6 +10,7 @@ import { roleAllowed, calcsFor, badgeOf, roleOf } from './team/roster.js';
 import { advicePrompt, formatOpinion } from './team/advisor.js';
 import { routerPrompt } from './team/router.js';
 import { ceoPrompt, normalizeTriage, taskFromRoute, mergePrompt, normalizeMerge, completionPrompt, MAX_ROUNDS, TASK_TIMEOUT_MS } from './team/ceo.js';
+import { haltedError } from './model.js';
 import { REQUEST_TYPES, toolLabel } from '../lib/requestMap.js';
 import { draftPrompt, normalizeDraft, documentTurns, DRAFT_TIMEOUT_MS } from './team/drafter.js';
 
@@ -269,12 +270,36 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
   const started = Date.now();
   const claimed = await hub.post(`/joya/ai/runner/${id}/claim`, {});
   if (!claimed?.claimed) return { skipped: true };
+  const steps = [];
+  let cost = 0;
+  let lang = 'he';
+  // progress and the stop button (owner 2026-12-26: "instead of 'no answer' after 150 s the client asks for the status; the answer says in
+  // a few words what was done so far and what is left; a halt button is part of it"): every stage reports to the hub (meta.progress, the
+  // chat shows it), the hub answers with the user's stop request, and a heartbeat repeats the last report every HEARTBEAT_MS while a
+  // model works — so the hub knows the request is alive and the stop is seen within seconds
+  const halt = new AbortController();
+  const prog = { stage: null, done: [], left: [], note: null };
+  const report = async (stage, { done = prog.done, left = prog.left, note = null } = {}) => {
+    Object.assign(prog, { stage, done, left, note });
+    try {
+      const r = await hub.post(`/joya/ai/runner/${id}/progress`, { stage, done: [...done], left: [...left], note, elapsedMs: Date.now() - started });
+      if (r?.halt && !halt.signal.aborted) halt.abort();
+    } catch {}
+    return halt.signal.aborted;
+  };
+  const checkHalt = () => {
+    if (halt.signal.aborted) throw haltedError();
+  };
+  let heartbeat = null;
   try {
     const ctx = await hub.get(`/joya/ai/runner/${id}/context`);
     const access = accessOf(ctx);
     const question = ctx.request?.question || '';
-    const steps = [];
-    let cost = 0;
+    lang = ctx.request?.lang === 'en' ? 'en' : 'he';
+    const P = progressWords(lang);
+    const who = (m) => badgeOf(m, null, lang);
+    heartbeat = setInterval(() => report(prog.stage).catch(() => {}), HEARTBEAT_MS);
+    heartbeat.unref?.();
     const add = (name, r, t0, extra) => {
       steps.push(stepOf(name, r, t0, extra));
       cost += r.costUsd ?? 0;
@@ -295,6 +320,7 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
     const direct = ctx.request?.direct?.member === 'drafter' && ctx.request.direct.document?.id && roleAllowed('drafter', access) ? ctx.request.direct : null;
     if (direct) triage = { clarify: null, tasks: [{ id: 1, member: 'drafter', task: question, mode: 'data', depth: null, speciality: null, adviser: null, direct: true }], note: null, tool: null, by: 'direct' };
     else if (team?.ceo) {
+      await report('ceo', { done: [], left: [P.triage, P.tasksLeft, P.writeLeft] });
       const t0 = Date.now();
       try {
         const r = await withDeadline(team.ceo(access).call(ceoPrompt({ ctx, scopeLine: scopeLine(ctx), hint })), CEO_TIMEOUT_MS, 'the CEO');
@@ -334,12 +360,18 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
     const tool = triage.tool ? { path: triage.tool, label: toolLabel(triage.tool, ctx.request.lang) } : null;
     if (tool) note = `${note ? `${note}\n` : ''}A link to the tool "${tool.label}" is shown under the answer: say in one short line that the full view is there. No URL.`;
     let round = 0;
+    const taskLines = (got) => got.map((o) => (o.error ? P.taskFailed(who(o.task.member)) : P.taskDone(who(o.task.member), (o.computed?.results || []).length)));
     while (tasks.length && round < MAX_ROUNDS) {
       round++;
-      const got = await Promise.all(tasks.map((task) => runTask({ id, ctx, hub, team, sessions, planner, task, round, steps, add, log, compute, used })));
+      checkHalt();
+      await report('tasks', { done: [...prog.done, ...(round === 1 && triage.by === 'ceo' ? [P.triageDone(tasks.length)] : [])], left: [P.tasksRun(tasks.map((t) => who(t.member))), ...(team?.ceo ? [P.merge] : []), P.writeLeft] });
+      const got = await Promise.all(tasks.map((task) => runTask({ id, ctx, hub, team, sessions, planner, task, round, steps, add, log, compute, used, signal: halt.signal })));
       outcomes.push(...got);
+      prog.done.push(...taskLines(got));
       if (!team?.ceo || round >= MAX_ROUNDS) break;
       if (outcomes.length < 2 && !outcomes.some((o) => o.error)) break; // one good task: nothing to merge, no second round
+      checkHalt();
+      await report('merge', { left: [P.merge, P.writeLeft] });
       const t0 = Date.now();
       let merge = { drop: [], next: [], note: null };
       try {
@@ -396,8 +428,10 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
       }
       const wr = team?.writerFor ? team.writerFor(kept.map((o) => o.task.member)) : writer;
       writerVersion = wr?.version ?? null;
+      checkHalt();
+      await report('write', { left: [P.writeLeft] });
       const t0 = Date.now();
-      const w = await wr.call(writePrompt(ctx, merged, plan, null, { tasks: kept.length > 1 || kept.some((o) => o.opinion || o.error) || signoff ? kept : null, signoff: pass > 1 ? signoff : null }));
+      const w = await wr.call(writePrompt(ctx, merged, plan, null, { tasks: kept.length > 1 || kept.some((o) => o.opinion || o.error) || signoff ? kept : null, signoff: pass > 1 ? signoff : null }), { signal: halt.signal, onSlow: (ms) => report('write', { note: P.writing(Math.round(ms / 1000)) }) });
       add('write', w, t0);
       writerModel = w.model ?? null;
       const so = extractSignoff(w.text);
@@ -424,8 +458,11 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
           break;
         }
         for (const o of outcomes) if (more.drop.includes(o.task.id)) o.dropped = true;
-        const got = await Promise.all(next.map((task) => runTask({ id, ctx, hub, team, sessions, planner, task, round, steps, add, log, compute, used })));
+        checkHalt();
+        await report('completion', { done: [...prog.done, P.incomplete(signoff.missing)], left: [P.tasksRun(next.map((t) => who(t.member))), P.writeLeft] });
+        const got = await Promise.all(next.map((task) => runTask({ id, ctx, hub, team, sessions, planner, task, round, steps, add, log, compute, used, signal: halt.signal })));
         outcomes.push(...got);
+        prog.done.push(...taskLines(got));
         signoff.added = next.map((t) => ({ id: t.id, member: t.member, task: t.task }));
         signoff.completed = true;
         log.info?.(`[joya] #${id} the Writer found the answer incomplete (${signoff.missing}); the CEO added ${next.length} task${next.length === 1 ? '' : 's'}`);
@@ -440,6 +477,7 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
       const fr = extractFileRequest(text);
       text = fr.text;
       if (fr.file && !merged.file) {
+        await report('file', { done: [...prog.done, P.written], left: [P.file] });
         const t1 = Date.now();
         let made;
         try {
@@ -516,10 +554,51 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
     const route = single ? { role: lead.member, mode: lead.mode, depth: lead.depth, speciality: lead.speciality, adviser: lead.adviser, by: triage.by, ...(lead.wanted ? { wanted: lead.wanted } : {}) } : { role: 'ceo', members, mode, by: triage.by };
     return { answered: true, unverified, answer, results: trimResults(allResults), route, outcomes, triage, ...(document ? { document } : {}) };
   } catch (e) {
+    if (e.code === 'HALTED' || e.code === 'TIMEOUT') {
+      // the user pressed stop, or the Writer passed its hard limit: a short answer — what was done, what was left — never "no answer"
+      const P = progressWords(lang);
+      const secs = Math.round((Date.now() - started) / 1000);
+      const text = [e.code === 'HALTED' ? P.stopped(secs) : P.timedOut(secs), prog.done.length ? `${P.done}: ${prog.done.join(' · ')}` : null, prog.left.length ? `${P.notDone}: ${prog.left.join(' · ')}` : null].filter(Boolean).join('\n');
+      log.info?.(`[joya] #${id} ${e.code === 'HALTED' ? 'stopped by the user' : 'the Writer passed its hard limit'} after ${secs} s (${prog.done.length} step${prog.done.length === 1 ? '' : 's'} done)`);
+      await hub
+        .post(`/joya/ai/runner/${id}/answer`, {
+          answer: text,
+          meta: { durationMs: Date.now() - started, model: steps.at(-1)?.model ?? null, instructionsVersion, costUsd: cost, calcs: [], teamRules: [], unverifiedNumbers: [], models: steps, team: { role: 'ceo', members: [], mode: 'data', depth: null, speciality: null, by: 'rules', badge: lang === 'en' ? 'CEO' : 'מנכ"ל' }, ...(e.code === 'HALTED' ? { halted: true } : { timedOut: true }), progress: prog },
+        })
+        .catch(() => {});
+      return { stopped: e.code, answer: text };
+    }
     log.error?.(`[joya] #${id} failed: ${e.message}`);
     await hub.post(`/joya/ai/runner/${id}/answer`, { failed: true, error: e.message.slice(0, 500) }).catch(() => {});
     return { failed: true, error: e.message };
+  } finally {
+    if (heartbeat) clearInterval(heartbeat);
   }
+}
+
+const HEARTBEAT_MS = 10_000;
+/** The progress words the chat shows (short, the user's language). */
+export function progressWords(lang) {
+  const en = lang === 'en';
+  const list = (names) => names.join(', ');
+  return {
+    triage: en ? 'the CEO reads the request' : 'המנכ"ל קורא את הבקשה',
+    triageDone: (n) => (en ? `the CEO gave ${n} task${n === 1 ? '' : 's'}` : `המנכ"ל חילק ${n === 1 ? 'משימה אחת' : `${n} משימות`}`),
+    tasksLeft: en ? "the members' tasks" : 'המשימות של חברי הצוות',
+    tasksRun: (names) => (en ? `${list(names)} working` : `${list(names)} עובד/ים`),
+    taskDone: (name, calcs) => (en ? `${name}: ${calcs} calc${calcs === 1 ? '' : 's'} done` : `${name}: ${calcs === 1 ? 'חישוב אחד בוצע' : `${calcs} חישובים בוצעו`}`),
+    taskFailed: (name) => (en ? `${name}: failed` : `${name}: נכשל`),
+    merge: en ? 'the CEO merges' : 'המנכ"ל ממזג',
+    writeLeft: en ? 'writing the answer' : 'כתיבת התשובה',
+    writing: (s) => (en ? `the Writer is still writing (${s} s)` : `הכותב/ת עדיין כותב/ת (${s} שניות)`),
+    written: en ? 'the answer is written' : 'התשובה נכתבה',
+    incomplete: (what) => (en ? `the Writer asked for a completion: ${what}` : `הכותב/ת ביקש/ה השלמה: ${what}`),
+    file: en ? 'making the Google Sheet' : 'יצירת קובץ ה-Google Sheet',
+    stopped: (s) => (en ? `Stopped at your request after ${s} s.` : `הופסק לבקשתך אחרי ${s} שניות.`),
+    timedOut: (s) => (en ? `The Writer did not finish the answer in time (${s} s).` : `הכותב/ת לא סיים/ה את התשובה בזמן (${s} שניות).`),
+    done: en ? 'Done' : 'בוצע',
+    notDone: en ? 'Not done' : 'לא בוצע',
+  };
 }
 
 /**
@@ -527,7 +606,7 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
  * when the task asks for one — all under TASK_TIMEOUT_MS. A failure is returned, never thrown: the other tasks go on and the
  * writer says what is missing.
  */
-async function runTask({ id, ctx, hub, team, sessions, planner, task, round, steps, add, log, compute, used }) {
+async function runTask({ id, ctx, hub, team, sessions, planner, task, round, steps, add, log, compute, used, signal = null }) {
   const started = Date.now();
   const member = task.member;
   // the legal writer's document (Opus) takes longer than a data task: its own limit (owner: a minute for the tasks; a document is the exception)
@@ -544,7 +623,7 @@ async function runTask({ id, ctx, hub, team, sessions, planner, task, round, ste
   const work = async (pl, lv) => {
     if (task.mode !== 'advice') {
       let t0 = Date.now();
-      let p = await withDeadline(pl.call(planPrompt(rctx, lv)), left(), `${member}'s planner`);
+      let p = await withDeadline(pl.call(planPrompt(rctx, lv), { signal }), left(), `${member}'s planner`);
       add('plan', p, t0, { member });
       let raw;
       try {
@@ -553,7 +632,7 @@ async function runTask({ id, ctx, hub, team, sessions, planner, task, round, ste
         // one retry with the error, then give up (a live session has the request already)
         const again = `Your previous reply was not valid JSON (${e.message}). Reply with the JSON object only.`;
         t0 = Date.now();
-        p = await withDeadline(pl.call(lv ? again : `${planPrompt(rctx)}\n\n${again}`), left(), `${member}'s planner`);
+        p = await withDeadline(pl.call(lv ? again : `${planPrompt(rctx)}\n\n${again}`, { signal }), left(), `${member}'s planner`);
         add('plan', p, t0, { member });
         raw = parseJsonObject(p.text);
       }

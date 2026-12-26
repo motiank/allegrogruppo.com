@@ -82,6 +82,7 @@ r.get('/joya/ai/runner/:id/context', requireMachineKey, h(async (req) => ai.cont
 r.post('/joya/ai/runner/:id/compute', requireMachineKey, h(async (req) => ai.compute(id(req), req.body || {})));
 // the complete file the Writer asked for (owner 2026-12-26): the request's calcs again with every row → a Google Sheet, kept in meta.file
 r.post('/joya/ai/runner/:id/file', requireMachineKey, h(async (req) => ai.fileForAnswer(id(req), req.body || {})));
+r.post('/joya/ai/runner/:id/progress', requireMachineKey, h(async (req) => ai.progress(id(req), req.body || {})));
 r.post('/joya/ai/runner/:id/answer', requireMachineKey, h(async (req) => (await ai.answer(id(req), req.body || {}), { ok: true })));
 // the legal writer's document (2026-12-05): the Markdown → the Google Doc of the dialogue in the owner's Drive folder
 r.post('/joya/ai/runner/:id/document', requireMachineKey, h(async (req) => ai.saveDocument(id(req), req.body || {})));
@@ -604,6 +605,7 @@ r.get(
     res.send(buffer);
   }),
 );
+r.post('/joya/ai/requests/:id/halt', h(async (req) => ({ request: await ai.haltRequest(req.joya, id(req)) })));
 r.post('/joya/ai/requests/:id/retry', h(async (req) => ({ request: await ai.retryRequest(req.joya, id(req)) })));
 r.post('/joya/ai/requests/:id/discard', h(async (req) => ({ request: await ai.discardProposal(req.joya, id(req)) })));
 

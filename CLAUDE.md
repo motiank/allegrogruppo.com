@@ -547,6 +547,11 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   reports — the supplier invoices (`/invoices?side=supplier`), the tracking match of the Drive archive against the books
   (`/invoices/tracking`) and the VAT accounts (`/vat`). The archive-only invoices open the answer as an alert. No admin change.
   Deployed 2026-12-26 (`cf1a41a`, with `97f4aae`: pull, `joya-hq` + `joya-runner` restarted, no build).
+- **Progress and the stop button in the Joya chat** (2026-12-26, owner: "instead of 'no answer' after 150 s the client should ask for the
+  status; after verifying nothing is stuck the answer explains in a few words what was done and what is left; the user can halt at any
+  state, the halt button part of the progress notification"): the runner reports every stage to the hub, the chat shows done / left with
+  a stop button, a stop or the Writer's hard limit (7 min) ends in a short answer, never "no answer". `hq/runner/README.md` → "Progress and
+  the stop button". No admin change. Deploy: pull, hq build, `joya-hq` + `joya-runner` restart.
 - **Invoices entered more than once** (2026-12-26, owner: "an API that pulls the invoices distinct and non-distinct from Hashavshevet
   with the count — so we know which invoice was inserted more than once and how many times"): Finance API `GET /finance/invoices/duplicates`
   (`admin/server/modules/financeApi.js`; `finance_api_readme.md` use case 28): the entries of the invoice types grouped into documents

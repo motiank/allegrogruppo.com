@@ -65,6 +65,8 @@ const useStyles = createUseStyles((theme) => ({
   // while the server works: three dots that blink one after the other, like WhatsApp's typing bubble (owner 2026-12-03)
   '@keyframes joyaTyping': { '0%, 60%, 100%': { opacity: 0.25, transform: 'translateY(0)' }, '30%': { opacity: 1, transform: 'translateY(-3px)' } },
   typing: { display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: '0.45rem', padding: '9px 13px', borderRadius: 16, background: theme.surface, border: `1px solid ${theme.border}` },
+  progress: { fontSize: '0.8rem', marginTop: '0.35rem', display: 'grid', gap: '0.2rem', color: theme.textSecondary },
+  progressRow: { display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.15rem' },
   typingDot: {
     width: 7, height: 7, borderRadius: '50%', background: theme.textSecondary, opacity: 0.25,
     animation: '$joyaTyping 1.3s infinite ease-in-out',
@@ -527,6 +529,39 @@ function PageChoice({ r, classes, onHere }) {
 }
 
 /** The answer to one question: the text, how it was calculated, and a proposed change. head = show the question and time. */
+/**
+ * What the runner has done so far and what is left (meta.progress, owner 2026-12-26), with the stop button: a click asks the hub to halt;
+ * the runner sees it within seconds and answers with what was done. Shown under the typing dots while the request is THINKING.
+ */
+function Progress({ r, classes, onHalt }) {
+  const { t } = useT();
+  const [busy, setBusy] = useState(false);
+  const p = r.meta?.progress;
+  const halting = !!r.meta?.halt;
+  const secs = p?.elapsedMs != null ? Math.round(p.elapsedMs / 1000) : null;
+  const stop = async () => {
+    setBusy(true);
+    try {
+      await api(`/joya/ai/requests/${r.id}/halt`, { method: 'POST' });
+      onHalt?.();
+    } catch {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={classes.progress} dir="auto">
+      {p?.done?.length ? <div><b>{t('joya.ask.progress.done')}:</b> {p.done.join(' · ')}</div> : null}
+      {p?.left?.length ? <div><b>{t('joya.ask.progress.left')}:</b> {p.left.join(' · ')}{p.note ? ` — ${p.note}` : ''}</div> : null}
+      <div className={classes.progressRow}>
+        {secs != null ? <span className={classes.meta}>{t('joya.ask.progress.secs', { n: secs })}</span> : null}
+        <button type="button" className={classes.fileBtn} disabled={busy || halting} onClick={stop}>
+          {halting ? t('joya.ask.halting') : t('joya.ask.halt')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function Answer({ r, onChanged, onAskHere = null, head = true, onWorkOn = null, workingOn = null }) {
   const theme = useTheme();
   const classes = useStyles(theme);
@@ -572,12 +607,16 @@ export function Answer({ r, onChanged, onAskHere = null, head = true, onWorkOn =
         </>
       )}
       {r.status === 'THINKING' && (
-        <div className={classes.typing} role="status" aria-label={t('joya.ask.thinking')} title={t('joya.ask.thinking')}>
-          <span className={classes.typingDot} />
-          <span className={classes.typingDot} />
-          <span className={classes.typingDot} />
-        </div>
+        <>
+          <div className={classes.typing} role="status" aria-label={t('joya.ask.thinking')} title={t('joya.ask.thinking')}>
+            <span className={classes.typingDot} />
+            <span className={classes.typingDot} />
+            <span className={classes.typingDot} />
+          </div>
+          <Progress r={r} classes={classes} onHalt={onChanged} />
+        </>
       )}
+      {r.status === 'ANSWERED' && (r.meta?.halted || r.meta?.timedOut) ? <div className={classes.warn}>{t(r.meta.halted ? 'joya.ask.halted' : 'joya.ask.timedOut')}</div> : null}
       {r.status === 'FAILED' && <ErrorBox error={{ message: `${t('joya.ask.failed')} ${r.error ? `(${r.error})` : ''}` }} />}
       {r.status === 'ANSWERED' && (
         <>

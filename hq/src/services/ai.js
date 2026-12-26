@@ -1201,10 +1201,41 @@ export async function discardProposal(access, id) {
   return getRequest(access, id);
 }
 
+// A request is stale when nothing happened for THINKING_TIMEOUT_MS: the runner's progress reports refresh claimed_at (owner 2026-12-26:
+// a long answer goes on with progress in the chat instead of failing), so only a request the runner stopped reporting on fails here.
 export async function failStale() {
-  await q(`UPDATE joya_ai_requests SET status='FAILED', error='no answer from the AI runner in time' WHERE status='THINKING' AND created_at < :t`, {
+  await q(`UPDATE joya_ai_requests SET status='FAILED', error='no answer from the AI runner in time' WHERE status='THINKING' AND created_at < :t AND (claimed_at IS NULL OR claimed_at < :t)`, {
     t: new Date(Date.now() - THINKING_TIMEOUT_MS),
   });
+}
+
+/**
+ * The runner's progress (owner 2026-12-26): what was done so far and what is left, kept in meta_json.progress for the chat; the claim is
+ * refreshed (a live request never goes stale); the answer carries the user's stop request (meta.halt), which the runner acts on.
+ */
+export async function progress(id, { stage = null, done = [], left = [], note = null, elapsedMs = null } = {}) {
+  const r = await one(`SELECT status, meta_json FROM joya_ai_requests WHERE id=:id`, { id });
+  if (!r) throw err('NOT_FOUND', 'not found');
+  if (r.status !== 'THINKING') return { halt: false, status: r.status };
+  const meta = parseJson(r.meta_json) || {};
+  const lines = (v) => (Array.isArray(v) ? v : []).slice(0, 20).map((x) => String(x).slice(0, 200));
+  meta.progress = { at: new Date().toISOString(), stage: stage == null ? null : String(stage).slice(0, 40), done: lines(done), left: lines(left), note: note ? String(note).slice(0, 300) : null, elapsedMs: elapsedMs == null ? null : Number(elapsedMs) || 0 };
+  await q(`UPDATE joya_ai_requests SET meta_json=:m, claimed_at=NOW() WHERE id=:id AND status='THINKING'`, { m: JSON.stringify(meta), id });
+  return { halt: Boolean(meta.halt) };
+}
+
+/** The user's stop button (owner 2026-12-26): the runner sees it on its next progress report and answers with what was done so far. */
+export async function haltRequest(access, id) {
+  const r = await one(`SELECT id, username, status, meta_json FROM joya_ai_requests WHERE id=:id`, { id });
+  if (!r || r.username !== access.username) throw err('NOT_FOUND', 'not found');
+  if (r.status === 'THINKING') {
+    const meta = parseJson(r.meta_json) || {};
+    if (!meta.halt) {
+      meta.halt = { at: new Date().toISOString(), by: access.username };
+      await q(`UPDATE joya_ai_requests SET meta_json=:m WHERE id=:id AND status='THINKING'`, { m: JSON.stringify(meta), id });
+    }
+  }
+  return getRequest(access, id);
 }
 
 // ---------------------------------------------------------------- runner side (machine key)

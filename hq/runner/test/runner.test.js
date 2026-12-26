@@ -3,6 +3,10 @@ import assert from 'assert/strict';
 import { handle, parseJsonObject, historyBlock, planPrompt, writePrompt, cleanPlan, scopeLine, extractFileRequest, extractSignoff } from '../runner.js';
 import { unverifiedNumbers } from '../verify.js';
 import { ChatSessions } from '../session.js';
+import { TriageModel } from '../model.js';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 
 let passed = 0;
 const t = async (name, fn) => {
@@ -288,7 +292,7 @@ await t('live session: a failed request closes the session', async () => {
 
 // ---------------------------------------------------------------- the AI team (runner/team, 2026-12-03)
 console.log('the AI team');
-function teamHub({ question, area = null, user = { role: 'CHAIN_ADMIN', payroll: true }, history = [], results = [], request = {}, file = { file: { kind: 'sheet', url: 'https://docs.google.com/x', name: 'n', rows: 312, tabs: [{ name: 'rows', rows: 312 }] } }, planFile = null } = {}) {
+function teamHub({ question, area = null, user = { role: 'CHAIN_ADMIN', payroll: true }, history = [], results = [], request = {}, file = { file: { kind: 'sheet', url: 'https://docs.google.com/x', name: 'n', rows: 312, tabs: [{ name: 'rows', rows: 312 }] } }, planFile = null, haltAt = null } = {}) {
   const calls = [];
   return {
     calls,
@@ -315,6 +319,7 @@ function teamHub({ question, area = null, user = { role: 'CHAIN_ADMIN', payroll:
       if (p.endsWith('/claim')) return { claimed: true };
       if (p.endsWith('/compute')) return { results, proposal: null, ...(planFile ? { file: planFile } : {}) };
       if (p.endsWith('/file')) return file;
+      if (p.endsWith('/progress')) return { halt: haltAt != null && body.stage === haltAt };
       if (p.endsWith('/document')) return { id: 'DOC1', url: 'https://docs.google.com/document/d/DOC1', name: body.title, title: body.title, version: 1 };
       return { ok: true };
     },
@@ -733,6 +738,55 @@ await t('sign-off without a CEO (the word rules alone): the marker is only remov
   const a = answerPosted(hub);
   assert.equal(a.answer, '12 עובדים.');
   assert.equal(a.meta.team.signoff, undefined);
+});
+
+// ---- progress and the stop button (owner 2026-12-26)
+await t('progress: every stage reports to the hub — what was done, what is left — and the answer is posted as before', async () => {
+  const hub = teamHub({ question: 'כמה עובדים ומה המכירות', results: [{ calc: 'employees', params: {}, result: { count: 12 } }] });
+  const team = fakeTeam({ ceoText: '{"tasks":[{"id":1,"member":"payroll","task":"עובדים"},{"id":2,"member":"analyst","task":"מכירות"}]}', planText: '{"calcs":[{"calc":"employees","params":{}}]}', writeText: '12 עובדים.' });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.answered, true);
+  const prog = hub.calls.filter((c) => c[1].endsWith('/progress')).map((c) => c[2]);
+  assert.deepEqual(prog.map((p) => p.stage), ['ceo', 'tasks', 'merge', 'write']);
+  assert.deepEqual(prog[0].left, ['המנכ"ל קורא את הבקשה', 'המשימות של חברי הצוות', 'כתיבת התשובה']);
+  assert.deepEqual(prog[1].done, ['המנכ"ל חילק 2 משימות']);
+  assert.match(prog[1].left[0], /חשב\/ת שכר, אנליסט\/ית עובד\/ים/);
+  assert.deepEqual(prog[3].done, ['המנכ"ל חילק 2 משימות', 'חשב/ת שכר: חישוב אחד בוצע', 'אנליסט/ית: חישוב אחד בוצע']);
+  assert.deepEqual(prog[3].left, ['כתיבת התשובה']);
+  assert.ok(prog.every((p) => typeof p.elapsedMs === 'number'));
+  assert.equal(answerPosted(hub).answer, '12 עובדים.');
+});
+await t('stop: the hub says halt on a progress report — the run stops at the next stage and a short answer says what was done and what was not (not a failure)', async () => {
+  const hub = teamHub({ question: 'כמה עובדים', results: [{ calc: 'employees', params: {}, result: { count: 12 } }], haltAt: 'tasks' });
+  const team = fakeTeam({ ceoText: '{"tasks":[{"id":1,"member":"payroll","task":"עובדים"}]}', planText: '{"calcs":[{"calc":"employees","params":{}}]}', writeText: 'לא אמור להיכתב' });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.stopped, 'HALTED');
+  const a = answerPosted(hub);
+  assert.equal(a.failed, undefined);
+  assert.match(a.answer, /^הופסק לבקשתך אחרי \d+ שניות\.\nבוצע: המנכ"ל חילק משימה אחת · חשב\/ת שכר: חישוב אחד בוצע\nלא בוצע: /);
+  assert.equal(a.meta.halted, true);
+  assert.equal(a.meta.progress.stage, 'tasks');
+  assert.ok(!Object.values(team.made).some((m) => m.name?.startsWith('writer-') && m.calls.length), 'the Writer was not called');
+});
+await t('model: the soft limit tells onSlow and the call goes on; the hard limit fails with TIMEOUT; the stop signal fails with HALTED', async () => {
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'joya-model-'));
+  // node plays the CLI: the prompt is a script that prints the JSON result at once and exits after 800 ms
+  const script = (ms) => `setTimeout(() => {}, ${ms}); JSON.stringify({ result: 'ok', is_error: false, total_cost_usd: 0 })`;
+  const slow = [];
+  const m1 = new TriageModel({ cli: 'node', model: 'x', workDir, systemPrompt: 'x', timeoutMs: 300, hardTimeoutMs: 3000 });
+  const r1 = await m1.call(script(800), { onSlow: (ms) => slow.push(ms) });
+  assert.equal(r1.text, 'ok');
+  assert.equal(slow.length, 1);
+  assert.ok(slow[0] >= 250 && slow[0] < 800, String(slow[0]));
+  const m2 = new TriageModel({ cli: 'node', model: 'x', workDir, systemPrompt: 'x', timeoutMs: 200, hardTimeoutMs: 450 });
+  await assert.rejects(m2.call(script(3000), { onSlow: () => {} }), (e) => e.code === 'TIMEOUT' && /450 ms/.test(e.message));
+  const m3 = new TriageModel({ cli: 'node', model: 'x', workDir, systemPrompt: 'x', timeoutMs: 200 }); // no hard limit: fails at the soft one, as before
+  await assert.rejects(m3.call(script(3000)), (e) => e.code === 'TIMEOUT' && /200 ms/.test(e.message));
+  const ac = new AbortController();
+  const m4 = new TriageModel({ cli: 'node', model: 'x', workDir, systemPrompt: 'x', timeoutMs: 5000 });
+  setTimeout(() => ac.abort(), 100);
+  await assert.rejects(m4.call(script(3000), { signal: ac.signal }), (e) => e.code === 'HALTED');
+  await assert.rejects(m4.call(script(10), { signal: ac.signal }), (e) => e.code === 'HALTED'); // already stopped: no process is started
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

@@ -95,11 +95,14 @@ const ceo = (access) => {
   if (!ceos.has(sig)) ceos.set(sig, new TriageModel({ model: cfg.ceoModel, workDir: path.join(cfg.stateDir, `ceo-${sig}`), systemPrompt: ceoSystemPrompt(access), timeoutMs: 60_000 }));
   return ceos.get(sig);
 };
+// the Writer: after 150 s the chat is told it is still writing (progress, owner 2026-12-26); after 7 minutes it is stopped and the
+// answer says what was done and what was left
+const WRITER_HARD_MS = 7 * 60_000;
 const writers = new Map();
 const writerFor = (list) => {
   const w = writerPromptFor(list);
   if (!writers.has(w.key)) {
-    const m = new TriageModel({ model: cfg.writerModel, workDir: path.join(cfg.stateDir, `write-${w.key.replace(/,/g, '+')}`), systemPrompt: w.prompt, timeoutMs: 150_000 });
+    const m = new TriageModel({ model: cfg.writerModel, workDir: path.join(cfg.stateDir, `write-${w.key.replace(/,/g, '+')}`), systemPrompt: w.prompt, timeoutMs: 150_000, hardTimeoutMs: WRITER_HARD_MS });
     m.version = w.version;
     writers.set(w.key, m);
   }
@@ -110,7 +113,7 @@ const advisor = (depth, role, speciality) => {
   const key = `${depth}:${role}:${speciality || '-'}`;
   if (!advisors.has(key)) {
     // an assessment thinks on the advice model (the CLI's default thinking); an explanation runs on the cheaper model
-    advisors.set(key, new TriageModel({ model: depth === 'assess' ? cfg.adviceModel : cfg.explainModel, workDir: path.join(cfg.stateDir, `advice-${role}${speciality ? `-${speciality}` : ''}`), systemPrompt: advisorSystemPrompt(role, speciality), timeoutMs: 180_000, thinkingTokens: depth === 'assess' ? null : 0 }));
+    advisors.set(key, new TriageModel({ model: depth === 'assess' ? cfg.adviceModel : cfg.explainModel, workDir: path.join(cfg.stateDir, `advice-${role}${speciality ? `-${speciality}` : ''}`), systemPrompt: advisorSystemPrompt(role, speciality), timeoutMs: 180_000, hardTimeoutMs: 360_000, thinkingTokens: depth === 'assess' ? null : 0 }));
   }
   return advisors.get(key);
 };

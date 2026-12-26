@@ -85,6 +85,13 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   and Σ(paid − refunded) = the Z total = dish sales (checked all branches, Aug 2026). `paymentsSummary` charges =
   paid − refunded (Beecomm "סה״כ"), tips apart in `service` / `totalService`; `card_income_week` amount = card
   charges − card tips, `tips` apart; `cards_vs_bank` uses the card charges with their tips (the bank gets them).
+- **Progress and the stop button** (2026-12-26, owner: "instead of 'no answer' after 150 s the client asks for the status; the answer says in
+  a few words what was done so far and what is left; a halt button is part of the progress notification"): the runner reports every stage
+  to the hub (`POST /joya/ai/runner/:id/progress` → `meta_json.progress`, heartbeat every 10 s, refreshes `claimed_at`), the chat shows
+  "בוצע / נותר" under the typing dots with a **עצור** button (`POST /joya/ai/requests/:id/halt` → `meta_json.halt`), the runner aborts
+  within 10 s and answers "הופסק לבקשתך… בוצע: … לא בוצע: …" (ANSWERED, `meta.halted`). The Writer has a soft limit (150 s → "still
+  writing" progress) and a hard one (7 min → the same short answer, `meta.timedOut`). `runner/README.md` → "Progress and the stop
+  button". Deploy: pull, hq build, `joya-hq` + `joya-runner` restart.
 - **Invoices entered more than once** (2026-12-26, owner: "an API that pulls the invoices distinct and non-distinct from Hashavshevet with
   the count — so we know which invoice was inserted more than once and how many times"; after request #512 timed out: the Writer tried
   to find the pairs among 402 supplier invoices by eye): admin Finance API `GET /finance/invoices/duplicates` (one row per document =

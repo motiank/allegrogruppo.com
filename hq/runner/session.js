@@ -9,6 +9,7 @@
 // at most 6 live sessions — the oldest idle one closes first. The next question then starts a new session from
 // the hub's <history>.
 import { spawn } from 'child_process';
+import { haltedError, timeoutError } from './model.js';
 import { mkdirSync, writeFileSync } from 'fs';
 import path from 'path';
 
@@ -73,17 +74,24 @@ export class LiveModel {
     }
   }
 
-  /** One turn; turns of the same process wait for each other. */
-  call(userPrompt) {
+  /** One turn; turns of the same process wait for each other. signal = the user's stop (code HALTED; the session closes). */
+  call(userPrompt, { signal = null } = {}) {
     const turn = this.queue.then(
       () =>
         new Promise((resolve, reject) => {
           if (!this.alive) return reject(new Error('the live session is closed'));
+          if (signal?.aborted) return reject(haltedError());
+          const onAbort = () => this.die(haltedError()) ?? this.close();
+          const settle = (fn) => (v) => {
+            signal?.removeEventListener('abort', onAbort);
+            fn(v);
+          };
+          signal?.addEventListener('abort', onAbort, { once: true });
           const timer = setTimeout(() => {
             this.close();
-            reject(new Error(`model call timed out after ${this.timeoutMs} ms`));
+            reject(timeoutError(this.timeoutMs));
           }, this.timeoutMs);
-          this.pending = { resolve, reject, timer, started: Date.now() };
+          this.pending = { resolve: settle(resolve), reject: settle(reject), timer, started: Date.now() };
           this.child.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: userPrompt } })}\n`);
         }),
     );
