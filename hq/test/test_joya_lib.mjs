@@ -7,7 +7,8 @@ import { computeSlot, learnedAdjustments, validateRule } from '../src/lib/staffi
 import { recommend, convert } from '../src/lib/recommend.js';
 import { splitAnswer, cellNumber, fillTotals, floorMoney } from '../lib/answerTables.js';
 import { shiftOfCheck, loadByShift, shiftProfile, learnRatios, forecastShifts, staffingActual } from '../src/lib/shiftModel.js';
-import { addRow, blankSums, vatLine, isHever, isHakafa } from '../src/lib/vatRules.js';
+import { addRow, blankSums, beecommLine, incomeLine, groupByCustomer, isCash, isWoltName } from '../src/lib/vatRules.js';
+import { buildVatReport, monthKeys } from '../src/lib/vatIncome.js';
 import { tabsOf, flattenRow, cleanName, cellDate } from '../src/lib/sheetTabs.js';
 
 let n = 0;
@@ -389,38 +390,114 @@ t('answer tables: a pipe table becomes a table block between the text; numbers a
   assert.equal(cellNumber('1,23'), null);
 });
 
-// ---- the VAT report rules (owner 2026-11-03 / 2026-11-09): הקפה out, 20% of both PRIVATE LABEL BRAND brands deducted
-t('vatRules: both PRIVATE LABEL BRAND brands are חבר, מולטיפס and the card brands are not; הקפה = the type-5 total row', () => {
-  assert.equal(isHever({ type: 1, brand: 'PRIVATE LABEL BRAND - חבר' }), true);
-  assert.equal(isHever({ type: 1, brand: 'PRIVATE LABEL BRAND' }), true);
-  assert.equal(isHever({ type: 1, brand: 'private label brand ' }), true);
-  assert.equal(isHever({ type: 1, brand: 'VISA' }), false);
-  assert.equal(isHever({ type: 24, brand: 'BUYME' }), false);
-  assert.equal(isHever({ type: 1, brand: null }), false);
-  assert.equal(isHakafa({ type: 5, brand: null }), true);
-  assert.equal(isHakafa({ type: 1, brand: null }), false);
-});
-t('vatRules: a month — income from the type totals only, הקפה taken out, 20% of חבר deducted, VAT 18/118', () => {
+// ---- the income for VAT (owner 2026-12-26): cards + 80% of חבר + cash from Beecomm, Wolt from the archive, the customers from the books
+t('vatRules: a Beecomm month — the card brands apart, 80% of both PRIVATE LABEL BRAND brands, the cash; the rest ignored and listed', () => {
   const rows = [
-    { type: 1, brand: null, charges: 1200, refunded: 200 }, // credit total 1000 (the brand rows below are inside it)
+    { type: 1, typeName: 'אשראי', brand: null, charges: 1500, refunded: 200 }, // the type total: skipped (the brands are inside it)
     { type: 1, brand: 'VISA', charges: 500, refunded: 0 },
+    { type: 1, brand: 'MASTERCARD', charges: 300, refunded: 100 },
+    { type: 1, brand: 'AMEX', charges: 100, refunded: 0 },
     { type: 1, brand: 'PRIVATE LABEL BRAND - חבר', charges: 300, refunded: 0 },
     { type: 1, brand: 'PRIVATE LABEL BRAND', charges: 100, refunded: 0 },
-    { type: 1, brand: 'MASTERCARD', charges: 300, refunded: 200 },
-    { type: 2, brand: null, charges: 400, refunded: 0 }, // cash
-    { type: 5, brand: null, charges: 250, refunded: 50 }, // הקפה 200 → out
-    { type: 24, brand: null, charges: 100, refunded: 0 }, // מולטיפס: income, no deduction
+    { type: 1, brand: 'אשראי - MISHLOHA', charges: 50, refunded: 0 },
+    { type: 2, typeName: 'מזומן', brand: null, charges: 400, refunded: 10 },
+    { type: 4, typeName: 'וולט', brand: null, charges: 600, refunded: 0 },
+    { type: 4, typeName: 'וולט', brand: 'WOLT', charges: 600, refunded: 0 }, // a brand row of another type: inside its total
+    { type: 5, typeName: 'הקפה', brand: null, charges: 250, refunded: 50 },
+    { type: 24, typeName: 'מולטיפס', brand: null, charges: 100, refunded: 0 },
   ];
-  const m = rows.reduce(addRow, blankSums());
-  assert.deepEqual(m, { income: 1700, hakafa: 200, hever: 400 });
-  const l = vatLine(m);
-  assert.equal(l.income, 1700);
-  assert.equal(l.hakafa, 200);
-  assert.equal(l.hever, 400);
-  assert.equal(l.deduction, 80);
-  assert.equal(l.vatIncome, 1420); // 1700 − 200 − 80
-  assert.equal(l.vat, Math.round((1420 * 18) / 118 * 100) / 100);
-  assert.equal(Math.round((l.vatIncomeBeforeVat + l.vat) * 100) / 100, 1420);
+  const b = beecommLine(rows.reduce(addRow, blankSums()));
+  assert.equal(b.creditCards, 800); // 500 + 200 + 100
+  assert.deepEqual(b.brands, [{ brand: 'VISA', amount: 500 }, { brand: 'MASTERCARD', amount: 200 }, { brand: 'AMEX', amount: 100 }]);
+  assert.equal(b.hever, 400);
+  assert.equal(b.heverCounted, 320);
+  assert.equal(b.heverDeduction, 80);
+  assert.equal(b.cash, 390);
+  assert.equal(b.beecommIncome, 1510);
+  assert.deepEqual(b.ignored, [{ name: 'וולט', amount: 600 }, { name: 'הקפה', amount: 200 }, { name: 'מולטיפס', amount: 100 }, { name: 'אשראי - MISHLOHA', amount: 50 }]);
+  assert.equal(isCash({ type: 9, typeName: 'מזומן', brand: null }), true);
+  assert.equal(isWoltName('הכנסות וולט- גויה רעננה'), true);
+  assert.equal(isWoltName("הכנסות מולט- ג'ויה רמת החייל"), true);
+  assert.equal(isWoltName('רושמת רעננה'), false);
+});
+t('vatRules: the income line — every part with VAT, the VAT 18/118 inside the total; the customers grouped, biggest first', () => {
+  const l = incomeLine({ creditCards: 800, heverCounted: 320, cash: 390, wolt: 1180, customers: 236 });
+  assert.equal(l.total, 2926);
+  assert.equal(l.vat, Math.round(((2926 * 18) / 118) * 100) / 100);
+  assert.equal(Math.round((l.beforeVat + l.vat) * 100) / 100, 2926);
+  const g = groupByCustomer([
+    { accountKey: '200013', customerName: 'סודקסו', date: '2026-11-20', docNumber: '12', type: 'invoice', amount: 100 },
+    { accountKey: '200013', customerName: 'סודקסו', date: '2026-11-05', docNumber: '13', type: 'credit', amount: -20 },
+    { accountKey: '200041', customerName: "ג'ויה עיר ימים", date: '2026-11-11', docNumber: '14', type: 'invoice', amount: 300 },
+  ]);
+  assert.deepEqual(g.map((x) => [x.customer, x.count, x.total]), [["ג'ויה עיר ימים", 1, 300], ['סודקסו', 2, 80]]);
+  assert.deepEqual(g[1].invoices.map((i) => i.docNumber), ['13', '12']); // by date
+  assert.equal(groupByCustomer([{ accountKey: '1', customerName: 'a', date: '2026-11-01', amount: 1 }], { withInvoices: false })[0].invoices, undefined);
+  assert.deepEqual(monthKeys('2026-11-15', '2027-01-03'), ['2026-11', '2026-12', '2027-01']);
+});
+t('vatIncome: the report per company and month — Beecomm + Wolt (archive) + the customers (books); register and Wolt-in-books apart; a missing source is named', () => {
+  const pay = (date, type, brand, charges, typeName = null) => ({ date, type, typeName, brand, inZ: true, charges, refunded: 0 });
+  const locations = [
+    { locationId: '1', name: 'רעננה', companyKey: 'pastaLina', company: 'פסטה לינה', active: true, available: true, rows: [
+      pay('2026-11-03', 1, null, 1000, 'אשראי'), pay('2026-11-03', 1, 'VISA', 600), pay('2026-11-03', 1, 'PRIVATE LABEL BRAND - חבר', 400),
+      pay('2026-11-03', 2, null, 100, 'מזומן'), pay('2026-11-03', 4, null, 900, 'וולט'),
+      pay('2026-12-01', 1, null, 50, 'אשראי'), pay('2026-12-01', 1, 'VISA', 50), // another month
+    ] },
+    { locationId: '2', name: 'ראש פינה', companyKey: 'pastaLina', company: 'פסטה לינה', active: true, available: false, reason: 'not loaded' },
+    { locationId: '3', name: 'איטליה', companyKey: 'eatalia', company: 'פרימיום איטליה', active: true, available: true, rows: [pay('2026-11-10', 2, null, 70, 'מזומן')] },
+  ];
+  const books = { companies: [
+    { companyKey: 'pastaLina', company: 'פסטה לינה', available: true, count: 6, shown: 6, warnings: [], rows: [
+      { date: '2026-11-30', accountKey: '200256', customerName: 'רושמת רעננה', kind: 'register', type: 'invoice', amount: 5000, docNumber: '1' },
+      { date: '2026-11-30', accountKey: '200257', customerName: 'הכנסות וולט- גויה רעננה', kind: 'register', type: 'invoice', amount: 950, docNumber: '2' },
+      { date: '2026-11-30', accountKey: '200259', customerName: "הכנסות ג'ויה ראש פינה", kind: 'register', type: 'invoice', amount: 50, docNumber: '6', description: 'הכנסות וולט 11.2026 ראש פינה' },
+      { date: '2026-11-12', accountKey: '200013', customerName: 'סודקסו', kind: 'customer', type: 'invoice', amount: 118, docNumber: '3' },
+      { date: '2026-11-13', accountKey: '200013', customerName: 'סודקסו', kind: 'customer', type: 'credit', amount: -18, docNumber: '4' },
+      { date: '2026-11-20', accountKey: '200041', customerName: 'עיר ימים', kind: 'customer', type: 'invoice', amount: 236, docNumber: '5' },
+    ] },
+  ], notLoaded: ['פרימיום איטליה'] };
+  const wolt = { companies: [
+    { companyKey: 'pastaLina', available: true, rows: [{ date: '2026-11-30', number: '77', total: 944, party: 'Wolt', driveUrl: 'u1' }, { date: '2026-10-31', number: '70', total: 500, party: 'Wolt' }] },
+    { companyKey: 'eatalia', available: false, note: 'no folder' },
+  ] };
+  const companies = [{ key: 'pastaLina', label: 'פסטה לינה' }, { key: 'eatalia', label: 'פרימיום איטליה' }];
+  const r = buildVatReport({ from: '2026-11-01', to: '2026-11-30', detail: true, locations, companies, books, wolt });
+  assert.deepEqual(r.companies.map((c) => c.companyKey), ['pastaLina', 'eatalia']);
+  const pl = r.companies[0].months[0];
+  assert.equal(pl.month, '2026-11');
+  assert.equal(pl.partial, undefined);
+  assert.equal(pl.beecomm.creditCards, 600);
+  assert.equal(pl.beecomm.hever, 400);
+  assert.equal(pl.beecomm.heverCounted, 320);
+  assert.equal(pl.beecomm.cash, 100);
+  assert.deepEqual(pl.beecomm.ignored, [{ name: 'וולט', amount: 900 }]);
+  assert.deepEqual(pl.beecomm.locations, [{ locationId: '1', name: 'רעננה', daysWithData: 1 }]);
+  assert.equal(pl.beecomm.missing[0].name, 'ראש פינה');
+  assert.equal(pl.wolt.count, 1); // the October invoice is out
+  assert.equal(pl.wolt.total, 944);
+  assert.equal(pl.books.customersTotal, 336); // 118 − 18 + 236
+  assert.deepEqual(pl.books.customers.map((c) => [c.customer, c.total, c.invoices.length]), [['עיר ימים', 236, 1], ['סודקסו', 100, 2]]);
+  assert.deepEqual([pl.books.register.count, pl.books.register.total], [1, 5000]);
+  assert.deepEqual([pl.books.woltInBooks.count, pl.books.woltInBooks.total], [2, 1000]); // named Wolt in the account or in the description
+  assert.equal(pl.income.total, 600 + 320 + 100 + 944 + 336);
+  assert.equal(pl.incomplete, undefined);
+  const ea = r.companies[1].months[0];
+  assert.equal(ea.beecomm.cash, 70);
+  assert.equal(ea.wolt.available, false);
+  assert.equal(ea.books.available, false);
+  assert.match(ea.books.note, /no finance data/);
+  assert.deepEqual(ea.incomplete, ['wolt', 'books']);
+  assert.equal(ea.income.total, 70);
+  assert.equal(r.total[0].income.total, pl.income.total + 70);
+  // the regular report: the customers' totals only, no invoice rows
+  const plain = buildVatReport({ from: '2026-11-01', to: '2026-11-30', locations, companies, books, wolt });
+  assert.equal(plain.detail, false);
+  assert.equal(plain.companies[0].months[0].books.customers[0].invoices, undefined);
+  // two months, the second cut by `to`; a user who may not read the books gets the Beecomm part only
+  const two = buildVatReport({ from: '2026-11-01', to: '2026-12-15', locations, companies: [], books: null, wolt: null });
+  assert.deepEqual(two.companies[0].months.map((m) => [m.month, m.partial ?? false, m.beecomm.creditCards]), [['2026-11', false, 600], ['2026-12', true, 50]]);
+  assert.match(two.companies[0].months[0].books.note, /chain admin only/);
+  assert.deepEqual(two.companies[0].months[0].incomplete, ['wolt', 'books']);
 });
 
 // ---- file answers (owner 2026-11-09): every row list of the results becomes a sheet tab

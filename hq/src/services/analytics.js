@@ -5,7 +5,6 @@
 import { q, ymd, inList } from '../db.js';
 import { addDays, daysBetween } from '../lib/recommend.js';
 import { median } from '../lib/demand.js';
-import { addRow, blankSums, vatLine, VAT_RULE, VAT_RATE_PCT, VAT_DEDUCT_PCT } from '../lib/vatRules.js';
 import { effectiveAttendance } from './attendance.js';
 import { listShifts } from './master.js';
 import { shiftWindow } from '../lib/demand.js';
@@ -642,83 +641,6 @@ export async function cardIncomeWeek(locationIds, weekStart, today) {
     amex: { payments: amex, amount: amex.length ? r2(ax) : 0, tips: amex.length ? r2(axTips) : 0, ...(amex.length ? {} : { none: 'no American Express pay day (2nd / 8th) in this week' }) },
     total: cc == null ? null : r2(cc + ax),
     tips: cc == null ? null : r2((cards.selectedTotal?.service ?? 0) + axTips),
-  };
-}
-
-// ---------------------------------------------------------------- monthly VAT report (owner, 2026-11-03, 2026-11-09)
-// The income for VAT, per month, from the Beecomm payments report. The rules (what is income, הקפה taken out, 20% of
-// חבר deducted, VAT 18/118) are in lib/vatRules.js — pure, unit-tested in test/test_joya_lib.mjs.
-export { VAT_RATE_PCT, VAT_DEDUCT_PCT };
-
-/**
- * @param {string[]} locationIds
- * @param {Map<string, { name, company }>} info  location id → its name and company (for the per-company sums)
- */
-export async function vatReport(locationIds, from, to, info = new Map()) {
-  const blank = (pp) => ({ from: pp.from, to: pp.to, ...blankSums(), days: new Set() });
-  const perLoc = [];
-  let reason = null;
-  for (const loc of locationIds) {
-    const src = await sourcePayments(loc, from, to);
-    if (!src.available) {
-      reason = src.reason;
-      perLoc.push({ locationId: loc, name: info.get(String(loc))?.name ?? null, available: false });
-      continue;
-    }
-    const byMonth = new Map();
-    for (const r of src.rows) {
-      if (!r.inZ) continue;
-      const pp = periodOf(r.date, 'month');
-      const m = byMonth.get(pp.key) || blank(pp);
-      byMonth.set(pp.key, m);
-      m.days.add(r.date);
-      addRow(m, r);
-    }
-    perLoc.push({ locationId: loc, name: info.get(String(loc))?.name ?? null, company: info.get(String(loc))?.company ?? null, active: info.get(String(loc))?.active ?? null, available: true, byMonth });
-  }
-  const line = (m, days) => ({ ...vatLine(m), ...(days != null ? { daysWithData: days } : {}) });
-  const add = (a, m) => {
-    a.income += m.income;
-    a.hakafa += m.hakafa;
-    a.hever += m.hever;
-    return a;
-  };
-  const companies = new Map();
-  const total = new Map();
-  const locations = perLoc.map((l) => {
-    if (!l.available) return l;
-    const rows = [...l.byMonth.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
-    for (const [key, m] of rows) {
-      const co = l.company ?? '—';
-      if (!companies.has(co)) companies.set(co, new Map());
-      const cm = companies.get(co);
-      cm.set(key, add(cm.get(key) || blank(m), m));
-      total.set(key, add(total.get(key) || blank(m), m));
-    }
-    return {
-      locationId: l.locationId,
-      name: l.name,
-      company: l.company,
-      // active false = a closed restaurant (no Beecomm orders in the last 60 days)
-      active: l.active,
-      available: true,
-      months: rows.map(([key, m]) => {
-        const days = daysBetween(m.from < from ? from : m.from, m.to > to ? to : m.to) + 1;
-        return { month: key, ...(m.from < from || m.to > to ? { partial: true } : {}), ...line(m, m.days.size), daysInPeriod: days };
-      }),
-    };
-  });
-  const monthsOf = (map) => [...map.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, m]) => ({ month: key, ...line(m) }));
-  return {
-    period: { from, to },
-    source: 'Beecomm payments report via Allegro (/beecomm/payments/stored): payments in the Z (paid − refunded = Beecomm "סה״כ"; the Z total has no tips: card tips were paid to the workers from the cash register)',
-    rule: VAT_RULE,
-    vatRatePct: VAT_RATE_PCT,
-    deductPct: VAT_DEDUCT_PCT,
-    ...(reason ? { missing: reason } : {}),
-    locations,
-    companies: [...companies.entries()].map(([company, map]) => ({ company, months: monthsOf(map) })),
-    total: monthsOf(total),
   };
 }
 

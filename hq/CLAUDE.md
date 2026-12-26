@@ -85,10 +85,13 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   and Σ(paid − refunded) = the Z total = dish sales (checked all branches, Aug 2026). `paymentsSummary` charges =
   paid − refunded (Beecomm "סה״כ"), tips apart in `service` / `totalService`; `card_income_week` amount = card
   charges − card tips, `tips` apart; `cards_vs_bank` uses the card charges with their tips (the bank gets them).
-- **Monthly VAT report** (2026-11-03, calc `vat_report`): Beecomm payments in the Z without tips, minus the הקפה payments
-  (invoiced to the customer; owner 2026-11-09), minus 20% of חבר only (both "PRIVATE LABEL BRAND" brands; not מולטיפס,
-  owner), VAT 18/118. Rules and rates in `src/lib/vatRules.js` (`VAT_RATE_PCT`, `VAT_DEDUCT_PCT`). README → Data map.
-  Deployed 2026-11-09 (`91f0192`, with the `missing_invoices` per-channel answer of `23d11a7`).
+- **The income for VAT** (2026-12-26, owner: "refactor the income calculation for VAT"; calc `vat_report`, before: the Beecomm-only
+  report of 2026-11-03 / 11-09): every number WITH VAT = Beecomm credit cards (each brand apart) + 80% of חבר (both "PRIVATE LABEL
+  BRAND" brands) + the cash, the other Beecomm types ignored and listed; + the income invoices to Wolt of the month from the Drive
+  archive; + every customer invoice of the month from the books grouped by the customer (the register postings and the Wolt income
+  accounts of the books apart, not added); total, VAT 18/118 inside it, before VAT. `detail: true` = every brand, חבר full and after
+  the 20%, every invoice under its customer. `src/services/vatIncome.js`, `src/lib/vatIncome.js`, `src/lib/vatRules.js`; the Writer's
+  format in `runner/team/parts/bank.js`. README → "The income for VAT". Deploy: pull, `joya-hq` + `joya-runner` restart (no build).
 - **The chat field's history and grey completion** (2026-12-03, owner: "remove the suggestions and the history-based list under
   the text field — a grey suggestion; ↑ / ↓ scroll the history prompts; typing searches the history and shows grey text, Tab
   turns it into the real prompt; separated by section: accounting, manpower…"): `client/HistoryField.js` (the textarea + a

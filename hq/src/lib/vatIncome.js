@@ -1,0 +1,140 @@
+// The income-for-VAT report built from data already fetched (owner, 2026-12-26) — pure, tested in test/test_joya_lib.mjs.
+// services/vatIncome.js fetches the three sources (Beecomm per restaurant, the invoice archive in Drive, the books) and calls
+// buildVatReport. The rules are in lib/vatRules.js.
+import { addRow, blankSums, beecommLine, incomeLine, bookGroup, groupByCustomer, r2, VAT_RULE, VAT_RATE_PCT, HEVER_COUNT_PCT } from './vatRules.js';
+
+const monthOf = (d) => String(d || '').slice(0, 7);
+const lastDay = (ym) => {
+  const [y, m] = ym.split('-').map(Number);
+  return `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+};
+/** Every month key between two dates, oldest first. */
+export function monthKeys(from, to) {
+  const out = [];
+  let ym = monthOf(from);
+  while (ym <= monthOf(to)) {
+    out.push(ym);
+    const [y, m] = ym.split('-').map(Number);
+    ym = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}`;
+  }
+  return out;
+}
+
+const sum = (rows, pick = (r) => r.amount) => r2(rows.reduce((a, r) => a + (Number(pick(r)) || 0), 0));
+const inMonth = (ym) => (r) => monthOf(r.date) === ym;
+
+/**
+ * @param {object} inputs
+ *  from, to            the period (whole months expected)
+ *  detail              true = the detailed report (every invoice under its customer)
+ *  locations           [{ locationId, name, companyKey, company, active, available, reason?, rows? }] — rows = payments rows in the Z
+ *  companies           [{ key, label }] the companies in scope (the locations' companies, and the asked ones)
+ *  books               null = not allowed (not the chain admin) | { available: false, note } |
+ *                      { companies: [{ companyKey, company, available, note?, rows, count, shown, warnings }], notLoaded? }
+ *  wolt                null | { available: false, note } | { companies: [{ companyKey, available, note?, rows }] } — rows = Drive income invoices
+ */
+export function buildVatReport({ from, to, detail = false, locations = [], companies = [], books = null, wolt = null }) {
+  const months = monthKeys(from, to);
+  const partialOf = (ym) => (`${ym}-01` < from || lastDay(ym) > to ? { partial: true } : {});
+  const booksOf = (key) => (books?.companies ? books.companies.find((c) => c.companyKey === key) || null : null);
+  const woltOf = (key) => (wolt?.companies ? wolt.companies.find((c) => c.companyKey === key) || null : null);
+  const notAllowed = (x) => (x == null ? { available: false, note: 'the books and the invoice archive are for the chain admin only' } : x.companies ? null : { available: false, note: x.note });
+
+  // every company that has a location in scope or an answer from the books / the archive
+  const keys = new Map();
+  for (const c of companies) keys.set(c.key, c.label);
+  for (const l of locations) if (l.companyKey && !keys.has(l.companyKey)) keys.set(l.companyKey, l.company || l.companyKey);
+  if (!keys.size) keys.set(null, '—');
+
+  const totalParts = new Map(months.map((ym) => [ym, { creditCards: 0, heverCounted: 0, cash: 0, wolt: 0, customers: 0 }]));
+  const out = [];
+  for (const [key, label] of keys) {
+    const locs = locations.filter((l) => (l.companyKey ?? null) === key);
+    const bk = booksOf(key);
+    const wl = woltOf(key);
+    const rows = months.map((ym) => {
+      // Beecomm
+      const m = blankSums();
+      const perLoc = [];
+      for (const l of locs) {
+        if (!l.available) continue;
+        const days = new Set();
+        for (const r of l.rows || []) {
+          if (monthOf(r.date) !== ym) continue;
+          days.add(r.date);
+          addRow(m, r);
+        }
+        perLoc.push({ locationId: l.locationId, name: l.name, ...(l.active === false ? { active: false } : {}), daysWithData: days.size });
+      }
+      const missing = locs.filter((l) => !l.available).map((l) => ({ locationId: l.locationId, name: l.name, reason: l.reason }));
+      const beecomm = { available: perLoc.length > 0, ...beecommLine(m), locations: perLoc, ...(missing.length ? { missing } : {}), ...(!locs.length ? { note: 'no restaurant of this company in scope (Beecomm)' } : {}) };
+
+      // Wolt from the archive
+      let woltPart = notAllowed(wolt);
+      if (!woltPart) {
+        if (!wl) woltPart = { available: false, note: 'no answer from the invoice archive for this company' };
+        else if (!wl.available) woltPart = { available: false, note: wl.note };
+        else {
+          const inv = (wl.rows || []).filter(inMonth(ym)).sort((a, b) => (a.date < b.date ? -1 : 1));
+          woltPart = { available: true, count: inv.length, total: sum(inv, (r) => r.total), invoices: inv.map((x) => ({ date: x.date, number: x.number, docType: x.docType ?? null, total: r2(x.total), ...(x.currency && x.currency !== 'ILS' ? { currency: x.currency } : {}), party: x.partyName || x.party, ...(x.books ? { books: x.books } : {}), links: x.links ?? null, driveUrl: x.driveUrl ?? null })) };
+        }
+      }
+
+      // the books
+      let booksPart = notAllowed(books);
+      if (!booksPart) {
+        if (!bk) booksPart = { available: false, note: books.notLoaded?.includes(label) ? `no finance data for ${label} yet` : 'no answer from the books for this company' };
+        else if (!bk.available) booksPart = { available: false, note: bk.note };
+        else {
+          const all = (bk.rows || []).filter(inMonth(ym));
+          const cust = all.filter((r) => bookGroup(r) === 'customer');
+          const reg = all.filter((r) => bookGroup(r) === 'register');
+          const wib = all.filter((r) => bookGroup(r) === 'wolt');
+          const customers = groupByCustomer(cust, { withInvoices: detail });
+          booksPart = {
+            available: true,
+            customersTotal: sum(cust),
+            customersCount: cust.length,
+            customers,
+            register: { count: reg.length, total: sum(reg), note: 'the monthly register postings (the Z) — not added: this money is counted through Beecomm' },
+            woltInBooks: { count: wib.length, total: sum(wib), note: 'the Wolt income accounts of the books — not added: Wolt is taken from the invoice archive; compare with wolt.total', ...(detail && wib.length ? { customers: groupByCustomer(wib, { withInvoices: true }) } : {}) },
+            ...(bk.count != null && bk.shown != null && bk.count > bk.shown ? { cut: `the books hold ${bk.count} customer invoices in the period, ${bk.shown} were read` } : {}),
+            ...(bk.warnings?.length ? { warnings: bk.warnings } : {}),
+          };
+        }
+      }
+
+      const income = incomeLine({ creditCards: beecomm.creditCards, heverCounted: beecomm.heverCounted, cash: beecomm.cash, wolt: woltPart.available ? woltPart.total : 0, customers: booksPart.available ? booksPart.customersTotal : 0 });
+      const tp = totalParts.get(ym);
+      tp.creditCards += beecomm.creditCards;
+      tp.heverCounted += beecomm.heverCounted;
+      tp.cash += beecomm.cash;
+      tp.wolt += woltPart.available ? woltPart.total : 0;
+      tp.customers += booksPart.available ? booksPart.customersTotal : 0;
+      const gaps = [...(beecomm.available ? [] : ['beecomm']), ...(woltPart.available ? [] : ['wolt']), ...(booksPart.available ? [] : ['books'])];
+      return { month: ym, ...partialOf(ym), beecomm, wolt: woltPart, books: booksPart, income, ...(gaps.length ? { incomplete: gaps } : {}) };
+    });
+    out.push({ company: label, companyKey: key, months: rows });
+  }
+
+  return {
+    report: 'vat_report',
+    period: { from, to },
+    detail: Boolean(detail),
+    rule: VAT_RULE,
+    vatRatePct: VAT_RATE_PCT,
+    heverCountPct: HEVER_COUNT_PCT,
+    source: {
+      beecomm: 'Beecomm payments report via Allegro (/beecomm/payments/stored): payments in the Z, paid − refunded (Beecomm "סה״כ", no tips)',
+      wolt: "the invoice agent's Google Drive archive (income invoices, customer Wolt), through the admin Finance API /invoices/drive",
+      books: 'the Hashavshevet books (allegro_finance) through the admin Finance API /invoices (customer invoices ע and credit notes חז, posted entries)',
+    },
+    companies: out,
+    total: months.map((ym) => ({ month: ym, ...partialOf(ym), income: incomeLine(totalParts.get(ym)) })),
+    note:
+      'income.total = creditCards + hever (after the 20%) + cash + wolt + customers, WITH VAT; vat = 18/118 of it, beforeVat = total − vat. ' +
+      'beecomm.brands = every card brand apart; beecomm.hever = the full חבר amount, heverCounted = the 80% that is income, heverDeduction = the 20%; beecomm.ignored = the other Beecomm payment types and their amounts (not income here — invoiced). ' +
+      'books.customers = the customer invoices grouped by the customer (count, total; the detailed report has every invoice under its customer); books.register and books.woltInBooks are reported and NOT added. ' +
+      'incomplete names a source that gave no answer for that month — the total is then without that part: say so.',
+  };
+}

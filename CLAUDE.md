@@ -532,6 +532,13 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   `POST /joya/ai/runner/:id/file`, `hq/src/services/ai.js` `fileForAnswer`). The Writer signs the answer off: a part a member could
   still bring → `[[incomplete: …]]` → the CEO's completion round → the Writer writes again. `hq/CLAUDE.md`. Deployed 2026-12-26 (`1612ade`: pull, hq build,
   `joya-hq` + `joya-runner` restarted; the runner logs "CEO fable … writer fable", build `1612ade-202612260217`).
+- **The income for VAT in Joya HQ** (2026-12-26, owner: "refactor the income calculation for VAT: from Beecomm the credit cards + 80%
+  of חבר + the cash, the rest ignored; the Wolt invoices of the month from the income invoice archive; all the income invoices from
+  Hashavshevet; detailed = every brand, חבר full and 20% less, all the invoices in one table grouped by the customer; regular = cards,
+  חבר after the 20%, the customers with their totals; all numbers with VAT"): calc `vat_report` rebuilt — `hq/src/services/vatIncome.js`
+  (Beecomm per restaurant, the Drive archive through `/finance/invoices/drive`, the books through `/finance/invoices`), the rules in
+  `hq/src/lib/vatRules.js`, the sums in `hq/src/lib/vatIncome.js`; the register postings and the Wolt income accounts of the books are
+  shown apart and not added (they would count the same money twice). No admin change. Deploy: pull, `joya-hq` + `joya-runner` restart.
 - **One chat in Joya HQ** (2026-12-05, owner: "remove all the sections and have only one: chat; a floating chat icon elsewhere; delete all
   history of the other chats on production"): the main menu = צ׳אט (`/chat`, every user, area 8) + Tools; the old area routes redirect;
   a floating chat button on every other page; the server accepts area 8 only. The 311 requests of areas 1–7 were exported to

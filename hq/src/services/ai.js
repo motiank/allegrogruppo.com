@@ -20,6 +20,7 @@ import * as work from './work.js';
 import * as shiftModel from './shiftModel.js';
 import * as bank from './bank.js';
 import * as fin from './finance.js';
+import * as vatIncome from './vatIncome.js';
 import * as legal from './legal.js';
 import { createSheet, sheetsUnavailable, upsertDriveFile } from './sheets.js';
 import { upsertDriveDoc, readDriveDocText, exportDriveDoc } from './docs.js';
@@ -462,12 +463,21 @@ export const CALCS = {
     run: (a, p) => analytics.paymentsSummary(locs(a, p), ...range(p), p.brands, p.group),
   },
   vat_report: {
-    params: '{ locationIds?, from, to }  (whole months: from = the 1st, to = the last day or today)',
+    params: '{ locationIds?, companyKeys?, from, to, detail?: true }  (whole months: from = the 1st, to = the last day or today; detail true = the detailed report)',
     about:
-      'the monthly VAT report (דוח מע"מ): per month, per restaurant, per company and in total — the income from Beecomm (all payments in the Z, without tips), the הקפה payments (hakafa, taken out: they are invoiced to the customer), the payments of חבר (hever, both PRIVATE LABEL BRAND brands) and the 20% deducted from them (only חבר, not מולטיפס), the income for VAT (income − hakafa − deduction), the VAT inside it (18/118) and the income before VAT; daysWithData per restaurant and month',
+      'the income for VAT per month (דוח מע"מ / הכנסות למע"מ), per company and in total, every number WITH VAT: from Beecomm the credit cards (VISA, MASTERCARD, AMEX, DINERS…, each brand apart), the חבר payments (both PRIVATE LABEL BRAND brands) in full and the 80% that counts (20% = Hever\'s commission), the cash, and the other payment types that are ignored (Wolt, הקפה, מולטיפס… — invoiced, listed with their amounts); from the invoice archive in Drive the income invoices to Wolt of the month; from the books every customer invoice and credit note of the month grouped by the customer (detail true: every invoice under its customer); the register postings and the Wolt accounts of the books apart, not added; the total, the VAT inside it (18/118) and the amount before VAT. The books and the archive need the chain admin',
     run: async (a, p) => {
-      const info = new Map((await listLocations(a)).map((l) => [String(l.id), { name: l.name, company: l.company?.label ?? null, active: l.active }]));
-      return analytics.vatReport(locs(a, p), ...range(p), info);
+      const all = await listLocations(a);
+      const info = new Map(all.map((l) => [String(l.id), { name: l.name, company: l.company?.label ?? null, companyKey: l.company?.key ?? null, active: l.active }]));
+      const [from, to] = range(p);
+      let ids = locs(a, p);
+      let companies = null; // the books and the archive: the chain admin only
+      if (a.isAdmin) {
+        companies = await bankCompanies(a, p);
+        if (p.companyKeys || p.companyKey) ids = ids.filter((id) => companies.some((c) => c.key === info.get(String(id))?.companyKey)); // the asked companies' restaurants
+        else companies = companies.filter((c) => ids.some((id) => info.get(String(id))?.companyKey === c.key)); // the chosen restaurants' companies
+      }
+      return vatIncome.vatReport({ locationIds: ids, from, to, info, companies, detail: p.detail === true || p.detail === 'true' || p.detail === 1 });
     },
   },
   month_vs_last_year: {
