@@ -545,7 +545,9 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   VAT report, which contains the VAT output minus the VAT input"): calc `vat_statement` (`hq/src/services/vatStatement.js`,
   `hq/src/lib/vatStatement.js`) runs the income and the input reports together and gives the VAT to pay per company and month; the chat
   words "דוח מע"מ" / "מע"מ לתשלום" go to it. Several months (same day): one calc over the range, every month computed and shown on its own,
-  a 3-minute task deadline for these calcs, Beecomm months fetched 4 at a time. No admin change. Deploy: pull, `joya-hq` + `joya-runner` restart (no build).
+  a 3-minute task deadline for these calcs, Beecomm months fetched 4 at a time. No admin change. Deployed 2026-12-26 (`ef9348e`, with the
+  progress-and-stop feature: pull, hq build, `joya-hq` + `joya-runner` restarted). Live check before the deploy: Pasta Lina September–November
+  2026 in 15 s, every month its own line.
 - **The input VAT in Joya HQ** (2026-12-26, owner: "support creation of input VAT (detailed and non detailed): all the expenses from
   Hashavshevet, compared with the invoices archive; notify me about the invoices that are in the archive and not in Hashavshevet;
   then show the report"): calc `vat_input` (`hq/src/services/vatInput.js`, sums in `hq/src/lib/vatInput.js`) over three Finance API
@@ -556,7 +558,7 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   status; after verifying nothing is stuck the answer explains in a few words what was done and what is left; the user can halt at any
   state, the halt button part of the progress notification"): the runner reports every stage to the hub, the chat shows done / left with
   a stop button, a stop or the Writer's hard limit (7 min) ends in a short answer, never "no answer". `hq/runner/README.md` → "Progress and
-  the stop button". No admin change. Deploy: pull, hq build, `joya-hq` + `joya-runner` restart.
+  the stop button". No admin change. Deployed 2026-12-26 (`ef9348e`: pull, hq build, `joya-hq` + `joya-runner` restarted).
 - **Invoices entered more than once** (2026-12-26, owner: "an API that pulls the invoices distinct and non-distinct from Hashavshevet
   with the count — so we know which invoice was inserted more than once and how many times"): Finance API `GET /finance/invoices/duplicates`
   (`admin/server/modules/financeApi.js`; `finance_api_readme.md` use case 28): the entries of the invoice types grouped into documents

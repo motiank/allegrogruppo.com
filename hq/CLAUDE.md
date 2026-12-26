@@ -91,7 +91,9 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   "בוצע / נותר" under the typing dots with a **עצור** button (`POST /joya/ai/requests/:id/halt` → `meta_json.halt`), the runner aborts
   within 10 s and answers "הופסק לבקשתך… בוצע: … לא בוצע: …" (ANSWERED, `meta.halted`). The Writer has a soft limit (150 s → "still
   writing" progress) and a hard one (7 min → the same short answer, `meta.timedOut`). `runner/README.md` → "Progress and the stop
-  button". Deploy: pull, hq build, `joya-hq` + `joya-runner` restart.
+  button". Deployed 2026-12-26 (`ef9348e`, with the VAT report and the several-months support: pull, hq build, `joya-hq` + `joya-runner`
+  restarted; build `ef9348e-202612261118`). The two hub routes (progress, halt) were not exercised against the database before the
+  deploy — the first long question with a click on עצור is the live check.
 - **Invoices entered more than once** (2026-12-26, owner: "an API that pulls the invoices distinct and non-distinct from Hashavshevet with
   the count — so we know which invoice was inserted more than once and how many times"; after request #512 timed out: the Writer tried
   to find the pairs among 402 supplier invoices by eye): admin Finance API `GET /finance/invoices/duplicates` (one row per document =
