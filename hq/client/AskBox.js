@@ -610,7 +610,7 @@ export function Answer({ r, onChanged, onAskHere = null, head = true, onWorkOn =
               <Badge tone={c.error ? 'bad' : 'info'}>
                 <Term>{c.calc}</Term>
               </Badge>
-              {c.result ? <SourceLine source={c.result.source || Object.values(c.result.sources || {}).join(' · ')} period={c.result.period} /> : null}
+              {c.result ? <SourceLine source={typeof c.result.source === 'string' ? c.result.source : Object.values(c.result.source || c.result.sources || {}).join(' · ')} period={c.result.period} /> : null}
               {c.error ? <div className={classes.warn}>{c.error}</div> : null}
               <Details summary={t('joya.ask.rawNumbers')}>
                 <Pre>{{ params: c.params, result: c.result }}</Pre>

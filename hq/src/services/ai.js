@@ -876,6 +876,9 @@ export function catalogue() {
 // the attachment's text stays on the server (it can be 150k characters); the client gets what it is
 const metaForClient = (m) => (m?.attachment ? { ...m, attachment: { ...m.attachment, text: undefined } } : m);
 
+// A stored result whose `source` is an object (the VAT report of 2026-12-26 before its fix) is read as `sources`: the chat shows
+// `source` as text, and an object there crashed the page (React error 31) on every reload of that chat.
+const fixCalcs = (list) => list.map((c) => (c?.result?.source && typeof c.result.source === 'object' ? { ...c, result: { ...c.result, source: undefined, sources: c.result.source } } : c));
 const shape = (r) => ({
   id: r.id,
   username: r.username,
@@ -884,7 +887,7 @@ const shape = (r) => ({
   contextId: r.context_id,
   question: r.question,
   status: r.status,
-  calcs: parseJson(r.calcs_json) || [],
+  calcs: fixCalcs(parseJson(r.calcs_json) || []),
   answer: r.answer_text,
   proposal: parseJson(r.proposal_json),
   proposalStatus: r.proposal_status,
