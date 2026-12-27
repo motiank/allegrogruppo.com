@@ -131,11 +131,15 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   numbers"): each channel is a line of its own (`wolt`, `tenbis`; `lib/vatIncome.js` `channelLine`): the books' invoices of the channel
   first (a posting repeated exactly is counted once and named — November 2026 had every Wolt posting twice), plus the archive invoices
   with no match in the books (allocation number, else number + date + sum, like the tracking page); when the books post the channel as
-  a monthly summary (`books.summaryPostings`, Pasta Lina's Wolt income accounts) nothing from the archive can be matched, none is added,
-  and `gapArchiveMinusBooks` is shown for the bookkeeper. תן ביס only falls back to the Beecomm payments; Wolt with nothing is 0 and
+  a monthly summary (`books.summaryPostings`, Pasta Lina's Wolt income accounts) nothing from the archive can be matched one by one,
+  so the part of the archive total above the books' total is added by totals (`archive.missing.byTotals`; owner 2026-12-27, the
+  November 2026 report had kept the books' 207,818 while the archive held 284,226: "it did not sum the Wolt from the archive") and
+  `gapArchiveMinusBooks` (archive − books) is shown for the bookkeeper. תן ביס only falls back to the Beecomm payments; Wolt with nothing is 0 and
   said (so 2025 months now show Wolt 0 with the Beecomm amount named — before, the Beecomm Wolt payments stood in). README → "The
   income for VAT". The archive is read for wolt / וולט / תן ביס / 10bis. Deployed 2026-12-27 (`633bcfb`: pull, `joya-hq` + `joya-runner`
   restarted, no build; live before: Pasta Lina Sep–Nov 2026 in 13 s, the archive gap 10,904 / 6,386 / 76,408 for the bookkeeper).
+  The by-totals rule (2026-12-27): live, Pasta Lina Wolt Sep–Nov 2026 = 369,498 / 290,606 / 284,226 (the archive totals; the books'
+  summaries 358,594 / 284,220 / 207,818 plus the difference).
 - **The input VAT** (2026-12-26, owner: "support creation of input VAT (detailed and non detailed): all the expenses from Hashavshevet,
   compared with the invoices archive; notify me about the invoices that are in the archive and not in Hashavshevet; then show the
   report"; calc `vat_input`, chain admin): the books' supplier invoices of the month by expense group (detailed: also per supplier;

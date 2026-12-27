@@ -117,20 +117,29 @@ export function channelLine(ch, { bookRows, archiveRows, beecomm, notes = {}, in
   else {
     const inv = [...archiveRows].sort((a, b) => (a.date < b.date ? -1 : 1));
     let { missing, matched } = archiveNotInBooks(inv, kept);
+    const archiveTotal = sum(inv, (r) => r.total);
     let note = null;
-    if (summaryPostings && missing.length) {
+    let missingPart = { count: missing.length, total: sum(missing, (r) => r.total), ...(invoices ? { invoices: missing.map(archiveInvoice) } : {}) };
+    if (summaryPostings && inv.length) {
       // the books hold the channel as monthly summary postings (one line per restaurant), not invoice by invoice: no archive invoice can be
-      // matched or found missing — nothing is added; the archive total stands next to the books' total for the bookkeeper
-      note = `the books post ${ch.label} as a monthly summary (${kept.length} posting${kept.length === 1 ? '' : 's'}), not invoice by invoice: the ${inv.length} archive invoice${inv.length === 1 ? '' : 's'} cannot be matched one by one, so none is added — compare archive.total with books.total`;
-      missing = [];
+      // matched or found missing one by one — so the part of the archive total above the books' total is what is missing from the books
+      // (owner, 2026-12-27: the November 2026 report kept the books' 207,818 while the archive held 284,226 — "it did not sum the Wolt
+      // from the archive"); the archive below the books adds nothing (the gap is then negative, for the bookkeeper)
+      const above = r2(Math.max(0, archiveTotal - books.total));
+      const postings = `${kept.length} posting${kept.length === 1 ? '' : 's'}`;
+      const invs = `${inv.length} archive invoice${inv.length === 1 ? '' : 's'}`;
+      note = above > 0
+        ? `the books post ${ch.label} as a monthly summary (${postings}), not invoice by invoice: the ${invs} cannot be matched one by one, so the part of the archive total above the books' total (${archiveTotal} − ${books.total} = ${above}) is added as missing from the books`
+        : `the books post ${ch.label} as a monthly summary (${postings}), not invoice by invoice: the ${invs} cannot be matched one by one, and the archive total (${archiveTotal}) is not above the books' total (${books.total}) — nothing is added`;
       matched = 0;
+      missingPart = { count: null, total: above, byTotals: true };
     }
     archive = {
       available: true,
       count: inv.length,
-      total: sum(inv, (r) => r.total),
+      total: archiveTotal,
       matched,
-      missing: { count: missing.length, total: sum(missing, (r) => r.total), ...(invoices ? { invoices: missing.map(archiveInvoice) } : {}) },
+      missing: missingPart,
       ...(note ? { note } : {}),
       ...(invoices ? { invoices: inv.map(archiveInvoice) } : {}),
     };
@@ -138,11 +147,14 @@ export function channelLine(ch, { bookRows, archiveRows, beecomm, notes = {}, in
 
   // 3. the line: the books + the archive's missing; תן ביס only — nothing in either → Beecomm
   let source, total, count, note;
-  if (books.count || archive.missing.count) {
+  const added = archive.missing.byTotals ? archive.missing.total > 0 : archive.missing.count > 0;
+  if (books.count || added) {
     total = r2(books.total + archive.missing.total);
-    count = books.count + archive.missing.count;
-    source = books.count && archive.missing.count ? 'books+archive' : books.count ? 'books' : 'archive';
-    note = archive.missing.count ? `${archive.missing.count} archive invoice${archive.missing.count === 1 ? '' : 's'} missing from the books (${archive.missing.total}) added to the books' ${books.total}` : null;
+    count = archive.missing.byTotals ? books.count : books.count + archive.missing.count;
+    source = books.count && added ? 'books+archive' : books.count ? 'books' : 'archive';
+    note = !added ? null
+      : archive.missing.byTotals ? `the archive's ${archive.total} is above the books' monthly summary of ${books.total}: the difference (${archive.missing.total}) is added as missing from the books`
+      : `${archive.missing.count} archive invoice${archive.missing.count === 1 ? '' : 's'} missing from the books (${archive.missing.total}) added to the books' ${books.total}`;
   } else if (ch.beecommFallback && beecommPart) {
     beecomm.ignored = beecomm.ignored.filter((x) => !bTypes.includes(x));
     total = beecommPart.amount;
@@ -158,6 +170,7 @@ export function channelLine(ch, { bookRows, archiveRows, beecomm, notes = {}, in
   const available = books.available || archive.available;
   const invoiced = source !== 'beecomm' && source !== 'none';
   const gap = archive.available && books.count && archive.count && (summaryPostings || !archive.missing.count) ? r2(archive.total - books.total) : null;
+  // summaryPostings: the gap is what was added (or, below 0, what the archive lacks) — kept for the bookkeeper's view
   return {
     available,
     total,
@@ -294,7 +307,7 @@ export function buildVatReport({ from, to, detail = false, invoices = false, loc
     note:
       'income.total = creditCards + hever (after the 20%) + cash + wolt + tenbis + customers, WITH VAT; vat = 18/118 of it, beforeVat = total − vat. ' +
       'beecomm.brands = every card brand apart; beecomm.hever = the full חבר amount, heverCounted = the 80% that is income, heverDeduction = the 20%; beecomm.ignored = the other Beecomm payment types and their amounts (not income here — invoiced). beecomm.locations lists every restaurant of the company, a closed one with active false (say "סגור" after its name) — a closed restaurant with days in the month counts like any other. ' +
-      "wolt / tenbis (the owner's rule, 2026-12-26) = books.total (every invoice of the channel in the books, exact repeats counted once — books.repeats names them for the bookkeeper) + archive.missing.total (the archive invoices with no match in the books: allocation number, else number + date + sum); source books / archive / books+archive. books.summaryPostings = the books post the channel as a monthly summary, so no archive invoice can be matched: nothing is added and archive.note says so — show gapArchiveMinusBooks for the bookkeeper. " +
+      "wolt / tenbis (the owner's rule, 2026-12-26) = books.total (every invoice of the channel in the books, exact repeats counted once — books.repeats names them for the bookkeeper) + archive.missing.total (the archive invoices with no match in the books: allocation number, else number + date + sum); source books / archive / books+archive. books.summaryPostings = the books post the channel as a monthly summary, so no archive invoice can be matched one by one: the part of the archive total above the books' total is added instead (archive.missing.byTotals true, missing.count null, missing.total = the difference, 0 when the archive is not above the books; archive.note says so) — show gapArchiveMinusBooks (archive − books) for the bookkeeper. " +
       'source beecomm (תן ביס only) = no invoice in the books or the archive, the Beecomm תן ביס payments stand in (say so). source none (Wolt) = no invoice anywhere, the line is 0 — say so and name the Beecomm Wolt amount (wolt.beecomm). ' +
       "wolt.beecomm / tenbis.beecomm = the channel's sales as Beecomm records them (gross, with VAT; null = none that month); deduction = beecomm − the line, deductionPct of the Beecomm amount = what the channel kept — the detailed report shows Beecomm, the books, the archive and the deduction together; null when there is nothing to compare. " +
       'books.customers = the other customer invoices grouped by the customer — one row per customer (count, total); the invoice rows themselves are there only when invoices is true. books.register is reported and NOT added. ' +

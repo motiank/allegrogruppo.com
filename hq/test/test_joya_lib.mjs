@@ -517,7 +517,8 @@ t('vatIncome: the report per company and month — Beecomm + the channels (books
   assert.equal(r.total[0].income.tenbis, 250);
   assert.equal(r.sources.archive.includes('Drive'), true);
   // the books post Wolt as monthly summary postings (the register-group income accounts), twice (the November 2026 doubling):
-  // the repeats are counted once and named; the archive invoices cannot be matched one by one → none is added, the gap is shown
+  // the repeats are counted once and named; the archive invoices cannot be matched one by one → the archive's part above the books is
+  // added by totals (owner 2026-12-27: the archive must be summed), the gap is shown
   const summaryBooks = { companies: [{ companyKey: 'pastaLina', company: 'פסטה לינה', available: true, count: 4, shown: 4, warnings: [], rows: [
     { date: '2026-11-30', accountKey: '200256', customerName: 'רושמת רעננה', kind: 'register', type: 'invoice', amount: 5000, docNumber: '1' },
     { date: '2026-11-30', accountKey: '200257', customerName: 'הכנסות וולט- גויה רעננה', kind: 'register', type: 'invoice', amount: 950, docNumber: '8', description: 'הכנסות וולט 11.2026 רעננה' },
@@ -525,13 +526,21 @@ t('vatIncome: the report per company and month — Beecomm + the channels (books
     { date: '2026-11-30', accountKey: '200259', customerName: "הכנסות ג'ויה ראש פינה", kind: 'register', type: 'invoice', amount: 50, docNumber: '7', description: 'הכנסות וולט 11.2026 ראש פינה' },
   ] }], notLoaded: [] };
   const sm = buildVatReport({ from: '2026-11-01', to: '2026-11-30', locations, companies: companies.slice(0, 1), books: summaryBooks, archive }).companies[0].months[0];
-  assert.deepEqual([sm.wolt.source, sm.wolt.count, sm.wolt.total], ['books', 2, 1000]);
+  assert.deepEqual([sm.wolt.source, sm.wolt.count, sm.wolt.total], ['books+archive', 2, 1744]);
   assert.equal(sm.wolt.books.summaryPostings, true);
   assert.deepEqual([sm.wolt.books.repeats.count, sm.wolt.books.repeats.total], [1, 950]);
-  assert.deepEqual([sm.wolt.archive.count, sm.wolt.archive.total, sm.wolt.archive.matched, sm.wolt.archive.missing.count], [3, 1744, 0, 0]);
-  assert.match(sm.wolt.archive.note, /monthly summary/);
+  assert.deepEqual([sm.wolt.archive.count, sm.wolt.archive.total, sm.wolt.archive.matched, sm.wolt.archive.missing.count, sm.wolt.archive.missing.total, sm.wolt.archive.missing.byTotals], [3, 1744, 0, null, 744, true]);
+  assert.match(sm.wolt.archive.note, /monthly summary.*1744 − 1000 = 744/);
+  assert.match(sm.wolt.note, /difference \(744\) is added/);
   assert.equal(sm.wolt.gapArchiveMinusBooks, 744);
-  assert.equal(sm.income.wolt, 1000);
+  assert.equal(sm.income.wolt, 1744);
+  // the archive below the books' summary adds nothing
+  const smallArchive = { companies: [{ companyKey: 'pastaLina', available: true, rows: archive.companies[0].rows.filter((x) => x.total <= 800) }] };
+  const sm2 = buildVatReport({ from: '2026-11-01', to: '2026-11-30', locations, companies: companies.slice(0, 1), books: summaryBooks, archive: smallArchive }).companies[0].months[0];
+  assert.equal(sm2.wolt.archive.count >= 1, true);
+  assert.deepEqual([sm2.wolt.source, sm2.wolt.total, sm2.wolt.archive.missing.total, sm2.wolt.archive.missing.byTotals], ['books', 1000, 0, true]);
+  assert.match(sm2.wolt.archive.note, /not above the books' total/);
+  assert.equal(sm2.wolt.gapArchiveMinusBooks < 0, true);
   assert.deepEqual([sm.books.register.count, sm.books.register.total], [1, 5000]);
   // תן ביס with nothing in the books and nothing in the archive → the Beecomm payments stand in, out of the ignored list; Wolt the same → 0
   const empty = { companies: [{ companyKey: 'pastaLina', available: true, rows: [] }] };

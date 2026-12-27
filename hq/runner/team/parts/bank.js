@@ -89,20 +89,21 @@ export const write = `- Credit card in Beecomm = creditCards (VISA, Mastercard, 
   the allocation number, else number + date + sum) — x.total, x.source books / archive / books+archive; תן ביס only: no
   invoice in the books or the archive → the Beecomm תן ביס payments (source beecomm, say so); Wolt with nothing is 0
   (source none — say the invoices are missing and name wolt.beecomm.amount). x.books.summaryPostings = the books post the
-  channel as a monthly summary, so no archive invoice could be matched and none was added: say so in one line with
-  x.gapArchiveMinusBooks (for the bookkeeper). x.books.repeats = the same posting twice in the books, counted once — say
-  so, for the bookkeeper. REGULAR answer (detail false), from
+  channel as a monthly summary, so no archive invoice could be matched one by one: the part of the archive total above
+  the books' total was added instead (x.archive.missing.byTotals true, x.archive.missing.total = the difference; 0 when
+  the archive is not above the books) — say so in one line, with x.gapArchiveMinusBooks (archive − books) for the
+  bookkeeper. x.books.repeats = the same posting twice in the books, counted once — say so, for the bookkeeper. REGULAR answer (detail false), from
   companies[].months[]: one table of the income parts — כרטיסי אשראי (beecomm.creditCards), חבר אחרי 20%
   (beecomm.heverCounted), מזומן (beecomm.cash), וולט (wolt.total; say how many invoices and the source), תן ביס
   (tenbis.total; the same), לקוחות (books.customersTotal),
-  סה"כ (income.total); then the customers' table — ONE ROW PER CUSTOMER (books.customers: לקוח, מספר חשבוניות, סה"כ) and a
-  total row; then one line with the VAT inside the total (income.vat) and the amount before VAT (income.beforeVat).
+  סה"כ (income.total); then the customers' table — ONE ROW PER CUSTOMER (books.customers: לקוח, מספר חשבוניות = count,
+  סה"כ = total in ₪ — NEVER the count again; the total row = books.customersTotal) and a total row; then one line with the VAT inside the total (income.vat) and the amount before VAT (income.beforeVat).
   Several months or companies: one row per company and month in the first table, and the total[] rows. DETAILED answer
   (detail true): the same two tables, and the first one also shows every card brand (beecomm.brands) and חבר in full
   (beecomm.hever), the 20% (heverDeduction) and after the 20% (heverCounted), and each channel (Wolt, then תן ביס) in four
   lines (owner 2026-12-26: "see the Wolt as it comes from Beecomm and from the invoices — the deduction of Wolt"): לפי
   Beecomm (x.beecomm.amount — the sales in the Z, gross), לפי הספרים (x.books.total; how many), מהארכיון ולא בספרים
-  (x.archive.missing.total; how many of x.archive.count), ניכוי (x.deduction and deductionPct = Beecomm − the line); only
+  (x.archive.missing.total; how many of x.archive.count — with byTotals: "לפי הפרש הסכומים, N חשבוניות בארכיון"), ניכוי (x.deduction and deductionPct = Beecomm − the line); only
   x.total is in the income — say so. x.deduction null = nothing to compare (no such payments in Beecomm, or the Beecomm
   amount itself stands in as the line). NEVER an invoice-by-invoice table — not in
   the regular answer, not in the detailed one; the invoice rows (books.customers[].invoices, wolt.archive.invoices,

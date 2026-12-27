@@ -237,8 +237,10 @@ invoices in the books first (`books.total` — its customer accounts and its inc
 description; an exact repeat of a posting is counted once and named in `books.repeats`), plus the archive invoices with no match in
 the books (`archive.missing`; the tracking page's rule: the allocation number, else the number with 3+ equal last digits + the date +
 the sum; `source` books / archive / books+archive). When the books post the channel as a monthly summary (the register-group Wolt
-income accounts, one posting per restaurant: `books.summaryPostings`), no archive invoice can be matched one by one, so none is added
-and `gapArchiveMinusBooks` shows the difference for the bookkeeper. תן ביס only: nothing in the books and nothing in the archive →
+income accounts, one posting per restaurant: `books.summaryPostings`), no archive invoice can be matched one by one, so the part of
+the archive total above the books' total is added instead (`archive.missing.byTotals` true, `missing.count` null, `missing.total` =
+the difference, 0 when the archive is not above the books; owner 2026-12-27) and `gapArchiveMinusBooks` (archive − books) shows the
+difference for the bookkeeper. תן ביס only: nothing in the books and nothing in the archive →
 the Beecomm תן ביס payments stand in and leave the ignored list (`source` beecomm). Wolt with nothing is 0 (`source` none) and the
 answer names the Beecomm Wolt amount — so a 2025 month, where Wolt was posted only as bank receipts and the archive did not exist
 yet, shows Wolt 0 with that note (before this rule the Beecomm Wolt payments stood in). `x.beecomm` / `deduction` / `deductionPct`
