@@ -139,7 +139,7 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   income for VAT". The archive is read for wolt / וולט / תן ביס / 10bis. Deployed 2026-12-27 (`633bcfb`: pull, `joya-hq` + `joya-runner`
   restarted, no build; live before: Pasta Lina Sep–Nov 2026 in 13 s, the archive gap 10,904 / 6,386 / 76,408 for the bookkeeper).
   The by-totals rule (2026-12-27): live, Pasta Lina Wolt Sep–Nov 2026 = 369,498 / 290,606 / 284,226 (the archive totals; the books'
-  summaries 358,594 / 284,220 / 207,818 plus the difference).
+  summaries 358,594 / 284,220 / 207,818 plus the difference). Deployed 2026-12-27 (`c850966`: pull, `joya-hq` + `joya-runner` restarted, no build).
 - **The input VAT** (2026-12-26, owner: "support creation of input VAT (detailed and non detailed): all the expenses from Hashavshevet,
   compared with the invoices archive; notify me about the invoices that are in the archive and not in Hashavshevet; then show the
   report"; calc `vat_input`, chain admin): the books' supplier invoices of the month by expense group (detailed: also per supplier;

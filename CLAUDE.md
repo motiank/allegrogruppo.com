@@ -569,7 +569,8 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   when the books post the channel as a monthly summary nothing can be matched one by one, so the part of the archive total above the
   books' total is added by totals (2026-12-27, owner: the November report "did not sum the Wolt from the archive" — it had kept the
   books' 207,818 against the archive's 284,226) and the gap is shown for the bookkeeper; only תן ביס falls back to Beecomm, Wolt with
-  nothing is 0 and said. `hq/CLAUDE.md`. Deployed 2026-12-27 (`633bcfb`: pull, `joya-hq` + `joya-runner` restarted, no build).
+  nothing is 0 and said. `hq/CLAUDE.md`. Deployed 2026-12-27 (`633bcfb`, then the by-totals rule `c850966`: pull, `joya-hq` +
+  `joya-runner` restarted, no build).
 - **Invoices entered more than once** (2026-12-26, owner: "an API that pulls the invoices distinct and non-distinct from Hashavshevet
   with the count — so we know which invoice was inserted more than once and how many times"): Finance API `GET /finance/invoices/duplicates`
   (`admin/server/modules/financeApi.js`; `finance_api_readme.md` use case 28): the entries of the invoice types grouped into documents
