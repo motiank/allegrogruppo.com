@@ -56,8 +56,22 @@ export function historyBlock(ctx, { withAnswers = false, last = null } = {}) {
   const all = Array.isArray(ctx.history) ? ctx.history : [];
   const list = last && all.length > last ? all.slice(-last) : all;
   if (!list.length) return [];
-  const items = list.map((h) => ({ question: h.question, askedAt: h.askedAt, calcs: h.calcs || [], ...(withAnswers ? { answer: h.answer || '', ...(h.role ? { answeredBy: h.role } : {}) } : {}) }));
+  const items = list.map((h, i) => ({ question: h.question, askedAt: h.askedAt, calcs: h.calcs || [], ...(withAnswers ? { answer: h.answer || '', ...(h.role ? { answeredBy: h.role } : {}), ...(h.assumed ? { assumed: h.assumed } : {}), ...(h.feedback ? { userFeedback: h.feedback } : {}), ...(Array.isArray(h.results) ? { storedResults: `see <history_results> item ${i + 1}` } : {}) } : {}) }));
   return ['<history>', JSON.stringify(items), '</history>'];
+}
+
+/**
+ * The chat's memory of results (owner 2026-12-31): the STORED computed results of the latest earlier answers (the hub gives them on the
+ * history items as `results`), tagged with the question they answered — data the Writer may reuse, and known numbers for the check.
+ */
+export function historyResults(ctx) {
+  const all = Array.isArray(ctx.history) ? ctx.history : [];
+  return all.map((h, i) => (Array.isArray(h.results) ? { item: i + 1, question: h.question, askedAt: h.askedAt, results: h.results } : null)).filter(Boolean);
+}
+export function historyResultsBlock(ctx) {
+  const list = historyResults(ctx);
+  if (!list.length) return [];
+  return ['<history_results>', JSON.stringify(list), '</history_results>'];
 }
 
 /**
@@ -126,6 +140,7 @@ export function writePrompt(ctx, computed, plan, live = null, { tasks = null, si
     `request.lang = ${ctx.request.lang}`,
     ...rulesBlock(ctx),
     ...(!live || live.first ? historyBlock(ctx, { withAnswers: true }) : []),
+    ...(!live || live.first ? historyResultsBlock(ctx) : []),
     '<request>',
     JSON.stringify({ question: ctx.request.question, contextKind: ctx.request.contextKind, today: ctx.today }),
     '</request>',
@@ -346,7 +361,7 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
     if (!team?.advisor) triage.tasks = triage.tasks.map(dataOnly);
     // 3. a clarification goes back to the user at once; their reply is the next question of the chat
     if (triage.clarify) {
-      const teamMeta = { role: 'ceo', mode: 'clarify', depth: null, speciality: null, by: triage.by, badge: ctx.request.lang === 'en' ? 'CEO' : 'מנכ"ל', members: [] };
+      const teamMeta = { role: 'ceo', mode: 'clarify', depth: null, speciality: null, by: triage.by, badge: ctx.request.lang === 'en' ? 'CEO' : 'מנכ"ל', members: [], ...(triage.options ? { options: triage.options } : {}) };
       await hub.post(`/joya/ai/runner/${id}/answer`, { answer: triage.clarify, meta: { durationMs: Date.now() - started, model: steps.at(-1)?.model ?? null, instructionsVersion, costUsd: cost, calcs: [], teamRules: [], unverifiedNumbers: [], team: teamMeta, models: steps } });
       log.info?.(`[joya] #${id} the CEO asked the user to clarify in ${Date.now() - started} ms`);
       return { answered: true, clarify: triage.clarify, triage };
@@ -366,6 +381,10 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
     };
     let tasks = triage.tasks;
     let note = triage.note;
+    // the memory of results (owner 2026-12-31): the Writer takes what the tasks do not bring from the stored results of the earlier answers
+    const memory = historyResults(ctx);
+    if (triage.reuse && memory.length) note = `${note ? `${note}\n` : ''}REUSE: the earlier results in <history_results> are data for this answer — take from them every number the new results lack${tasks.length ? '' : ' (no new task ran: the whole answer is written from them)'}.`;
+    else if (triage.reuse && !memory.length && !tasks.length) tasks = [fallback]; // nothing to reuse after all: the word rules' task
     // the tool (owner 2026-12-05): the app adds the link under the answer; the Writer says so in one line
     const tool = triage.tool ? { path: triage.tool, label: toolLabel(triage.tool, ctx.request.lang) } : null;
     if (tool) note = `${note ? `${note}\n` : ''}A link to the tool "${tool.label}" is shown under the answer: say in one short line that the full view is there. No URL.`;
@@ -409,10 +428,12 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
     let writerModel = null;
     let writerVersion = null;
     let signoff = null;
+    let autoFile = false;
     const assemble = () => {
       kept = outcomes.filter((o) => !o.dropped);
-      // nothing at all came back: the request fails cleanly (the user can ask again) rather than an answer about nothing
-      if (kept.every((o) => o.error)) throw new Error(kept[0]?.error || 'no task answered');
+      // nothing at all came back: the request fails cleanly (the user can ask again) rather than an answer about nothing — except a
+      // reuse answer with no task at all, written from the memory of results
+      if (kept.length && kept.every((o) => o.error)) throw new Error(kept[0]?.error || 'no task answered');
       const seen = new Set();
       allResults = [];
       for (const o of kept) for (const r of o.computed?.results || []) {
@@ -486,6 +507,14 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
       // makes the Google Sheet; the chat shows it from meta.file. A file the plan already made wins; a failure is told in one line.
       const fr = extractFileRequest(text);
       text = fr.text;
+      // NEVER A CUT LIST (owner 2026-12-31: eight answers admitted the model saw only the first 15 / 30 / 100 rows; on 2026-11-15 four
+      // attempts gave a 15-row Excel): when a result list was cut for the Writer, no file exists, and the user wanted rows (list words
+      // in the question, or the answer holds a table), the complete file is made even when the Writer did not ask for it
+      const cut = cutLists(allResults);
+      if (!fr.file && !merged.file && cut.length && wantsRows(question, text)) {
+        fr.file = { title: null, columns: null, auto: true };
+        log.info?.(`[joya] #${id} a list was cut (${cut.map((c) => `${c.calc}: ${c.rows}`).join(', ')}) and the Writer made no file: the complete file is made`);
+      }
       if (fr.file && !merged.file) {
         await report('file', { done: [...prog.done, P.written], left: [P.file] });
         const t1 = Date.now();
@@ -497,7 +526,9 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
         }
         if (made?.file) {
           merged.file = made.file;
-          log.info?.(`[joya] #${id} the Writer's file: ${made.file.rows ?? '?'} rows in ${Date.now() - t1} ms`);
+          if (fr.file.auto) autoFile = true;
+          if (fr.file.auto) text = `${text}\n${l0(ctx) === 'en' ? `The complete list (${made.file.rows ?? '?'} rows) is in the file under the answer.` : `הרשימה המלאה (${made.file.rows ?? '?'} שורות) בקובץ שמתחת לתשובה.`}`;
+          log.info?.(`[joya] #${id} the ${fr.file.auto ? "system's" : "Writer's"} file: ${made.file.rows ?? '?'} rows in ${Date.now() - t1} ms`);
         } else {
           merged.fileError = made?.fileError || { code: 'ERROR', message: 'no file' };
           const why = merged.fileError.message || merged.fileError.code;
@@ -522,12 +553,13 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
     // in a live session the answer may also quote the results of the earlier questions of the conversation
     const past = [...used.values()].flatMap((s) => s.past);
     // a legal writer's reply names law sections and the document's own numbers — not data numbers to verify
-    const unverified = draftOnly ? [] : unverifiedNumbers(answer, totals, allResults, past, merged.proposal, question, ctx.today, ctx.object, ctx.shifts, ctx.locations);
+    // the memory of results is data too (owner 2026-12-31): a number reused from an earlier answer's stored results is a known number
+    const unverified = draftOnly ? [] : unverifiedNumbers(answer, totals, allResults, past, merged.proposal, question, ctx.today, ctx.object, ctx.shifts, ctx.locations, memory.map((m) => m.results));
     const members = [...new Set(kept.map((o) => o.task.member))];
     const lead = single ? single.task : null;
     const l = ctx.request.lang === 'en' ? 'en' : 'he';
     const ceoBadge = l === 'en' ? 'CEO' : 'מנכ"ל';
-    const badge = single ? badgeOf(lead.member, lead.speciality, l) : `${ceoBadge} ${l === 'en' ? 'with' : 'עם'} ${members.map((m) => badgeOf(m, null, l)).join(', ')}`;
+    const badge = single ? badgeOf(lead.member, lead.speciality, l) : members.length ? `${ceoBadge} ${l === 'en' ? 'with' : 'עם'} ${members.map((m) => badgeOf(m, null, l)).join(', ')}` : l === 'en' ? 'CEO (from the chat memory)' : 'מנכ"ל (מזיכרון הצ׳אט)';
     const modes = new Set(kept.map((o) => o.task.mode));
     const mode = single ? (single.draft ? 'draft' : lead.mode) : modes.has('both') || modes.has('advice') ? 'both' : 'data';
     const document = kept.map((o) => o.document).find(Boolean) || null;
@@ -553,6 +585,10 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
       ...(direct ? { direct: true } : {}),
       ...(drafted ? { draft: { changed: !!(drafted.document && !drafted.document.unchanged), missing: drafted.draft.missing || [], ...(drafted.draftError ? { error: drafted.draftError } : {}) } } : {}),
       ...(signoff ? { signoff: { missing: signoff.missing, need: signoff.need, completed: signoff.completed, tasks: signoff.added.length } } : {}),
+      // what the CEO assumed (owner 2026-12-31): the chat shows them as chips the user taps to change
+      ...(triage.assumed ? { assumed: triage.assumed } : {}),
+      ...(triage.reuse && memory.length ? { reuse: memory.map((m) => m.item) } : {}),
+      ...(autoFile ? { autoFile: true } : {}),
     };
     const version = single && team?.models ? team.models(lead.member).version ?? instructionsVersion : instructionsVersion;
     await hub.post(`/joya/ai/runner/${id}/answer`, {
@@ -587,6 +623,26 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
 }
 
 const HEARTBEAT_MS = 10_000;
+const TRIM_KEEP = 60;
+/** The result lists that were cut for the Writer (more than TRIM_KEEP rows): [{ calc, rows }]. */
+export function cutLists(results) {
+  const out = [];
+  for (const r of results || []) {
+    if (r.result === undefined) continue;
+    let max = 0;
+    JSON.stringify(r.result, (k, v) => {
+      if (Array.isArray(v) && v.length > max) max = v.length;
+      return v;
+    });
+    if (max > TRIM_KEEP) out.push({ calc: r.calc, rows: max });
+  }
+  return out;
+}
+const LIST_WORDS = /\b(all|every|list|rows?|file|excel|sheet|export|download|table|detailed?|full|complete)\b|כל ה|כולם|כולן|רשימ|שורות|קובץ|אקסל|גיליון|ייצוא|להוריד|טבל|מפורט|מלא|פירוט/i;
+/** Did the user want the rows? List words in the question, or a table in the written answer. */
+export function wantsRows(question, answer) {
+  return LIST_WORDS.test(String(question || '')) || /^\s*\|.*\|\s*$/m.test(String(answer || ''));
+}
 /** The calcs that read several sources per month over a period: their task may take up to SLOW_TASK_TIMEOUT_MS (3 minutes). */
 export const SLOW_CALCS = new Set(['vat_report', 'vat_input', 'vat_statement']);
 export const SLOW_TASK_TIMEOUT_MS = 180_000;

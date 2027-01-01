@@ -101,6 +101,51 @@ state, with the halt button part of the progress notification."
   hard; the advisors: 180 s / 6 minutes; the CEO and the planners keep their single limit (they have fallbacks). Tests in
   `runner/test/runner.test.js` (`progress:`, `stop:`, `model:` — node plays the CLI).
 
+## The chat-experience review (2026-12-31)
+
+The owner asked for the 5 most important improvements after a review of 416 chat requests (the escalating 8-turn Beecomm table loop
+of 2026-12-26, the lost Excel on a follow-up, 32 assumed answers vs ~1 clarification, 8 answers admitting a cut list, raw English
+errors shown to a bookkeeper, no feedback anywhere). Built the same day:
+
+1. **The memory of results.** The hub's history items carry `results` = the STORED computed results of the newest 3 earlier answers
+   (`ai.js` `HISTORY_RESULTS`, lists cut to 40 rows, ≤ 14K chars an answer, `compactResults`), plus the user's `feedback` (👎 + reason)
+   and the CEO's `assumed`. The Writer gets them as `<history_results>` (data, as good as `<results>`: "add a column", "merge",
+   "without December" reuse them — `WRITER_RULES` "THE MEMORY OF RESULTS"); `verify.js` counts them as known numbers. The CEO sees
+   which results the memory has (not the data) and may set `"reuse": true` with fewer tasks — or none: then the Writer answers from the
+   memory alone (badge "מנכ"ל (מזיכרון הצ׳אט)", `meta.team.reuse` = the history items used). **The pinned file**: after a question with
+   a file the chat pins it; every next question sends `attachmentFrom: <request id>` and the hub copies the stored text (`ask`). The chat
+   draws a dashed line above the oldest question the AI still remembers (`lib/chatMemory.js`, `GET /joya/ai/status` → `memory`).
+2. **Ask instead of assume.** The CEO's clarification carries `options` (2–5 tappable answers → `meta.team.options`, chips in the chat:
+   a tap sends the option as the reply); every default it took goes in `assumed` [{ what: period | scope | company | variant | source |
+   other, value, alternatives }] → `meta.team.assumed` → chips under the answer ("הנחתי: תקופה: …"), a tap on an alternative asks the
+   question again with it. The CEO's rule 2 says WHEN to ask (a report / file / table with no period, a year-crossing default, a report
+   variant — VAT income / input / full, short / detailed — a closed branch in the months). `team/glossary.js` = the owner's words
+   (שקלפ, גיליון התלושים, חבר vs מולטיפס, "דוח מע"מ" = the full statement, הוזנו = the entry date, לטיפול ≠ רעש…), read by the CEO and
+   the Writer.
+3. **Never a cut list.** `cutLists(results)` finds a result list the Writer saw cut (> 60 rows); when no file exists and the user wanted
+   rows (`wantsRows`: list words in the question, or a table in the answer) the runner asks the hub for the complete file itself
+   (`/file` with `auto: true`) and appends "הרשימה המלאה (N שורות) בקובץ שמתחת לתשובה" (`meta.team.autoFile`). The Writer's rules
+   forbid "ask again for the rest / month by month"; the CEO's task for a list says every row is needed.
+4. **Failures and waiting.** The chat maps a failed request's raw error to one kind (`lib/chatErrors.js`: login / runner / timeout /
+   model / access / other) and shows a Hebrew line with a "שלחו שוב" button (the raw text behind "details"). The runner posts its
+   health (`POST /joya/ai/runner/health`: a ping every 30 s; `{ ok: false, reason }` on a model error that says the claude login died;
+   `{ ok: true }` on the next good answer) → `joya_settings` 'runnerHealth' → `GET /joya/ai/status` → a banner in the chat (down /
+   login / error, the reason for the admin). The progress block shows a ticking timer from the first second ("המטה עובד על
+   התשובה…"); the "usually under a minute" promise is gone. ↻ and "send again" make a NEW question (`retryRequest` inserts a row with
+   the same question, scope and attachment; `meta.retryOf`) — the old answer and its Sheet link stay. × removes the question from the
+   screen with a 6-second "ביטול" before the server deletes it.
+5. **Feedback and transparency.** 👍 / 👎 under every answer (`POST /joya/ai/requests/:id/feedback` { vote, reason } → `meta.feedback`;
+   the System page card "משוב על תשובות" lists them, `GET /joya/ai/feedback`; the chat history gives the 👎 to the CEO and the Writer as
+   a complaint). A sources footer under every answer (`lib/answerSources.js`: the calcs' groups → "Beecomm (קופה) · 1.11.2026–30.11.2026
+   | חשבשבת (הספרים) · …"). The Writer's prompt carries `<capabilities>` (the request map's types) and the rule "before 'there is no
+   way', check it and ask the CEO for that type with [[incomplete]]"; the CEO's rule 5 says the same for its tasks.
+
+Not built (needs the owner's decision): a fast path that skips the CEO for the recurring report types (it changes which model answers
+and how; the p50 of 47 s and ~$1 a request since the Fable CEO / Writer stay as they are).
+
+Tests: `npm run test:runner` (58: the memory, reuse with no task, the options, the assumptions, the automatic file), `npm test`
+(`test/test_chat_ux.mjs`: the error kinds, the memory window, the sources footer).
+
 ## The AI team (2026-12-03)
 
 The one analyst became a team (owner: "a GM, an accounting team — CPA, accountant, payroll accountant — and a legal team").

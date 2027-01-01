@@ -150,13 +150,32 @@ const sessions = cfg.liveSessions > 0
   : null;
 
 const running = new Set();
+// the runner's health for the chat (owner 2026-12-31, after "OAuth session expired" was shown raw to a bookkeeper twice and nobody was
+// told): a ping every 30 s; a model failure that says the claude login died is reported at once (the chat shows a banner with the fix
+// for the admin), and the next good answer clears it
+const AUTH_ERROR = /authenticat|oauth|not logged in|login|invalid api key|401/i;
+let authFailed = false;
+const health = (body) => hub.post('/joya/ai/runner/health', body).catch((e) => log.error(`health: ${e.message}`));
 async function tick() {
   try {
     const { ids } = await hub.get('/joya/ai/runner/pending');
     for (const id of ids) {
       if (running.has(id) || running.size >= cfg.concurrency) continue;
       running.add(id);
-      handle({ id, hub, planner, writer, sessions, log, instructionsVersion: INSTRUCTIONS_VERSION, team }).finally(() => running.delete(id));
+      handle({ id, hub, planner, writer, sessions, log, instructionsVersion: INSTRUCTIONS_VERSION, team })
+        .then((out) => {
+          if (out?.failed && AUTH_ERROR.test(String(out.error || ''))) {
+            authFailed = true;
+            return health({ ok: false, reason: String(out.error).slice(0, 300) });
+          }
+          if (out?.answered && authFailed) {
+            authFailed = false;
+            return health({ ok: true });
+          }
+          return null;
+        })
+        .catch(() => {})
+        .finally(() => running.delete(id));
     }
   } catch (e) {
     log.error(`poll: ${e.message}`);
@@ -166,6 +185,8 @@ async function tick() {
 log.info(`Joya HQ runner: service ${cfg.hubUrl}, model ${cfg.model} (CEO ${cfg.ceoModel}, opinions ${cfg.adviceModel} / ${cfg.explainModel}, legal drafts ${cfg.draftModel}, writer ${cfg.writerModel} ${writer.version}), team ${Object.keys(ROLES).join(', ')}, GM ${INSTRUCTIONS_VERSION}, poll ${cfg.pollMs} ms, live sessions ${cfg.liveSessions}${cfg.apiKey ? '' : ' (no JOYA_API_KEY: loopback only)'}`);
 tick();
 setInterval(tick, cfg.pollMs);
+health({ ok: true });
+setInterval(() => health({ ok: true, ping: true }), 30_000);
 // free the memory of the idle sessions even when no question comes
 if (sessions) setInterval(() => sessions.sweep(), 60_000);
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => (sessions?.closeAll(), process.exit(0)));

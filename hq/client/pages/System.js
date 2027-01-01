@@ -99,6 +99,42 @@ function TeamUsage({ c }) {
   );
 }
 
+// the users' thumbs on the answers (owner 2026-12-31): the 👎 with their reasons first — the wrong answers, collected at last
+function FeedbackList({ c }) {
+  const { t, dir } = useT();
+  const r = useLoad(() => api('/ai/feedback?days=30'), []);
+  const title = t('joya.feedback.cardTitle', { days: 30 });
+  if (r.loading && !r.data) return <Card title={title}><Loading /></Card>;
+  if (r.error) return <Card title={title}><ErrorBox error={r.error} /></Card>;
+  const d = r.data;
+  if (!d) return null;
+  const items = [...d.items].sort((a, b) => (a.vote === b.vote ? b.id - a.id : a.vote === 'down' ? -1 : 1));
+  return (
+    <Card title={title}>
+      <p className={c.note}>{t('joya.feedback.summary', { up: d.up, down: d.down })}</p>
+      {items.length ? (
+        <DataTable
+          dir={dir}
+          head={[t('joya.feedback.col.vote'), t('joya.feedback.col.when'), t('joya.feedback.col.user'), t('joya.feedback.col.question'), t('joya.feedback.col.reason'), t('joya.feedback.col.member')]}
+          rows={items.map((x) => ({
+            key: x.id,
+            cells: [
+              { node: x.vote === 'down' ? '👎' : '👍' },
+              { node: fmtWhen(x.askedAt) },
+              { node: x.username },
+              { node: <span title={x.answerStart}>{x.question}</span> },
+              { node: x.reason || '—' },
+              { node: x.role ? t(`joya.team.role.${x.role}`) : '—' },
+            ],
+          }))}
+        />
+      ) : (
+        <p className={c.note}>{t('joya.feedback.none')}</p>
+      )}
+    </Card>
+  );
+}
+
 export default function System() {
   const theme = useTheme();
   const c = useStyles(theme);
@@ -116,6 +152,7 @@ export default function System() {
       {r.error ? <ErrorBox error={r.error} /> : null}
       <AppVersion c={c} />
       <TeamUsage c={c} />
+      <FeedbackList c={c} />
       <BankUpdate />
       <BeecommUpdate onDone={r.reload} />
       <LegalUpdate />

@@ -12,6 +12,7 @@ import { Answer, AttachedFile } from './AskBox.js';
 import HistoryField, { useQuestionHistory } from './HistoryField.js';
 import { useJoya } from './context.js';
 import { useWindowDrop, DropOverlay, useUploads, UploadCard } from './FileDrop.js';
+import { memoryStartId } from '../lib/chatMemory.js';
 
 const CHAT_AREA = 8; // src/services/ai.js AREAS — the app's one chat (2026-12-05); an Excel / CSV statement is attached there
 
@@ -56,6 +57,12 @@ const useStyles = createUseStyles((theme) => ({
     '&:disabled': { opacity: 0.4, cursor: 'default' },
   },
   older: { textAlign: 'center', fontSize: '0.75rem', color: theme.textSecondary, padding: '0.3rem 0 0.7rem' },
+  // where the AI's memory starts (owner 2026-12-31): a thin line with a short note above the oldest question it still remembers
+  memory: { display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.7rem', color: theme.textSecondary, margin: '0.2rem 0 0.6rem', '&::before, &::after': { content: '""', flex: 1, borderTop: `1px dashed ${theme.border}` } },
+  // the runner's state (owner 2026-12-31): a banner when the AI is down or its login died
+  banner: { border: '1px solid #d29922', borderRadius: 10, padding: '0.5rem 0.75rem', margin: '0 0 0.6rem', fontSize: '0.8rem', lineHeight: 1.5, background: 'rgba(210,153,34,0.08)' },
+  // a deleted question can be taken back for a few seconds (owner 2026-12-31: the × next to ↻ had no confirmation)
+  undo: { display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.8rem', padding: '0.35rem 0.7rem', margin: '0 0 0.4rem', borderRadius: 999, background: theme.surface2 || theme.surface, border: `1px solid ${theme.border}`, '& button': { border: 0, background: 'none', color: theme.primary, cursor: 'pointer', fontFamily: 'inherit', fontWeight: 600, fontSize: '0.8rem' } },
   sep: { border: 0, borderTop: `1px solid ${theme.border}`, margin: '0.55rem 0 0.3rem' },
   dock: {
     position: 'fixed',
@@ -143,7 +150,7 @@ const EditIcon = () => (
 // draft: { text, n } — "edit" on a question box puts its text in the field (n changes on every click).
 // The field is HistoryField: ↑ / ↓ scroll this section's past questions, a grey completion while typing, Tab takes it
 // (owner 2026-12-03 — the dropdown of suggestions is gone; the section's fixed questions only feed the completion).
-function Composer({ classes, history, suggestions, busy, onSend, onFiles, draft, attached = null, onRemoveAttached = null, docMode = null, onStopDoc = null }) {
+function Composer({ classes, history, suggestions, busy, onSend, onFiles, draft, attached = null, onRemoveAttached = null, docMode = null, onStopDoc = null, pinned = null, onUnpin = null }) {
   const { t, isRtl } = useT();
   const [text, setText] = useState('');
   const field = useRef(null);
@@ -179,6 +186,14 @@ function Composer({ classes, history, suggestions, busy, onSend, onFiles, draft,
         <div className={classes.chip} dir="auto">
           📎 <b title={attached.name}>{attached.name}</b>
           <button type="button" onClick={onRemoveAttached} aria-label={t('joya.ask.attachRemove')} title={t('joya.ask.attachRemove')}>
+            ✕
+          </button>
+        </div>
+      ) : pinned ? (
+        <div className={classes.chip} dir="auto" title={t('joya.ask.pinned')}>
+          📌 <b title={pinned.name}>{pinned.name}</b>
+          <span>{t('joya.ask.pinnedNote')}</span>
+          <button type="button" onClick={onUnpin} aria-label={t('joya.ask.unpin')} title={t('joya.ask.unpin')}>
             ✕
           </button>
         </div>
@@ -223,9 +238,15 @@ function Composer({ classes, history, suggestions, busy, onSend, onFiles, draft,
   );
 }
 
-function Card({ r, classes, busy, onDelete, onChanged, onResend, onEdit, onAskHere, onWorkOn, workingOn }) {
+function Card({ r, classes, busy, onDelete, onChanged, onResend, onEdit, onAskHere, onWorkOn, workingOn, onSend, memoryStart = false, memory = null }) {
   const { t } = useT();
   return (
+    <>
+      {memoryStart ? (
+        <div className={classes.memory} dir="auto" title={t('joya.ask.memory.title')}>
+          <span>🧠 {t('joya.ask.memory.start', { n: memory?.max ?? 8, h: memory?.hours ?? 12 })}</span>
+        </div>
+      ) : null}
     <div className={classes.card}>
       <div className={classes.cardHead}>
         <div className={classes.cardTitle} dir="auto">
@@ -248,8 +269,9 @@ function Card({ r, classes, busy, onDelete, onChanged, onResend, onEdit, onAskHe
         </div>
       </div>
       <hr className={classes.sep} />
-      <Answer r={r} head={false} onChanged={onChanged} onAskHere={onAskHere} onWorkOn={onWorkOn} workingOn={workingOn} />
+      <Answer r={r} head={false} onChanged={onChanged} onAskHere={onAskHere} onWorkOn={onWorkOn} workingOn={workingOn} onRetry={onResend} onSend={onSend} />
     </div>
+    </>
   );
 }
 
@@ -294,6 +316,36 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
   // (a supplier's / customer's statement to compare with the books, owner 2026-11-10): a PDF anywhere, or an Excel / CSV
   // in the accounting chat, is attached to the next question (POST /ai/ask-file).
   const [attached, setAttached] = useState(null);
+  // the pinned file (owner 2026-12-31, after "the file did not reach me in this request"): after a question with a file, the file stays
+  // pinned to the chat — every next question carries it (the server copies its text from that request) until the user unpins it
+  const pinKey = `joya.pinned.${contextId}`;
+  const [pinned, setPinnedState] = useState(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(pinKey) || 'null');
+    } catch {
+      return null;
+    }
+  });
+  const setPinned = (p) => {
+    setPinnedState(p);
+    try {
+      if (p) sessionStorage.setItem(pinKey, JSON.stringify(p));
+      else sessionStorage.removeItem(pinKey);
+    } catch {
+      /* no storage */
+    }
+  };
+  // a deleted question waits UNDO_MS before the server is told (owner 2026-12-31)
+  const [undo, setUndo] = useState(null);
+  const undoTimer = useRef(null);
+  // the AI runner's state and the memory window (GET /ai/status): a banner when the AI is down or its login died
+  const [status, setStatus] = useState(null);
+  const loadStatus = () => api('/ai/status').then(setStatus).catch(() => {});
+  useEffect(() => {
+    loadStatus();
+    const id = setInterval(loadStatus, 120_000);
+    return () => clearInterval(id);
+  }, []);
   // the chat works on a legal document with the writer (owner 2026-12-05: "switch to work directly with the writer"): every question
   // goes to the writer with that document, until "finish"; kept across a reload per chat
   const docKey = `joya.docMode.${contextId}`;
@@ -423,42 +475,82 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
         if (!res.ok) throw new ApiError(res.status, data);
         request = data.request;
         setAttached(null);
+        if (request?.meta?.attachment?.name) setPinned({ requestId: request.id, name: request.meta.attachment.name });
       } else {
-        ({ request } = await api('/ai/ask', { method: 'POST', body: { question, contextKind, contextId, locationId, companyKey: locationId == null ? companyKey : null, lang, ...(inChat ? { inChat: true } : {}), ...(docMode?.requestId && !inChat ? { document: { requestId: docMode.requestId } } : {}) } }));
+        ({ request } = await api('/ai/ask', { method: 'POST', body: { question, contextKind, contextId, locationId, companyKey: locationId == null ? companyKey : null, lang, ...(inChat ? { inChat: true } : {}), ...(pinned?.requestId && !inChat ? { attachmentFrom: pinned.requestId } : {}), ...(docMode?.requestId && !inChat ? { document: { requestId: docMode.requestId } } : {}) } }));
       }
       scrollDown.current = true;
       setItems((xs) => [request, ...(xs || [])]);
       return true;
     } catch (e) {
       setErr(e);
+      if (e?.status >= 500 || e?.status === 0) loadStatus();
       return false;
     } finally {
       setBusy(false);
     }
   };
-  // ↻: the same box is answered again (the server clears the answer; the 3-second refresh shows the new one)
+  // ↻ / "send again": the same question is asked again as a NEW question at the bottom (the old answer stays, owner 2026-12-31)
   const retry = async (id) => {
     setErr(null);
     try {
       const { request } = await api(`/ai/requests/${id}/retry`, { method: 'POST' });
-      setItems((xs) => xs.map((r) => (r.id === id ? request : r)));
+      scrollDown.current = true;
+      setItems((xs) => [request, ...xs.filter((r) => r.id !== request.id)]);
     } catch (e) {
       setErr(e);
     }
   };
-  const remove = async (id) => {
-    const before = items;
-    setItems((xs) => xs.filter((r) => r.id !== id));
+  // ×: the question leaves the screen at once and can be taken back for UNDO_MS; then the server deletes it
+  const UNDO_MS = 6000;
+  const deleteNow = async (r) => {
     try {
-      await api(`/ai/requests/${id}`, { method: 'DELETE' });
+      await api(`/ai/requests/${r.id}`, { method: 'DELETE' });
     } catch (e) {
-      setItems(before);
+      setItems((xs) => (xs.some((x) => x.id === r.id) ? xs : [...xs, r].sort((a, b) => b.id - a.id)));
       setErr(e);
     }
   };
+  const remove = (id) => {
+    const r = items.find((x) => x.id === id);
+    if (!r) return;
+    if (undo) {
+      clearTimeout(undoTimer.current);
+      deleteNow(undo.r);
+    }
+    setItems((xs) => xs.filter((x) => x.id !== id));
+    setUndo({ r });
+    undoTimer.current = setTimeout(() => {
+      setUndo(null);
+      deleteNow(r);
+    }, UNDO_MS);
+  };
+  const takeBack = () => {
+    if (!undo) return;
+    clearTimeout(undoTimer.current);
+    setItems((xs) => [...xs, undo.r].sort((a, b) => b.id - a.id));
+    setUndo(null);
+  };
+  useEffect(() => () => {
+    // leaving the chat with a deletion pending: it happens now
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const memoryStart = useMemo(() => (items ? memoryStartId(items, status?.memory || { max: 8, hours: 12 }) : null), [items, status]);
+  const banner = status && status.state !== 'ok' ? (
+    <div className={classes.banner} dir="auto" role="status">
+      ⚠ {t(`joya.ask.runner.${status.state}`, { reason: status.reason || '' })}
+    </div>
+  ) : null;
+  const undoBar = undo ? (
+    <div className={classes.undo} dir="auto" role="status">
+      <span>{t('joya.ask.undo.deleted')}</span>
+      <button type="button" onClick={takeBack}>{t('joya.ask.undo.button')}</button>
+    </div>
+  ) : null;
 
   if (items == null) return <ErrorBox error={err} />;
-  const composer = <Composer classes={classes} history={history} suggestions={suggestions} busy={busy} onSend={send} onFiles={takeFiles} draft={draft} attached={attached} onRemoveAttached={() => setAttached(null)} docMode={docMode} onStopDoc={() => setDocMode(null)} />;
+  const composer = <Composer classes={classes} history={history} suggestions={suggestions} busy={busy} onSend={send} onFiles={takeFiles} draft={draft} attached={attached} onRemoveAttached={() => setAttached(null)} docMode={docMode} onStopDoc={() => setDocMode(null)} pinned={pinned} onUnpin={() => setPinned(null)} />;
   const overlay = dragging ? <DropOverlay /> : null;
 
   if (!items.length && !uploads.length)
@@ -467,6 +559,8 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
         {overlay}
         <h2 className={classes.startTitle}>{title}</h2>
         {intro ? <p className={classes.intro}>{intro}</p> : null}
+        {banner}
+        {undoBar}
         {composer}
         <ErrorBox error={err} />
         <div className={classes.note}>{t('joya.ask.howItWorks')}</div>
@@ -480,12 +574,16 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
         <div ref={top} className={classes.older}>
           {loadingOlder ? t('joya.ask.loadingOlder') : hasMore ? '' : items.length >= KEEP ? t('joya.ask.keepNote', { n: KEEP }) : ''}
         </div>
+        {banner}
         {[...items].reverse().map((r) => (
           <Card
             key={r.id}
             r={r}
             classes={classes}
             busy={busy}
+            memoryStart={r.id === memoryStart}
+            memory={status?.memory || null}
+            onSend={(text) => send(text)}
             onDelete={() => remove(r.id)}
             onChanged={(what) => {
               load();
@@ -504,7 +602,10 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
         <ErrorBox error={err} />
       </div>
       <div className={classes.dock}>
-        <div className={classes.dockInner}>{composer}</div>
+        <div className={classes.dockInner}>
+          {undoBar}
+          {composer}
+        </div>
       </div>
     </>
   );

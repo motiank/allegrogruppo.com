@@ -1038,11 +1038,18 @@ async function contextAllowed(access, kind, id) {
   return null;
 }
 
-export async function ask(access, { question, locationId = null, companyKey = null, contextKind = 'GENERAL', contextId = null, lang = 'he', attachment = null, inChat = false, document = null }) {
+export async function ask(access, { question, locationId = null, companyKey = null, contextKind = 'GENERAL', contextId = null, lang = 'he', attachment = null, attachmentFrom = null, inChat = false, document = null }) {
   if (!String(question || '').trim()) throw err('BAD_REQUEST', 'the question is empty');
   if (String(question).length > 2000) throw err('BAD_REQUEST', 'the question is too long');
   if (!['GENERAL', 'ORDER_LIST', 'STAFFING_PLAN', 'AREA'].includes(contextKind)) throw err('BAD_REQUEST', 'bad context');
   if (locationId != null) assertLocation(access, locationId);
+  // the pinned file (owner 2026-12-31, after "the file did not reach me in this request" on the follow-up to an Excel question): the chat
+  // keeps the attached file pinned, and every next question names the request that holds its text — the text is copied, nothing is parsed again
+  if (!attachment && attachmentFrom != null) {
+    const from = await one(`SELECT username, meta_json FROM joya_ai_requests WHERE id=:id`, { id: Number(attachmentFrom) });
+    const a = from && from.username === access.username ? parseJson(from.meta_json)?.attachment : null;
+    if (a?.text) attachment = { ...a, pinnedFrom: Number(attachmentFrom) };
+  }
   // a company chosen in the picker (no single restaurant) is kept in meta_json.scope until the answer
   let meta = null;
   if (locationId == null && companyKey != null) {
@@ -1206,21 +1213,93 @@ export async function deleteRequest(access, id) {
   await audit(access.username, 'AI_REQUEST_DELETED', 'ai_request', id, r.locationId, { question: r.question.slice(0, 200) });
 }
 
-// "Ask again" (↻): the same question is answered again in the same box — the row goes back to THINKING and its
-// answer, calculations and change are cleared; the picker scope it was asked with stays.
+// "Ask again" (↻): the same question is asked again as a NEW question of the chat (owner 2026-12-31: the retry used to erase the
+// earlier answer and its Sheet link — a tap lost the answer). The old row stays; the new one keeps the picker scope and the attached
+// file (its text too, so the new plan reads it again) and is answered the normal way. A failed question is retried the same way.
 export async function retryRequest(access, id) {
   const r = await getRequest(access, id);
   if (r.status === 'THINKING') throw err('CONFLICT', 'this question is still being answered');
-  const raw = await one(`SELECT meta_json FROM joya_ai_requests WHERE id=:id`, { id });
+  const raw = await one(`SELECT location_id, context_kind, context_id, lang, meta_json FROM joya_ai_requests WHERE id=:id`, { id });
   const old = parseJson(raw?.meta_json) || {};
-  // the picker scope and the attached file (its text too, so the new plan reads it again) stay with the question
-  const keep = { ...(old.scope ? { scope: old.scope } : {}), ...(old.attachment ? { attachment: old.attachment } : {}) };
-  await q(
-    `UPDATE joya_ai_requests SET status='THINKING', answer_text=NULL, calcs_json=NULL, proposal_json=NULL, proposal_status=NULL,
-            error=NULL, meta_json=:m, claimed_at=NULL, answered_at=NULL, created_at=NOW() WHERE id=:id`,
-    { id, m: Object.keys(keep).length ? JSON.stringify(keep) : null },
-  );
+  const keep = { ...(old.scope ? { scope: old.scope } : {}), ...(old.attachment ? { attachment: old.attachment } : {}), retryOf: id };
+  const newId = (
+    await q(`INSERT INTO joya_ai_requests (username, location_id, context_kind, context_id, question, lang, meta_json) VALUES (:u, :l, :k, :c, :qq, :lang, :m)`, {
+      u: access.username,
+      l: raw.location_id,
+      k: raw.context_kind,
+      c: raw.context_id,
+      qq: r.question,
+      lang: raw.lang,
+      m: JSON.stringify(keep),
+    })
+  ).insertId;
+  await pruneChat(access.username, raw.context_kind, raw.context_id);
+  return getRequest(access, newId);
+}
+
+/**
+ * The user's thumbs under an answer (owner 2026-12-31: "there is no 👍 / 👎 anywhere, so wrong answers are never collected"): vote up /
+ * down with an optional one-line reason, kept on the request (meta_json.feedback) — the chat history gives it to the CEO and the Writer,
+ * the System page lists the 👎 of the last days, and the eval set is built from them. vote null removes it.
+ */
+export async function feedback(access, id, { vote = null, reason = null } = {}) {
+  const r = await getRequest(access, id);
+  if (r.status !== 'ANSWERED') throw err('CONFLICT', 'only an answered question takes feedback');
+  if (vote != null && !['up', 'down'].includes(vote)) throw err('BAD_REQUEST', 'vote must be up or down');
+  const fb = vote ? { vote, reason: reason ? String(reason).trim().slice(0, 300) || null : null, at: new Date().toISOString(), by: access.username } : null;
+  await patchMeta(id, { feedback: fb });
+  await audit(access.username, 'AI_FEEDBACK', 'ai_request', id, r.locationId, { vote, reason: fb?.reason ?? null });
   return getRequest(access, id);
+}
+
+/** The answers voted on in the last `days` days (the System page, chain admin): the 👎 first, with the reason, the question and the answer's start. */
+export async function feedbackList(access, { days = 30, vote = null } = {}) {
+  if (!access.isAdmin) throw err('FORBIDDEN', 'chain admin only');
+  const d = Math.min(Math.max(parseInt(days, 10) || 30, 1), 365);
+  const rows = await q(
+    `SELECT id, username, question, answer_text, created_at, context_kind, context_id, JSON_EXTRACT(meta_json, '$.feedback') AS fb, JSON_EXTRACT(meta_json, '$.team.role') AS team_role
+       FROM joya_ai_requests WHERE JSON_EXTRACT(meta_json, '$.feedback.vote') IS NOT NULL AND created_at >= NOW() - INTERVAL ${d} DAY
+       ${vote ? 'AND JSON_UNQUOTE(JSON_EXTRACT(meta_json, \'$.feedback.vote\')) = :v' : ''}
+       ORDER BY id DESC LIMIT 200`,
+    { v: vote },
+  );
+  const list = rows.map((x) => {
+    const fb = parseJson(x.fb) || {};
+    return { id: x.id, username: x.username, question: x.question, answerStart: String(x.answer_text || '').slice(0, 200), askedAt: x.created_at, vote: fb.vote, reason: fb.reason ?? null, votedAt: fb.at ?? null, role: x.team_role ? String(x.team_role).replace(/"/g, '') : null };
+  });
+  return { days: d, up: list.filter((x) => x.vote === 'up').length, down: list.filter((x) => x.vote === 'down').length, items: list };
+}
+
+/**
+ * The runner's health (owner 2026-12-31, after a bookkeeper saw "OAuth session expired" twice on 2026-12-21 and nobody was told): the
+ * runner pings every RUNNER_PING_MS (`{ ok: true, ping: true }` — only `seenAt` moves) and reports a login failure of the `claude` CLI
+ * (`{ ok: false, reason }`) or its next good answer (`{ ok: true }`). Kept in joya_settings 'runnerHealth'; the chat reads it through
+ * runnerStatus: a banner when the runner is down or its login died, with the fix for the admin.
+ */
+const RUNNER_HEALTH = 'runnerHealth';
+export const RUNNER_PING_MS = 30_000;
+export const RUNNER_DOWN_MS = 150_000;
+export async function runnerHealth({ ok = true, ping = false, reason = null } = {}) {
+  const now = new Date().toISOString();
+  await updateConfig(RUNNER_HEALTH, {}, 'runner', (h) => {
+    const next = { ...(h || {}), seenAt: now };
+    if (!ping) Object.assign(next, { ok: !!ok, reason: ok ? null : String(reason || 'unknown').slice(0, 300), at: now });
+    return next;
+  });
+  return { ok: true };
+}
+export async function runnerStatus(access) {
+  const h = (await getConfig(RUNNER_HEALTH, null)) || {};
+  const seen = h.seenAt ? Date.now() - new Date(h.seenAt).getTime() : null;
+  const down = seen == null || seen > RUNNER_DOWN_MS;
+  const login = h.ok === false && /authenticat|oauth|login|logged/i.test(String(h.reason || ''));
+  return {
+    state: down ? 'down' : h.ok === false ? (login ? 'login' : 'error') : 'ok',
+    seenAt: h.seenAt ?? null,
+    // the reason only for the admin (the fix is theirs: `claude /login` on the server as root and a restart of joya-runner)
+    ...(access?.isAdmin && h.ok === false ? { reason: h.reason ?? null, at: h.at ?? null } : {}),
+    memory: { max: HISTORY_MAX, hours: HISTORY_HOURS },
+  };
 }
 
 export async function discardProposal(access, id) {
@@ -1319,7 +1398,8 @@ export async function contextFor(id) {
 async function chatHistory(access, r) {
   if (!r.id || !access.username) return [];
   const rows = await q(
-    `SELECT question, calcs_json, answer_text, created_at, JSON_EXTRACT(meta_json, '$.team.role') AS team_role, JSON_UNQUOTE(JSON_EXTRACT(meta_json, '$.document.id')) AS document_id FROM joya_ai_requests
+    `SELECT id, question, calcs_json, answer_text, created_at, JSON_EXTRACT(meta_json, '$.team.role') AS team_role, JSON_UNQUOTE(JSON_EXTRACT(meta_json, '$.document.id')) AS document_id,
+            JSON_EXTRACT(meta_json, '$.feedback') AS feedback, JSON_EXTRACT(meta_json, '$.team.assumed') AS assumed, JSON_EXTRACT(meta_json, '$.file.rows') AS file_rows FROM joya_ai_requests
       WHERE username=:u AND context_kind=:k AND id < :id AND status='ANSWERED'
         AND (meta_json IS NULL OR (JSON_EXTRACT(meta_json, '$.choice') IS NULL AND JSON_EXTRACT(meta_json, '$.teamMap') IS NULL AND JSON_EXTRACT(meta_json, '$.requestMap') IS NULL))
         AND created_at >= NOW() - INTERVAL ${HISTORY_HOURS} HOUR
@@ -1328,19 +1408,54 @@ async function chatHistory(access, r) {
       ORDER BY id DESC LIMIT ${HISTORY_MAX}`,
     { u: access.username, k: r.context_kind, id: r.id, c: r.context_id, l: r.location_id },
   );
-  return rows.reverse().map((h) => {
+  const list = rows.reverse();
+  return list.map((h, i) => {
     const text = String(h.answer_text || '');
+    const calcs = parseJson(h.calcs_json) || [];
+    const fb = parseJson(h.feedback);
+    const assumed = parseJson(h.assumed);
     return {
+      id: h.id,
       question: h.question,
       askedAt: h.created_at,
-      calcs: (parseJson(h.calcs_json) || []).map((c) => ({ calc: c.calc, params: c.params ?? {} })),
+      calcs: calcs.map((c) => ({ calc: c.calc, params: c.params ?? {} })),
       answer: text.length > HISTORY_ANSWER_CHARS ? `${text.slice(0, HISTORY_ANSWER_CHARS)} …` : text,
       // the team member that answered it (runner/team): a short follow-up goes to the same member
       ...(h.team_role ? { role: String(h.team_role).replace(/"/g, '') } : {}),
       // the legal writer's document this turn made or changed (the writer's later turns on the same document get these as its history)
       ...(h.document_id && h.document_id !== 'null' ? { documentId: String(h.document_id) } : {}),
+      // the chat's memory of results (owner 2026-12-31, after the 8-turn Beecomm table loop of 2026-12-26: "I know they exist in the chat
+      // history"): the STORED results of the newest HISTORY_RESULTS earlier answers, lists cut, so a follow-up that reshapes an earlier
+      // table ("add a column", "merge", "without December") reuses the numbers instead of running everything again
+      ...(i >= list.length - HISTORY_RESULTS && calcs.some((c) => c.result !== undefined) ? { results: compactResults(calcs) } : {}),
+      // the user's thumbs on that answer (👎 with a reason = the earlier answer was wrong or not enough: the CEO and the Writer treat it as a complaint)
+      ...(fb?.vote ? { feedback: { vote: fb.vote, ...(fb.reason ? { reason: String(fb.reason).slice(0, 300) } : {}) } } : {}),
+      // what the CEO assumed then (period, scope…): the next question may change one of them
+      ...(Array.isArray(assumed) && assumed.length ? { assumed } : {}),
+      ...(h.file_rows != null ? { fileRows: Number(h.file_rows) } : {}),
     };
   });
+}
+
+// the memory of results: how many earlier answers carry their stored results, how many rows of each list, how many chars per answer
+export const HISTORY_RESULTS = 3;
+const HISTORY_RESULT_ROWS = 40;
+const HISTORY_RESULT_CHARS = 14000;
+/** The stored calcs of an earlier answer, cut for the prompt: every list keeps its first rows (and says how many it had), pageOnly dropped. */
+export function compactResults(calcs) {
+  const out = [];
+  let used = 0;
+  for (const c of calcs) {
+    if (!c || c.result === undefined) continue;
+    const s = JSON.stringify(c.result, (k, v) => (k === 'pageOnly' ? undefined : Array.isArray(v) && v.length > HISTORY_RESULT_ROWS ? [...v.slice(0, HISTORY_RESULT_ROWS), `… ${v.length - HISTORY_RESULT_ROWS} more rows in the stored result`] : v));
+    if (used + s.length > HISTORY_RESULT_CHARS) {
+      out.push({ calc: c.calc, params: c.params ?? {}, omitted: 'too big for the memory; ask the member for it again' });
+      continue;
+    }
+    used += s.length;
+    out.push({ calc: c.calc, params: c.params ?? {}, result: JSON.parse(s) });
+  }
+  return out;
 }
 
 /**
@@ -1639,7 +1754,7 @@ export async function answer(id, { answer: text, failed = false, error = null, m
   const kept = parseJson(r.meta_json) || {};
   // the attached file stays with the answered question too (owner 2026-12-02: the chat shows its name under the question;
   // a retry plans with its text again)
-  if (kept.scope || kept.file || kept.fileError || kept.attachment || kept.document || kept.direct) meta = { ...(meta || {}), ...(kept.scope ? { scope: kept.scope } : {}), ...(kept.file ? { file: kept.file } : {}), ...(kept.fileError ? { fileError: kept.fileError } : {}), ...(kept.attachment ? { attachment: kept.attachment } : {}), ...(kept.document && !meta?.document ? { document: kept.document } : {}), ...(kept.direct ? { direct: kept.direct } : {}) };
+  if (kept.scope || kept.file || kept.fileError || kept.attachment || kept.document || kept.direct || kept.retryOf) meta = { ...(meta || {}), ...(kept.scope ? { scope: kept.scope } : {}), ...(kept.file ? { file: kept.file } : {}), ...(kept.fileError ? { fileError: kept.fileError } : {}), ...(kept.attachment ? { attachment: kept.attachment } : {}), ...(kept.document && !meta?.document ? { document: kept.document } : {}), ...(kept.direct ? { direct: kept.direct } : {}), ...(kept.retryOf ? { retryOf: kept.retryOf } : {}) };
   await q(`UPDATE joya_ai_requests SET status=:s, answer_text=:a, error=:e, meta_json=:m, answered_at=NOW() WHERE id=:id`, {
     s: failed ? 'FAILED' : 'ANSWERED',
     a: failed ? null : String(text || '').slice(0, 20000),

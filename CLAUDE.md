@@ -648,6 +648,11 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   fails on an empty list; its own page shows "טרם נקבע דיון חדש" for them. Extension 1.5.3: that answer, twice, = an empty future list
   (`noFuture`, the summary's `calendarNoFuture`), so the case counts as read whole and the stale "נקבע" rows go; a 500 with a body or on the
   past list is still a partial read. `OFF` also matches the site's "התבטל".
+- **Joya chat — the 5 improvements of the chat-experience review** (2026-12-31, owner: "implement, run full test and deploy to
+  production"): the chat's memory of results across turns + a pinned file, clarification options and assumption chips, the automatic
+  complete file when a list was cut, Hebrew failure lines with "send again" + a runner-health banner + retry keeps the old answer +
+  undo on delete, 👍/👎 feedback + a sources footer + a capability check before "there is no way". `hq/CLAUDE.md` → "The
+  chat-experience review". No admin change. Deploy: pull, hq build, `joya-hq` + `joya-runner` restarted.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

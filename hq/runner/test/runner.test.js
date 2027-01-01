@@ -1,6 +1,7 @@
 // The Joya runner with a fake model and a fake hub. Run: node joya/test/runner.test.js
 import assert from 'assert/strict';
-import { handle, parseJsonObject, historyBlock, planPrompt, writePrompt, cleanPlan, scopeLine, extractFileRequest, extractSignoff } from '../runner.js';
+import { handle, parseJsonObject, historyBlock, planPrompt, writePrompt, cleanPlan, scopeLine, extractFileRequest, extractSignoff, cutLists, wantsRows, historyResultsBlock } from '../runner.js';
+import { normalizeTriage } from '../team/ceo.js';
 import { unverifiedNumbers } from '../verify.js';
 import { ChatSessions } from '../session.js';
 import { TriageModel } from '../model.js';
@@ -788,6 +789,87 @@ await t('model: the soft limit tells onSlow and the call goes on; the hard limit
   setTimeout(() => ac.abort(), 100);
   await assert.rejects(m4.call(script(3000), { signal: ac.signal }), (e) => e.code === 'HALTED');
   await assert.rejects(m4.call(script(10), { signal: ac.signal }), (e) => e.code === 'HALTED'); // already stopped: no process is started
+});
+
+
+// ---- the chat-experience review of 2026-12-31 (owner: memory across turns, ask instead of assume, never a cut list)
+const MEMORY = [
+  { question: 'תשלומי ביקום לפי חודש ינואר–ספטמבר', calcs: [{ calc: 'payments_summary', params: { group: 'month' } }], role: 'analyst', answer: 'טבלה…', assumed: [{ what: 'period', value: 'ינואר–ספטמבר 2026', alternatives: ['ינואר–אוקטובר 2026'] }], feedback: { vote: 'down', reason: 'חסרים חודשים' }, results: [{ calc: 'payments_summary', params: { group: 'month' }, result: { byPeriod: [{ period: '2026-01', total: 111000 }, { period: '2026-09', total: 99000 }] } }] },
+];
+await t('memory: the Writer gets <history_results> with the stored results, the assumptions and the 👎; the planner does not', async () => {
+  const hub = teamHub({ question: 'תוסיף את אוקטובר לטבלה', history: MEMORY });
+  const team = fakeTeam({ ceoText: '{"clarify":null,"tasks":[{"id":1,"member":"analyst","task":"תשלומי ביקום אוקטובר 2026 לפי חודש","mode":"data"}],"reuse":true,"assumed":[{"what":"period","value":"אוקטובר 2026","alternatives":["ספטמבר–אוקטובר"]}],"note":"ינואר–ספטמבר מהזיכרון"}', planText: '{"calcs":[{"calc":"payments_summary","params":{"group":"month","from":"2026-10-01","to":"2026-10-31"}}]}', writeText: 'ינואר 111,000 · ספטמבר 99,000 · אוקטובר 88,000' });
+  const hub2 = teamHub({ question: 'תוסיף את אוקטובר לטבלה', history: MEMORY, results: [{ calc: 'payments_summary', params: { group: 'month' }, result: { byPeriod: [{ period: '2026-10', total: 88000 }] } }] });
+  await handle({ id: 7, hub: hub2, planner: model('x'), writer: model('x'), log: {}, team });
+  const w = team.made['writer-analyst'].calls[0];
+  assert.ok(w.includes('<history_results>') && w.includes('111000') && w.includes('"userFeedback":{"vote":"down"') && w.includes('"assumed":[{"what":"period"'));
+  assert.ok(w.includes('REUSE: the earlier results'));
+  assert.ok(!team.made.analyst.planner.calls[0].includes('<history_results>'));
+  const ceo = team.made.ceo.calls[0];
+  assert.ok(ceo.includes('"results":[{"calc":"payments_summary"') && !ceo.includes('111000'), 'the CEO sees which results the memory has, not the data');
+  const a = answerPosted(hub2);
+  assert.deepEqual(a.meta.unverifiedNumbers, [], 'the numbers reused from the memory are known numbers');
+  assert.deepEqual(a.meta.team.assumed, [{ what: 'period', value: 'אוקטובר 2026', alternatives: ['ספטמבר–אוקטובר'] }]);
+  assert.deepEqual(a.meta.team.reuse, [1]);
+  void hub;
+});
+await t('memory: reuse with no task at all — no compute, the Writer answers from the memory, the badge says so', async () => {
+  const hub = teamHub({ question: 'אותה טבלה בלי ספטמבר', history: MEMORY });
+  const team = fakeTeam({ ceoText: '{"clarify":null,"tasks":[],"reuse":true,"note":"רק ינואר"}', writeText: 'ינואר 111,000' });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.answered, true);
+  assert.ok(!hub.calls.some(([, p]) => p.endsWith('/compute')));
+  const a = answerPosted(hub);
+  assert.equal(a.meta.team.badge, 'מנכ"ל (מזיכרון הצ׳אט)');
+  assert.deepEqual(a.meta.unverifiedNumbers, []);
+  assert.deepEqual(stepsOf(hub), ['ceo', 'write']);
+});
+await t('memory: reuse asked but the memory is empty → the word rules\' task runs as before', async () => {
+  const hub = teamHub({ question: 'כמה עובדים פעילים', history: [] });
+  const team = fakeTeam({ ceoText: '{"clarify":null,"tasks":[],"reuse":true}', planText: '{"calcs":[{"calc":"employees","params":{}}]}' });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.answered, true);
+  assert.ok(hub.calls.some(([, p]) => p.endsWith('/compute')));
+});
+await t('clarify with options: the chips reach the chat in meta.team.options (distinct, at most 5)', async () => {
+  const hub = teamHub({ question: 'דוח מע"מ' });
+  const team = fakeTeam({ ceoText: '{"clarify":"לאיזה חודש ואיזה דוח?","options":["נובמבר 2026 – דוח מלא","נובמבר 2026 – הכנסות בלבד","נובמבר 2026 – הכנסות בלבד","אוקטובר 2026 – דוח מלא","א","ב","ג"],"tasks":[]}' });
+  await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  const a = answerPosted(hub);
+  assert.equal(a.meta.team.mode, 'clarify');
+  assert.deepEqual(a.meta.team.options, ['נובמבר 2026 – דוח מלא', 'נובמבר 2026 – הכנסות בלבד', 'אוקטובר 2026 – דוח מלא', 'א', 'ב']);
+});
+await t('normalizeTriage: assumed is cleaned (unknown what → other, 5 at most, 4 alternatives), reuse only when true', () => {
+  const x = normalizeTriage({ tasks: [{ member: 'analyst', task: 't' }], reuse: 'yes', assumed: [{ what: 'weird', value: ' v ', alternatives: ['a', 'a', 'b', 'c', 'd', 'e'] }, { what: 'period' }, null] }, { role: 'CHAIN_ADMIN', isAdmin: true, payroll: true });
+  assert.equal(x.reuse, false);
+  assert.deepEqual(x.assumed, [{ what: 'other', value: 'v', alternatives: ['a', 'b', 'c', 'd'] }]);
+  assert.equal(normalizeTriage({ tasks: [] }, {}, { fallback: { id: 1, member: 'gm', task: 'q' } }).tasks.length, 1);
+  assert.equal(normalizeTriage({ tasks: [], reuse: true }, {}, { fallback: { id: 1, member: 'gm', task: 'q' } }).tasks.length, 0);
+});
+await t('never a cut list: a result list over 60 rows, no file, list words in the question → the system asks the hub for the file and says so', async () => {
+  const rows = Array.from({ length: 217 }, (_, i) => ({ n: i + 1 }));
+  const hub = teamHub({ question: 'כל התנועות של אוקטובר', results: [{ calc: 'bank_transactions', params: {}, result: { rows } }], file: { file: { kind: 'sheet', url: 'u', name: 'n', rows: 217, tabs: [] } } });
+  const team = fakeTeam({ ceoText: '{"tasks":[{"id":1,"member":"bookkeeper","task":"t","mode":"data"}]}', planText: '{"calcs":[{"calc":"bank_transactions","params":{}}]}', writeText: 'הנה 60 התנועות הראשונות.' });
+  await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.ok(hub.calls.some(([, p, b]) => p.endsWith('/file') && b.auto === true));
+  const a = answerPosted(hub);
+  assert.ok(a.answer.endsWith('הרשימה המלאה (217 שורות) בקובץ שמתחת לתשובה.'), a.answer);
+  assert.equal(a.meta.team.autoFile, true);
+  assert.deepEqual(cutLists([{ calc: 'x', result: { rows } }, { calc: 'y', result: { rows: [1, 2] } }, { calc: 'z', error: 'e' }]), [{ calc: 'x', rows: 217 }]);
+  assert.ok(wantsRows('כל התנועות', '') && wantsRows('x', '| a | b |\n|---|---|\n| 1 | 2 |') && !wantsRows('מה היתרה', 'היתרה 5'));
+});
+await t('never a cut list: a status question with a big by-product list makes no file', async () => {
+  const rows = Array.from({ length: 80 }, (_, i) => ({ n: i }));
+  const hub = teamHub({ question: 'מה היתרה בבנק', results: [{ calc: 'bank_summary', params: {}, result: { balance: 5, rows } }] });
+  const team = fakeTeam({ ceoText: '{"tasks":[{"id":1,"member":"bookkeeper","task":"t","mode":"data"}]}', planText: '{"calcs":[{"calc":"bank_summary","params":{}}]}', writeText: 'היתרה 5 ₪.' });
+  await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.ok(!hub.calls.some(([, p]) => p.endsWith('/file')));
+});
+await t('historyResultsBlock: only the items with stored results, tagged by their place in the history', () => {
+  const b = historyResultsBlock({ history: [{ question: 'a' }, { question: 'b', results: [{ calc: 'c', params: {}, result: { x: 1 } }] }] });
+  assert.equal(b[0], '<history_results>');
+  assert.deepEqual(JSON.parse(b[1]), [{ item: 2, question: 'b', results: [{ calc: 'c', params: {}, result: { x: 1 } }] }]);
+  assert.deepEqual(historyResultsBlock({ history: [{ question: 'a' }] }), []);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

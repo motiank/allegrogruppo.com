@@ -27,6 +27,11 @@ Rules for this folder:
   still wider than its box becomes a card list by itself) — never a `nowrap` table in an `overflowX: auto` box. A page header that must stay in view while the page scrolls (the legal page's tabs, owner 2026-11-28) takes `Page sticky`: it sits under the app's top bar, whose height the shell publishes as the CSS variable `--joya-bar`. The main menu has three chat areas (stock and purchasing, manpower, performance).
 - Numbers the AI shows come from `src/services/ai.js` calculations, never from the model. After a prompt change
   (`runner/hq-analyst.js`) run `npm run eval`. Model calls go through `claude -p` (subscription), never an API key.
+- **Before building a new surface ask one question** (owner's review 2026-12-31: 20 of 52 re-requests came the same day after a
+  deploy, most of them "I wanted it in the chat / on a page / both"): chat answer, page, or both — and does the page open by itself?
+  Write the answer in the task's note. **Deploy checklist**: `node --check` on the changed server files, `npm test` + `npm run
+  test:runner`, hq build when the client changed, then ONE live click on the deployed feature (ask the question in the chat, open the
+  page) before telling the owner it is done.
 - SQL: single-quoted strings (ANSI_QUOTES-safe). Logger: pino (`lib/log.js`).
 - Tests: `npm test`, `npm run test:runner`; smoke test against a LOCAL DB with `scripts/fake-allegro.mjs` as the
   API (README → Tests). Commit only `hq/` files (and what the owner asks), conventional commits.
@@ -99,6 +104,21 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   assessment and the legal draft take the signal, and a stopped task ends the run instead of counting as a failed task. Deployed
   2026-12-26 (`371779b`, with `b116f0b` and `ce21e9d`: pull, `joya-hq` + `joya-runner` restarted, no build) — the first click on עצור
   during a long computation is still the live check.
+- **The chat-experience review — the 5 improvements** (2026-12-31, owner: "review the history and the UI, find the 5 most important
+  improvements, implement, test, deploy"; the review: 416 requests, the 8-turn Beecomm table loop #493–#503, the lost Excel #546/#547,
+  32 assumed answers vs ~1 clarification, 8 cut-list admissions, "OAuth session expired" shown raw, no feedback): (1) **the memory of
+  results** — the history items carry the stored results of the newest 3 earlier answers (`ai.js` `compactResults`, `HISTORY_RESULTS`),
+  the Writer reuses them (`<history_results>`), the CEO may answer from them with fewer or no tasks (`reuse`), the attached file stays
+  pinned to the chat (`ask` `attachmentFrom`, chip 📌), a dashed line marks where the AI's memory starts; (2) **ask instead of assume** —
+  the CEO's clarification has tappable `options`, its defaults are `assumed` chips the user taps to change, `runner/team/glossary.js`
+  holds the owner's words; (3) **never a cut list** — a result list cut for the Writer with no file → the runner makes the complete
+  file itself (`cutLists` / `wantsRows`); (4) **failures and waiting** — Hebrew error kinds + "שלחו שוב" (`lib/chatErrors.js`), the
+  runner's health pings and login-failure report → a chat banner (`runnerHealth` / `runnerStatus`, `GET /joya/ai/status`), a timer from
+  the first second, ↻ = a new question (the old answer stays), × with a 6-second undo; (5) **feedback and transparency** — 👍 / 👎 with a
+  reason (`feedback`, System page card, fed back to the CEO and the Writer through the history), a sources footer
+  (`lib/answerSources.js`), `<capabilities>` in the Writer's prompt before any "there is no way". Not built: a fast path around the CEO
+  for the recurring reports (the owner's model decision). `runner/README.md` → "The chat-experience review". Tests `npm test`
+  (`test_chat_ux.mjs`), `npm run test:runner` (58). Deploy: pull, hq build, `joya-hq` + `joya-runner` restarted.
 - **Every Beecomm payment type month by month** (2026-12-26, owner, after the Writer answered that the monthly payments report gives
   Ten Bis only as one figure for the whole period: "I want all the parameters by month from Beecomm"): every weekly / monthly row of
   `payments_summary` (`byPeriod[]`, `byPeriodTotal[]`) carries `types` = every payment type of that period with its charges (Wolt, תן

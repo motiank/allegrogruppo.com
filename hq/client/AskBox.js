@@ -16,6 +16,8 @@ import { splitAnswer, cellNumber, cellTone, floorMoney } from '../lib/answerTabl
 import ChequeCards from './ChequeCards.js';
 import TeamMap from './TeamMap.js';
 import { toolLabel } from '../lib/requestMap.js';
+import { errorKind, retryable } from '../lib/chatErrors.js';
+import { sourcesLine } from '../lib/answerSources.js';
 
 const useStyles = createUseStyles((theme) => ({
   box: { border: `1px solid ${theme.border}`, borderRadius: 10, padding: '0.7rem 0.85rem', background: theme.surface, marginBottom: '0.7rem' },
@@ -66,6 +68,17 @@ const useStyles = createUseStyles((theme) => ({
   '@keyframes joyaTyping': { '0%, 60%, 100%': { opacity: 0.25, transform: 'translateY(0)' }, '30%': { opacity: 1, transform: 'translateY(-3px)' } },
   typing: { display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: '0.45rem', padding: '9px 13px', borderRadius: 16, background: theme.surface, border: `1px solid ${theme.border}` },
   progress: { fontSize: '0.8rem', marginTop: '0.35rem', display: 'grid', gap: '0.2rem', color: theme.textSecondary },
+  // the clarification's tappable answers and the CEO's assumptions (owner 2026-12-31): one tap sends the reply / the changed question
+  choices: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.35rem', marginTop: '0.45rem', fontSize: '0.78rem' },
+  choice: { border: `1px solid ${theme.primary}`, borderRadius: 999, padding: '0.25rem 0.7rem', background: 'none', color: theme.primary, fontFamily: 'inherit', fontSize: '0.78rem', cursor: 'pointer', '&:disabled': { opacity: 0.5, cursor: 'default' } },
+  assumed: { display: 'inline-flex', alignItems: 'center', gap: '0.3rem', border: `1px solid ${theme.border}`, borderRadius: 999, padding: '0.15rem 0.55rem', color: theme.textSecondary, '& button': { border: 0, background: 'none', color: theme.primary, cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.76rem', padding: 0 } },
+  // the thumbs under an answer (owner 2026-12-31) and the one-line reason of a 👎
+  fb: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.35rem', marginTop: '0.45rem', fontSize: '0.74rem', color: theme.textSecondary },
+  fbBtn: { border: `1px solid ${theme.border}`, borderRadius: 999, width: 30, height: 26, background: 'none', cursor: 'pointer', fontSize: '0.85rem', lineHeight: 1, color: theme.text, '&[data-on=true]': { borderColor: theme.primary, background: 'rgba(127,127,127,0.12)' }, '&:disabled': { opacity: 0.5, cursor: 'default' } },
+  fbInput: { flex: '1 1 160px', minWidth: 0, border: `1px solid ${theme.border}`, borderRadius: 8, padding: '0.25rem 0.5rem', background: theme.surface, color: theme.text, fontFamily: 'inherit', fontSize: '0.78rem' },
+  sources: { fontSize: '0.7rem', color: theme.textSecondary, marginTop: '0.35rem' },
+  // a failed request in the user's words, with the raw error behind "details"
+  failed: { border: '1px solid #c0392b', borderRadius: 8, padding: '0.5rem 0.65rem', marginTop: '0.35rem', fontSize: '0.82rem', lineHeight: 1.5, '& details': { marginTop: '0.3rem', fontSize: '0.72rem', color: theme.textSecondary }, '& summary': { cursor: 'pointer' } },
   progressRow: { display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.15rem' },
   typingDot: {
     width: 7, height: 7, borderRadius: '50%', background: theme.textSecondary, opacity: 0.25,
@@ -287,6 +300,8 @@ function TeamBadge({ r, classes }) {
       {team.direct ? <span>{t('joya.ask.team.direct')}</span> : null}
       {team.wanted ? <span>{t('joya.ask.team.wanted', { who: t(`joya.team.role.${team.wanted}`) })}</span> : null}
       {team.capped ? <span>{t('joya.ask.team.capped')}</span> : null}
+      {team.reuse?.length ? <span>{t('joya.ask.team.reuse')}</span> : null}
+      {team.autoFile ? <span>{t('joya.ask.team.autoFile')}</span> : null}
     </div>
   );
 }
@@ -536,9 +551,17 @@ function PageChoice({ r, classes, onHere }) {
 function Progress({ r, classes, onHalt }) {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
+  // the seconds since the question was sent, ticking from the first second (owner 2026-12-31: the first 10–20 s showed only three dots
+  // and a tooltip that promised "less than a minute")
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
   const p = r.meta?.progress;
   const halting = !!r.meta?.halt;
-  const secs = p?.elapsedMs != null ? Math.round(p.elapsedMs / 1000) : null;
+  const started = r.createdAt ? new Date(r.createdAt).getTime() : null;
+  const secs = started ? Math.max(0, Math.round((now - started) / 1000)) : p?.elapsedMs != null ? Math.round(p.elapsedMs / 1000) : null;
   const stop = async () => {
     setBusy(true);
     try {
@@ -550,6 +573,7 @@ function Progress({ r, classes, onHalt }) {
   };
   return (
     <div className={classes.progress} dir="auto">
+      {!p?.done?.length && !p?.left?.length ? <div>{t('joya.ask.working')}</div> : null}
       {p?.done?.length ? <div><b>{t('joya.ask.progress.done')}:</b> {p.done.join(' · ')}</div> : null}
       {p?.left?.length ? <div><b>{t('joya.ask.progress.left')}:</b> {p.left.join(' · ')}{p.note ? ` — ${p.note}` : ''}</div> : null}
       <div className={classes.progressRow}>
@@ -562,7 +586,135 @@ function Progress({ r, classes, onHalt }) {
   );
 }
 
-export function Answer({ r, onChanged, onAskHere = null, head = true, onWorkOn = null, workingOn = null }) {
+/**
+ * A failed request in the user's words (owner 2026-12-31): the kind of failure (lib/chatErrors.js), a "send again" button (the same
+ * question as a new question of the chat), and the raw error behind "details" for the admin.
+ */
+function FailedBox({ r, classes, onRetry }) {
+  const { t } = useT();
+  const kind = errorKind(r.error);
+  return (
+    <div className={classes.failed} dir="auto" role="alert">
+      <div>⚠ {t(`joya.ask.err.${kind}`)}</div>
+      {onRetry && retryable(kind) ? (
+        <button type="button" className={classes.fileBtn} style={{ marginTop: '0.35rem' }} onClick={onRetry}>
+          ↻ {t('joya.ask.retry')}
+        </button>
+      ) : null}
+      {r.error ? (
+        <details>
+          <summary>{t('joya.ask.err.details')}</summary>
+          <bdi dir="ltr">{r.error}</bdi>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+/** The CEO's clarification with tappable answers (owner 2026-12-31): a tap sends the option as the user's reply. */
+function ClarifyOptions({ r, classes, onSend }) {
+  const { t } = useT();
+  const [sent, setSent] = useState(null);
+  const team = r.meta?.team;
+  if (team?.mode !== 'clarify' || !team.options?.length || !onSend) return null;
+  return (
+    <div className={classes.choices} dir="auto">
+      <span>{t('joya.ask.clarify.pick')}</span>
+      {team.options.map((o) => (
+        <button key={o} type="button" className={classes.choice} disabled={sent != null} onClick={() => { setSent(o); onSend(o); }}>
+          {o}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** What the CEO assumed (period, scope, report variant…), each with its alternatives: a tap asks the same question with the other value. */
+function Assumptions({ r, classes, onSend }) {
+  const { t } = useT();
+  const list = r.meta?.team?.assumed;
+  if (!Array.isArray(list) || !list.length) return null;
+  return (
+    <div className={classes.choices} dir="auto">
+      <span>{t('joya.ask.assumed.lead')}</span>
+      {list.map((a, i) => (
+        <span key={i} className={classes.assumed}>
+          <span>{t(`joya.ask.assumed.what.${a.what || 'other'}`)}: {a.value}</span>
+          {onSend && a.alternatives?.length ? (
+            <>
+              <span>·</span>
+              {a.alternatives.map((alt) => (
+                <button key={alt} type="button" onClick={() => onSend(`${r.question} — ${alt}`)} title={t('joya.ask.assumed.change')}>
+                  {alt}
+                </button>
+              ))}
+            </>
+          ) : null}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** 👍 / 👎 under an answer (owner 2026-12-31), the 👎 with a one-line reason; kept on the request, listed on the System page. */
+function Feedback({ r, classes, onChanged }) {
+  const { t } = useT();
+  const fb = r.meta?.feedback || null;
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const vote = async (v, why = null) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/ai/requests/${r.id}/feedback`, { method: 'POST', body: { vote: v, reason: why } });
+      setOpen(false);
+      setReason('');
+      onChanged?.('feedback');
+    } catch (e) {
+      setErr(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={classes.fb} dir="auto">
+      <span>{t('joya.ask.feedback.lead')}</span>
+      <button type="button" className={classes.fbBtn} data-on={fb?.vote === 'up'} disabled={busy} aria-label={t('joya.ask.feedback.up')} title={t('joya.ask.feedback.up')} onClick={() => vote(fb?.vote === 'up' ? null : 'up')}>
+        👍
+      </button>
+      <button type="button" className={classes.fbBtn} data-on={fb?.vote === 'down'} disabled={busy} aria-label={t('joya.ask.feedback.down')} title={t('joya.ask.feedback.down')} onClick={() => (fb?.vote === 'down' ? vote(null) : setOpen((o) => !o))}>
+        👎
+      </button>
+      {fb?.vote === 'down' && fb.reason ? <span>· {fb.reason}</span> : null}
+      {fb?.vote ? <span>· {t('joya.ask.feedback.thanks')}</span> : null}
+      {open ? (
+        <>
+          <input className={classes.fbInput} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('joya.ask.feedback.why')} maxLength={300} onKeyDown={(e) => e.key === 'Enter' && vote('down', reason)} />
+          <button type="button" className={classes.fileBtn} disabled={busy} onClick={() => vote('down', reason)}>
+            {t('joya.ask.feedback.send')}
+          </button>
+        </>
+      ) : null}
+      {err ? <span className={classes.warn}>{err.message}</span> : null}
+    </div>
+  );
+}
+
+/** The sources of the answer and the period of their data, in the user's words (owner 2026-12-31). */
+function SourcesFooter({ r, classes }) {
+  const { t, lang } = useT();
+  const line = sourcesLine(r.calcs || [], lang);
+  if (!line) return null;
+  return (
+    <div className={classes.sources} dir="auto">
+      📊 {t('joya.ask.sources')} {line}
+    </div>
+  );
+}
+
+export function Answer({ r, onChanged, onAskHere = null, head = true, onWorkOn = null, workingOn = null, onRetry = null, onSend = null }) {
   const theme = useTheme();
   const classes = useStyles(theme);
   const { t } = useT();
@@ -617,11 +769,12 @@ export function Answer({ r, onChanged, onAskHere = null, head = true, onWorkOn =
         </>
       )}
       {r.status === 'ANSWERED' && (r.meta?.halted || r.meta?.timedOut) ? <div className={classes.warn}>{t(r.meta.halted ? 'joya.ask.halted' : 'joya.ask.timedOut')}</div> : null}
-      {r.status === 'FAILED' && <ErrorBox error={{ message: `${t('joya.ask.failed')} ${r.error ? `(${r.error})` : ''}` }} />}
+      {r.status === 'FAILED' && <FailedBox r={r} classes={classes} onRetry={onRetry} />}
       {r.status === 'ANSWERED' && (
         <>
           <PageChoice r={r} classes={classes} onHere={onAskHere} />
           <AnswerBody r={r} classes={classes} />
+          <ClarifyOptions r={r} classes={classes} onSend={onSend} />
           <SheetFile r={r} classes={classes} />
           <PayrollFiles r={r} classes={classes} />
           <LegalDocument r={r} classes={classes} onWorkOn={onWorkOn} working={!!workingOn && workingOn === r.meta?.document?.id} />
@@ -634,7 +787,10 @@ export function Answer({ r, onChanged, onAskHere = null, head = true, onWorkOn =
       <ChequeCards r={r} />
           {r.meta?.teamMap ? <TeamMap /> : null}
           <ToolLink r={r} classes={classes} />
+          <Assumptions r={r} classes={classes} onSend={onSend} />
+          <SourcesFooter r={r} classes={classes} />
           <TeamBadge r={r} classes={classes} />
+          {r.meta?.team?.mode !== 'clarify' && !r.meta?.choice && !r.meta?.teamMap && !r.meta?.requestMap ? <Feedback r={r} classes={classes} onChanged={onChanged} /> : null}
           {unverified.length ? (
             <div className={classes.warn}>
               ⚠ {t('joya.ask.unverified')} <Term>{unverified.join(', ')}</Term>

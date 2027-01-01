@@ -86,6 +86,8 @@ r.post('/joya/ai/runner/:id/progress', requireMachineKey, h(async (req) => ai.pr
 r.post('/joya/ai/runner/:id/answer', requireMachineKey, h(async (req) => (await ai.answer(id(req), req.body || {}), { ok: true })));
 // the legal writer's document (2026-12-05): the Markdown → the Google Doc of the dialogue in the owner's Drive folder
 r.post('/joya/ai/runner/:id/document', requireMachineKey, h(async (req) => ai.saveDocument(id(req), req.body || {})));
+// the runner's health (owner 2026-12-31): a ping every 30 s, a login failure of the claude CLI, the next good answer — the chat shows a banner
+r.post('/joya/ai/runner/health', requireMachineKey, h(async (req) => ai.runnerHealth(req.body || {})));
 
 // the legal agent on the owner's computer (services/legalSync.js) — machine key, before the user gate
 r.post('/joya/legal/agent/poll', requireMachineKey, h(async (req) => legalSync.agentPoll({ host: req.body?.host })));
@@ -237,6 +239,8 @@ r.get('/joya/finance/statement-recon', requireAdmin, h(async (req) => (req.query
 r.get('/joya/system/freshness', requireAdmin, h(async () => systemFreshness()));
 // the AI team's usage (the System page card, owner 2026-12-03): questions, cost and seconds per member and per model step
 r.get('/joya/ai/team/usage', requireAdmin, h(async (req) => ai.teamUsage(req.joya, { days: req.query.days })));
+// the answers the users voted on (owner 2026-12-31): the 👎 with their reasons for the System page and the eval set
+r.get('/joya/ai/feedback', requireAdmin, h(async (req) => ai.feedbackList(req.joya, { days: req.query.days, vote: req.query.vote || null })));
 r.get(
   '/joya/finance/bank-recon/facets',
   requireAdmin,
@@ -606,6 +610,10 @@ r.get(
   }),
 );
 r.post('/joya/ai/requests/:id/halt', h(async (req) => ({ request: await ai.haltRequest(req.joya, id(req)) })));
+// 👍 / 👎 under an answer (owner 2026-12-31), with a one-line reason; vote null removes it
+r.post('/joya/ai/requests/:id/feedback', h(async (req) => ({ request: await ai.feedback(req.joya, id(req), req.body || {}) })));
+// the chat's status line: is the AI runner alive and logged in, and the size of the chat's memory window
+r.get('/joya/ai/status', h(async (req) => ai.runnerStatus(req.joya)));
 r.post('/joya/ai/requests/:id/retry', h(async (req) => ({ request: await ai.retryRequest(req.joya, id(req)) })));
 r.post('/joya/ai/requests/:id/discard', h(async (req) => ({ request: await ai.discardProposal(req.joya, id(req)) })));
 
