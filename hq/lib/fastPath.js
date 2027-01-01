@@ -58,13 +58,15 @@ export function fastPath(question, { history = [], attachment = false, direct = 
   const q = String(question || '').replace(/\s+/g, ' ').trim();
   if (!q || q.length > 240 || attachment || direct) return null;
   const last = history.length ? history[history.length - 1] : null;
-  if (last?.role === 'ceo') return null; // the user answers the CEO's question: the CEO reads the reply
   if (FOLLOW_UP.test(q) || AND_START.test(q)) return null;
+  const said = PERIOD.test(q);
+  // the user answers the CEO's question ("which month?" → "נובמבר"): the CEO reads the reply — unless the reply is itself a complete
+  // question that names a known report and its period (live check 2027-01-01, #615: a new subject right after a clarification)
+  if (last?.role === 'ceo' && !said) return null;
   for (const f of FAST_TYPES) {
     if (!f.re.test(q)) continue;
     const t = TYPE.get(f.id);
     if (!t || !allowed(t.member)) return null;
-    const said = PERIOD.test(q);
     if (!said && f.period === 'said') return null; // no period and no fixed default: the CEO asks or assumes
     const assumed = !said && f.period === 'fixed' ? [{ what: 'period', value: lang === 'en' ? f.defaultEn : f.defaultHe, alternatives: [] }] : null;
     return { type: t.id, member: t.member, task: q, typeHint: { he: t.he, how: t.how }, tool: t.tool || null, assumed };

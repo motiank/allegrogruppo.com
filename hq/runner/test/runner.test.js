@@ -885,8 +885,8 @@ await t('fast path: a known report with its period skips the CEO — the member\
   assert.deepEqual(stepsOf(hub), ['plan', 'write']);
   assert.ok(hub.calls.some(([, p, b]) => p.endsWith('/progress') && b.done.includes('דוח מוכר: ישר לחבר הצוות')));
 });
-await t('fast path: the same question answering a CEO clarification, or with JOYA_FAST_PATH off, goes through the CEO', async () => {
-  const hub = teamHub({ question: 'דוח התאמת בנק מפורט לחודש נובמבר 2026', history: [{ question: 'דוח התאמת בנק', role: 'ceo', answer: 'לאיזה חודש?' }] });
+await t('fast path: a reply to a CEO clarification with no period of its own, or JOYA_FAST_PATH off, goes through the CEO', async () => {
+  const hub = teamHub({ question: 'דשבורד יומי', history: [{ question: 'דוח התאמת בנק', role: 'ceo', answer: 'לאיזה חודש?' }] });
   const team = fakeTeam({ ceoText: '{"tasks":[{"id":1,"member":"bookkeeper","task":"t","mode":"data"}]}', planText: '{"calcs":[]}' });
   await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
   assert.ok(team.made.ceo, 'the CEO read the reply');

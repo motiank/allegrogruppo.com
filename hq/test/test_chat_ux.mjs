@@ -83,7 +83,9 @@ test('fastPath: not taken — no period for a said-period type, a follow-up, a c
   assert.equal(fastPath('תוסיף לדוח התאמת בנק של נובמבר את סעיף 3'), null);
   assert.equal(fastPath('ובאוקטובר דוח מע"מ'), null);
   assert.equal(fastPath('לא ענית — דוח מע"מ נובמבר חסר'), null);
-  assert.equal(fastPath('דוח מע"מ נובמבר', { history: [{ role: 'ceo' }] }), null);
+  assert.equal(fastPath('דשבורד יומי', { history: [{ role: 'ceo' }] }), null, 'no period of its own after a clarification: the CEO reads it');
+  assert.equal(fastPath('נובמבר', { history: [{ role: 'ceo' }] }), null);
+  assert.equal(fastPath('מי עזב ומי חדש ברעננה בנובמבר 2026', { history: [{ role: 'ceo' }] })?.type, 'staff-changes', 'a complete question with its period is fast even after a clarification');
   assert.equal(fastPath('דוח מע"מ נובמבר', { attachment: true }), null);
   assert.equal(fastPath('דוח מע"מ נובמבר', { allowed: () => false }), null);
   assert.equal(fastPath('כמה עובדים יש לנו'), null);
