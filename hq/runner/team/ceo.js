@@ -112,6 +112,7 @@ export function ceoPrompt({ ctx, scopeLine, hint = null }) {
     askedAt: h.askedAt,
     role: h.role || null,
     answer: h.answer || '',
+    ...(h.repliedTo ? { repliedTo: true } : {}),
     ...(h.assumed ? { assumed: h.assumed } : {}),
     ...(h.feedback ? { userFeedback: h.feedback } : {}),
     // the memory of results: which stored results the Writer has from this answer (the data itself goes to the Writer, not to the CEO)
@@ -126,7 +127,7 @@ export function ceoPrompt({ ctx, scopeLine, hint = null }) {
     scopeLine,
     '</scope>',
     '<request>',
-    JSON.stringify({ question: req.question, lang: req.lang, today: ctx.today, menuArea: req.area ?? null, contextKind: req.contextKind ?? null, attachment: ctx.attachment ? { name: ctx.attachment.name, kind: ctx.attachment.kind } : null, user: { role: ctx.user?.role ?? null, superAdmin: ctx.user?.superAdmin === true } }),
+    JSON.stringify({ question: req.question, lang: req.lang, today: ctx.today, menuArea: req.area ?? null, contextKind: req.contextKind ?? null, ...(req.replyTo ? { replyTo: req.replyTo } : {}), attachment: ctx.attachment ? { name: ctx.attachment.name, kind: ctx.attachment.kind } : null, user: { role: ctx.user?.role ?? null, superAdmin: ctx.user?.superAdmin === true } }),
     '</request>',
     ...(hint ? [`The word rules suggest the member "${hint.role}"${hint.mode && hint.mode !== 'data' ? ` with mode ${hint.mode}` : ''}${hint.adviser ? ` and adviser ${hint.adviser}` : ''}; use it unless the request says otherwise.`] : []),
   ].join('\n');

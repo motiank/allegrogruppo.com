@@ -56,9 +56,11 @@ export function rulesBlock(ctx) {
 // last: only the newest N (the planners read 3; the Writer reads the whole history the hub gives — owner 2026-12-26).
 export function historyBlock(ctx, { withAnswers = false, last = null } = {}) {
   const all = Array.isArray(ctx.history) ? ctx.history : [];
-  const list = last && all.length > last ? all.slice(-last) : all;
+  // the planners read the newest `last` — plus the answer a reply continues (repliedTo), wherever it stands
+  const tail = last && all.length > last ? all.slice(-last) : all;
+  const list = last && all.length > last ? [...all.filter((h) => h.repliedTo && !tail.includes(h)), ...tail] : tail;
   if (!list.length) return [];
-  const items = list.map((h, i) => ({ question: h.question, askedAt: h.askedAt, calcs: h.calcs || [], ...(withAnswers ? { answer: h.answer || '', ...(h.role ? { answeredBy: h.role } : {}), ...(h.assumed ? { assumed: h.assumed } : {}), ...(h.feedback ? { userFeedback: h.feedback } : {}), ...(Array.isArray(h.results) ? { storedResults: `see <history_results> item ${i + 1}` } : {}) } : {}) }));
+  const items = list.map((h, i) => ({ question: h.question, askedAt: h.askedAt, calcs: h.calcs || [], ...(h.repliedTo ? { repliedTo: true } : {}), ...(withAnswers ? { answer: h.answer || '', ...(h.role ? { answeredBy: h.role } : {}), ...(h.assumed ? { assumed: h.assumed } : {}), ...(h.feedback ? { userFeedback: h.feedback } : {}), ...(Array.isArray(h.results) ? { storedResults: `see <history_results> item ${i + 1}` } : {}) } : {}) }));
   return ['<history>', JSON.stringify(items), '</history>'];
 }
 
@@ -144,7 +146,7 @@ export function writePrompt(ctx, computed, plan, live = null, { tasks = null, si
     ...(!live || live.first ? historyBlock(ctx, { withAnswers: true }) : []),
     ...(!live || live.first ? historyResultsBlock(ctx) : []),
     '<request>',
-    JSON.stringify({ question: ctx.request.question, contextKind: ctx.request.contextKind, today: ctx.today }),
+    JSON.stringify({ question: ctx.request.question, contextKind: ctx.request.contextKind, today: ctx.today, ...(ctx.request.replyTo ? { replyTo: ctx.request.replyTo } : {}) }),
     '</request>',
     ...(tasks?.length ? ['<tasks>', JSON.stringify(tasks.map((o) => ({ id: o.task.id, member: o.task.member, task: o.task.task, ...(o.opinion ? { opinion: o.opinion } : {}), ...(o.draft ? { document: { title: o.document?.title ?? o.draft.title, made: !!o.document, reply: o.draft.reply, missing: o.draft.missing } } : {}), ...(o.error ? { failed: o.error } : {}) }))), '</tasks>'] : []),
     ...scopeBlock(ctx),
@@ -348,7 +350,7 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
     if (direct) triage = { clarify: null, tasks: [{ id: 1, member: 'drafter', task: question, mode: 'data', depth: null, speciality: null, adviser: null, direct: true }], note: null, tool: null, by: 'direct' };
     // the fast path for the recurring reports (owner 2027-01-01; lib/fastPath.js): a question that names a known report type by its words
     // alone skips the CEO's triage — the type's member gets it as its task at once, and the fast Writer model writes the answer
-    const fast = !direct && team?.ceo && team.fastPath !== false ? fastPath(question, { history, attachment: !!ctx.attachment, direct: !!ctx.request?.direct, allowed: (m) => memberAllowed(m, access), lang }) : null;
+    const fast = !direct && !ctx.request?.replyTo && team?.ceo && team.fastPath !== false ? fastPath(question, { history, attachment: !!ctx.attachment, direct: !!ctx.request?.direct, allowed: (m) => memberAllowed(m, access), lang }) : null;
     if (direct) { /* the legal writer's dialogue: no CEO, no fast path */ } else if (fast) {
       triage = { clarify: null, tasks: [{ id: 1, member: fast.member, task: fast.task, type: fast.type, mode: 'data', depth: null, speciality: null, adviser: null }], note: fast.assumed ? `Fast path: the period was not said; the member's default applies (${fast.assumed[0].value}) — say it in one short line at the start.` : null, tool: fast.tool, by: 'fast', assumed: fast.assumed, reuse: false, options: null };
       log.info?.(`[joya] #${id} fast path: ${fast.type} → ${fast.member}`);

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { errorKind, retryable } from '../lib/chatErrors.js';
-import { memoryStartId } from '../lib/chatMemory.js';
+import { memoryStartId, groupThreads } from '../lib/chatMemory.js';
 import { sourcesOf, sourcesLine, periodText } from '../lib/answerSources.js';
 import { fastPath, FAST_TYPES } from '../lib/fastPath.js';
 import { REQUEST_TYPES } from '../lib/requestMap.js';
@@ -90,4 +90,17 @@ test('fastPath: not taken — no period for a said-period type, a follow-up, a c
   assert.equal(fastPath('דוח מע"מ נובמבר', { allowed: () => false }), null);
   assert.equal(fastPath('כמה עובדים יש לנו'), null);
   assert.equal(fastPath(''), null);
+});
+
+test('groupThreads: replies join the box of their root, rounds ascending, the thread just replied to comes last', () => {
+  const items = [
+    { id: 5, meta: { threadRoot: 1, replyTo: { id: 1 } } },
+    { id: 4 },
+    { id: 3, meta: { threadRoot: 2, replyTo: { id: 2 } } },
+    { id: 2 },
+    { id: 1 },
+    { id: 9, meta: { threadRoot: 7 } }, // its root was deleted: its own box, still under its root id
+  ];
+  assert.deepEqual(groupThreads(items).map((g) => g.map((r) => r.id)), [[2, 3], [4], [1, 5], [9]]);
+  assert.deepEqual(groupThreads([]), []);
 });

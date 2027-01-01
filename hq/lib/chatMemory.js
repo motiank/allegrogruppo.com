@@ -17,3 +17,20 @@ export function memoryStartId(items, { max = 8, hours = 12, now = Date.now() } =
     .slice(0, max);
   return remembered.length ? remembered[remembered.length - 1].id : null;
 }
+
+/**
+ * The threads of a chat (owner 2027-01-01: a reply to an answer joins its box): the requests grouped by `meta.threadRoot` (a request
+ * with none is its own root), each group ascending by id, the groups ordered by their newest request — so the thread just replied to
+ * sits last, next to the field.
+ * @param {Array<{ id, meta? }>} items  any order
+ * @returns {Array<Array>} the groups
+ */
+export function groupThreads(items) {
+  const byRoot = new Map();
+  for (const r of [...(items || [])].filter(Boolean).sort((a, b) => a.id - b.id)) {
+    const root = r.meta?.threadRoot ?? r.id;
+    if (!byRoot.has(root)) byRoot.set(root, []);
+    byRoot.get(root).push(r);
+  }
+  return [...byRoot.values()].sort((a, b) => a[a.length - 1].id - b[b.length - 1].id);
+}

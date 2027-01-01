@@ -572,7 +572,7 @@ r.post(
     const name = Buffer.from(String(f.originalname || ''), 'latin1').toString('utf8'); // multer reads names as latin1
     const attachment = await extractAttachment({ name, mime: f.mimetype, buffer: f.buffer });
     const b = req.body || {};
-    return { request: await ai.ask(req.joya, { question: b.question, contextKind: b.contextKind, contextId: b.contextId == null || b.contextId === '' ? null : Number(b.contextId), companyKey: b.companyKey || null, locationId: b.locationId || null, lang: b.lang, attachment }) };
+    return { request: await ai.ask(req.joya, { question: b.question, contextKind: b.contextKind, contextId: b.contextId == null || b.contextId === '' ? null : Number(b.contextId), companyKey: b.companyKey || null, locationId: b.locationId || null, lang: b.lang, attachment, replyTo: b.replyTo ? Number(b.replyTo) : null }) };
   }),
 );
 r.get('/joya/ai/history', h(async (req) => ({ questions: await ai.questionHistory(req.joya, { contextKind: req.query.contextKind, contextId: req.query.contextId, limit: req.query.limit }) })));

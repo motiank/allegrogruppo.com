@@ -120,7 +120,11 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   recurring reports too") **the fast path** — `lib/fastPath.js` `FAST_TYPES`: a question that names a known report type (bank recon, the
   VAT reports, the payslip files, staff changes, the dashboard, P&L…) with its period skips the CEO's triage and is written on the fast
   Writer model (`JOYA_FAST_WRITER_MODEL`, sonnet); not for a clarification reply, a follow-up / complaint, a file, or a missing period;
-  `JOYA_FAST_PATH=0` turns it off; badge "מסלול מהיר". `runner/README.md` → "The chat-experience review". Tests `npm test`
+  `JOYA_FAST_PATH=0` turns it off; badge "מסלול מהיר"; (7, same day, owner: "reply to an answer like in WhatsApp — several rounds within
+  one box; a clear distinction between the user's request and the team's reply") **replies and bubbles** — ↩ on an answer → `replyTo` on
+  the next question → `meta.replyTo` / `meta.threadRoot`; the chat groups a thread into one box (`lib/chatMemory.js` `groupThreads`) with
+  a tinted user bubble and a team bubble per round; the replied-to answer is always in the AI's history (`repliedTo`, with its results)
+  and the CEO / Writer continue it. `runner/README.md` → "The chat-experience review". Tests `npm test`
   (`test_chat_ux.mjs`), `npm run test:runner` (60). Deployed 2027-01-01 (`0737553` + the fast path: pull, hq build, `joya-hq` +
   `joya-runner` restarted; live: "דוח מע"מ" → a clarification with 4 option chips in 14 s).
 - **Every Beecomm payment type month by month** (2026-12-26, owner, after the Writer answered that the monthly payments report gives

@@ -1038,7 +1038,7 @@ async function contextAllowed(access, kind, id) {
   return null;
 }
 
-export async function ask(access, { question, locationId = null, companyKey = null, contextKind = 'GENERAL', contextId = null, lang = 'he', attachment = null, attachmentFrom = null, inChat = false, document = null }) {
+export async function ask(access, { question, locationId = null, companyKey = null, contextKind = 'GENERAL', contextId = null, lang = 'he', attachment = null, attachmentFrom = null, inChat = false, document = null, replyTo = null }) {
   if (!String(question || '').trim()) throw err('BAD_REQUEST', 'the question is empty');
   if (String(question).length > 2000) throw err('BAD_REQUEST', 'the question is too long');
   if (!['GENERAL', 'ORDER_LIST', 'STAFFING_PLAN', 'AREA'].includes(contextKind)) throw err('BAD_REQUEST', 'bad context');
@@ -1061,6 +1061,16 @@ export async function ask(access, { question, locationId = null, companyKey = nu
   if (attachment && typeof attachment === 'object' && attachment.text) meta = { ...(meta || {}), attachment };
   if (access.role === 'ACCOUNTANT' && contextKind !== 'AREA') throw err('FORBIDDEN', 'the accountant sees the accounting area only');
   if (contextKind !== 'GENERAL') await contextAllowed(access, contextKind, contextId);
+  // a reply to an earlier answer (owner 2027-01-01: "reply to an answer like in WhatsApp — several rounds within one box"): the question
+  // continues THAT answer (meta.replyTo: its id and question; meta.threadRoot: the first question of the thread). The chat shows the
+  // rounds inside one box; the runner gets the replied-to answer (and its stored results) in the history whatever its age.
+  if (replyTo != null) {
+    const to = await one(`SELECT id, username, context_kind, context_id, question, status, meta_json FROM joya_ai_requests WHERE id=:id`, { id: Number(replyTo) });
+    if (!to || to.username !== access.username || to.context_kind !== contextKind || String(to.context_id ?? '') !== String(contextId ?? '')) throw err('NOT_FOUND', 'the answer to reply to was not found in this chat');
+    if (to.status === 'THINKING') throw err('CONFLICT', 'that question is still being answered');
+    const toMeta = parseJson(to.meta_json) || {};
+    meta = { ...(meta || {}), replyTo: { id: to.id, question: String(to.question || '').slice(0, 120) }, threadRoot: Number(toMeta.threadRoot ?? to.id) };
+  }
   // working directly with the legal writer on a document (owner 2026-12-05): document = { requestId } of the answer that holds the
   // document; the question goes to the writer with the Doc's current text, no CEO (meta.direct; the runner reads request.direct)
   const direct = await directOf(access, document);
@@ -1221,7 +1231,7 @@ export async function retryRequest(access, id) {
   if (r.status === 'THINKING') throw err('CONFLICT', 'this question is still being answered');
   const raw = await one(`SELECT location_id, context_kind, context_id, lang, meta_json FROM joya_ai_requests WHERE id=:id`, { id });
   const old = parseJson(raw?.meta_json) || {};
-  const keep = { ...(old.scope ? { scope: old.scope } : {}), ...(old.attachment ? { attachment: old.attachment } : {}), retryOf: id };
+  const keep = { ...(old.scope ? { scope: old.scope } : {}), ...(old.attachment ? { attachment: old.attachment } : {}), ...(old.replyTo ? { replyTo: old.replyTo, threadRoot: old.threadRoot } : {}), retryOf: id };
   const newId = (
     await q(`INSERT INTO joya_ai_requests (username, location_id, context_kind, context_id, question, lang, meta_json) VALUES (:u, :l, :k, :c, :qq, :lang, :m)`, {
       u: access.username,
@@ -1409,13 +1419,26 @@ async function chatHistory(access, r) {
     { u: access.username, k: r.context_kind, id: r.id, c: r.context_id, l: r.location_id },
   );
   const list = rows.reverse();
+  // a reply (meta.replyTo): the answer it continues is part of the history whatever its age or place, marked `repliedTo`
+  const replyTo = parseJson(r.meta_json)?.replyTo?.id ?? null;
+  if (replyTo != null && !list.some((h) => Number(h.id) === Number(replyTo))) {
+    const to = await one(
+      `SELECT id, question, calcs_json, answer_text, created_at, JSON_EXTRACT(meta_json, '$.team.role') AS team_role, JSON_UNQUOTE(JSON_EXTRACT(meta_json, '$.document.id')) AS document_id,
+              JSON_EXTRACT(meta_json, '$.feedback') AS feedback, JSON_EXTRACT(meta_json, '$.team.assumed') AS assumed, JSON_EXTRACT(meta_json, '$.file.rows') AS file_rows
+         FROM joya_ai_requests WHERE id=:id AND username=:u AND status='ANSWERED'`,
+      { id: replyTo, u: access.username },
+    );
+    if (to) list.unshift(to);
+  }
   return list.map((h, i) => {
     const text = String(h.answer_text || '');
     const calcs = parseJson(h.calcs_json) || [];
     const fb = parseJson(h.feedback);
     const assumed = parseJson(h.assumed);
+    const repliedTo = replyTo != null && Number(h.id) === Number(replyTo);
     return {
       id: h.id,
+      ...(repliedTo ? { repliedTo: true } : {}),
       question: h.question,
       askedAt: h.created_at,
       calcs: calcs.map((c) => ({ calc: c.calc, params: c.params ?? {} })),
@@ -1427,7 +1450,7 @@ async function chatHistory(access, r) {
       // the chat's memory of results (owner 2026-12-31, after the 8-turn Beecomm table loop of 2026-12-26: "I know they exist in the chat
       // history"): the STORED results of the newest HISTORY_RESULTS earlier answers, lists cut, so a follow-up that reshapes an earlier
       // table ("add a column", "merge", "without December") reuses the numbers instead of running everything again
-      ...(i >= list.length - HISTORY_RESULTS && calcs.some((c) => c.result !== undefined) ? { results: compactResults(calcs) } : {}),
+      ...((i >= list.length - HISTORY_RESULTS || repliedTo) && calcs.some((c) => c.result !== undefined) ? { results: compactResults(calcs) } : {}),
       // the user's thumbs on that answer (👎 with a reason = the earlier answer was wrong or not enough: the CEO and the Writer treat it as a complaint)
       ...(fb?.vote ? { feedback: { vote: fb.vote, ...(fb.reason ? { reason: String(fb.reason).slice(0, 300) } : {}) } } : {}),
       // what the CEO assumed then (period, scope…): the next question may change one of them
@@ -1562,6 +1585,8 @@ export async function buildContext(access, r) {
       // the picker choice: { kind: LOCATION | COMPANY, company?, locationIds }; absent = all the user's locations
       ...(scope ? { scope } : {}),
       ...(r.context_kind === 'AREA' ? { area: AREAS[r.context_id] } : {}),
+      // a reply to an earlier answer (owner 2027-01-01): that answer is in the history, marked repliedTo
+      ...(parseJson(r.meta_json)?.replyTo ? { replyTo: parseJson(r.meta_json).replyTo } : {}),
       // the work on a legal document with the writer (meta.direct): the Doc's text as it is now (hand edits in Google Docs included)
       ...(await directContext(r)),
     },
@@ -1754,7 +1779,7 @@ export async function answer(id, { answer: text, failed = false, error = null, m
   const kept = parseJson(r.meta_json) || {};
   // the attached file stays with the answered question too (owner 2026-12-02: the chat shows its name under the question;
   // a retry plans with its text again)
-  if (kept.scope || kept.file || kept.fileError || kept.attachment || kept.document || kept.direct || kept.retryOf) meta = { ...(meta || {}), ...(kept.scope ? { scope: kept.scope } : {}), ...(kept.file ? { file: kept.file } : {}), ...(kept.fileError ? { fileError: kept.fileError } : {}), ...(kept.attachment ? { attachment: kept.attachment } : {}), ...(kept.document && !meta?.document ? { document: kept.document } : {}), ...(kept.direct ? { direct: kept.direct } : {}), ...(kept.retryOf ? { retryOf: kept.retryOf } : {}) };
+  if (kept.scope || kept.file || kept.fileError || kept.attachment || kept.document || kept.direct || kept.retryOf || kept.replyTo) meta = { ...(meta || {}), ...(kept.scope ? { scope: kept.scope } : {}), ...(kept.file ? { file: kept.file } : {}), ...(kept.fileError ? { fileError: kept.fileError } : {}), ...(kept.attachment ? { attachment: kept.attachment } : {}), ...(kept.document && !meta?.document ? { document: kept.document } : {}), ...(kept.direct ? { direct: kept.direct } : {}), ...(kept.retryOf ? { retryOf: kept.retryOf } : {}), ...(kept.replyTo ? { replyTo: kept.replyTo, threadRoot: kept.threadRoot } : {}) };
   await q(`UPDATE joya_ai_requests SET status=:s, answer_text=:a, error=:e, meta_json=:m, answered_at=NOW() WHERE id=:id`, {
     s: failed ? 'FAILED' : 'ANSWERED',
     a: failed ? null : String(text || '').slice(0, 20000),

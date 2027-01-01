@@ -154,7 +154,16 @@ dashboard = today…) shows the default as an assumption chip. `meta.team.by` `f
 the completion round). Tests: `test/test_chat_ux.mjs` (fastPath), `runner.test.js` (the fast path skips the CEO and uses the fast Writer;
 a clarification reply and the switch go through the CEO).
 
-Tests: `npm run test:runner` (60: the memory, reuse with no task, the options, the assumptions, the automatic file), `npm test`
+**Replies — threads in one box** (owner 2027-01-01: "reply to an answer just like in WhatsApp — several rounds within one box; a clear
+distinction between the user's request and the team's reply"): ↩ on a team answer puts the chat in reply mode (a bar above the field);
+the question is sent with `replyTo` → `ai.js` `ask` stores `meta.replyTo { id, question }` and `meta.threadRoot` (the first question
+of the thread; a reply to a reply keeps the same root). The chat groups the requests by `threadRoot` into one box (`lib/chatMemory.js`
+`groupThreads`, ordered by the newest round), every round = the user's bubble (tinted, pushed to the end side, with ↻ ✎ ×) and the
+team's bubble (the answer, the badge, ↩). For the AI: `chatHistory` puts the replied-to answer in the history whatever its age, marked
+`repliedTo`, with its stored results; `request.replyTo` reaches the CEO and the Writer (rule: the request CONTINUES that answer — its
+subject, period, places, shape and results); the planners' last-3 history keeps it; a reply never takes the fast path.
+
+Tests: `npm run test:runner` (61: the memory, reuse with no task, the options, the assumptions, the automatic file), `npm test`
 (`test/test_chat_ux.mjs`: the error kinds, the memory window, the sources footer).
 
 ## The AI team (2026-12-03)

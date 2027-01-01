@@ -896,4 +896,24 @@ await t('fast path: a reply to a CEO clarification with no period of its own, or
   assert.ok(team2.made.ceo, 'the switch turns the fast path off');
 });
 
+await t('a reply to an earlier answer: the replied-to item stays in the planner\'s history, the CEO and the Writer see request.replyTo, no fast path', async () => {
+  const history = [
+    { question: 'דשבורד יומי', role: 'analyst', answer: 'נתניה 56,880', repliedTo: true, results: [{ calc: 'daily_dashboard', params: {}, result: { rows: [{ r: 'נתניה', revenue: 56880 }] } }] },
+    { question: 'q2', role: 'gm', answer: 'a2' },
+    { question: 'q3', role: 'gm', answer: 'a3' },
+    { question: 'q4', role: 'gm', answer: 'a4' },
+  ];
+  const hub = teamHub({ question: 'דוח התאמת בנק מפורט לחודש נובמבר 2026', history, request: { replyTo: { id: 616, question: 'דשבורד יומי' } } });
+  const team = fakeTeam({ ceoText: '{"tasks":[{"id":1,"member":"analyst","task":"t","mode":"data"}],"reuse":true}', planText: '{"calcs":[]}', writeText: 'נתניה 56,880' });
+  await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.ok(team.made.ceo, 'a reply never takes the fast path');
+  assert.ok(team.made.ceo.calls[0].includes('"replyTo":{"id":616') && team.made.ceo.calls[0].includes('"repliedTo":true'));
+  const plan = team.made.analyst.planner.calls[0];
+  const hist = JSON.parse(plan.split('<history>\n')[1].split('\n</history>')[0]);
+  assert.deepEqual(hist.map((h) => h.question), ['דשבורד יומי', 'q2', 'q3', 'q4'], 'the last 3 plus the replied-to answer');
+  const w = team.made['writer-analyst'].calls[0];
+  assert.ok(w.includes('"replyTo":{"id":616') && w.includes('<history_results>'));
+  assert.deepEqual(answerPosted(hub).meta.unverifiedNumbers, []);
+});
+
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

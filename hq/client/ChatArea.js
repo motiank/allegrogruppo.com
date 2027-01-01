@@ -12,7 +12,7 @@ import { Answer, AttachedFile } from './AskBox.js';
 import HistoryField, { useQuestionHistory } from './HistoryField.js';
 import { useJoya } from './context.js';
 import { useWindowDrop, DropOverlay, useUploads, UploadCard } from './FileDrop.js';
-import { memoryStartId } from '../lib/chatMemory.js';
+import { memoryStartId, groupThreads } from '../lib/chatMemory.js';
 
 const CHAT_AREA = 8; // src/services/ai.js AREAS — the app's one chat (2026-12-05); an Excel / CSV statement is attached there
 
@@ -24,6 +24,20 @@ const useStyles = createUseStyles((theme) => ({
   note: { fontSize: '0.7rem', color: theme.textSecondary, textAlign: 'center', marginTop: '0.7rem', lineHeight: 1.5 },
   list: { margin: 0, paddingBottom: 110, minWidth: 0 },
   card: { position: 'relative', border: `1px solid ${theme.border}`, borderRadius: 12, background: theme.surface, padding: '0.7rem 0.85rem 0.8rem', marginBottom: '0.75rem' },
+  // a thread (owner 2027-01-01: "reply to an answer like in WhatsApp — several rounds within one box; a clear distinction between the
+  // user's request and the team's reply"): every round = the user's bubble (tinted, pushed to the end side) and the team's bubble
+  round: { '& + &': { marginTop: '0.7rem', paddingTop: '0.7rem', borderTop: `1px dashed ${theme.border}` } },
+  userRow: { display: 'flex', alignItems: 'flex-start', gap: '0.4rem', marginBottom: '0.5rem' },
+  userBubble: { marginInlineStart: 'auto', maxWidth: '92%', minWidth: 0, background: `${theme.primary}22`, border: `1px solid ${theme.primary}66`, borderRadius: '14px 14px 4px 14px', padding: '0.5rem 0.75rem', '[dir=ltr] &': { borderRadius: '14px 14px 14px 4px' } },
+  userText: { fontSize: '0.92rem', fontWeight: 600, lineHeight: 1.45, overflowWrap: 'anywhere' },
+  teamBubble: { background: theme.background, border: `1px solid ${theme.border}`, borderRadius: '4px 14px 14px 14px', padding: '0.5rem 0.75rem 0.6rem', '[dir=ltr] &': { borderRadius: '14px 4px 14px 14px' } },
+  bubbleHead: { display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.68rem', color: theme.textSecondary, marginBottom: '0.25rem' },
+  who: { fontWeight: 650, color: theme.text },
+  headSpacer: { flex: 1 },
+  reply: { border: `1px solid ${theme.border}`, borderRadius: 999, padding: '0.1rem 0.55rem', background: 'none', color: theme.primary, fontFamily: 'inherit', fontSize: '0.7rem', fontWeight: 600, cursor: 'pointer', '&:hover': { borderColor: theme.primary } },
+  quote: { fontSize: '0.74rem', color: theme.textSecondary, borderInlineStart: `3px solid ${theme.primary}99`, paddingInlineStart: '0.5rem', margin: '0 0 0.35rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  // the bar above the field while a reply is being written
+  replyBar: { display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.78rem', padding: '0.3rem 0.6rem', margin: '0 0 0.4rem', borderRadius: 10, background: theme.surface, borderInlineStart: `3px solid ${theme.primary}`, color: theme.text, '& b': { fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1 }, '& button': { border: 0, background: 'none', cursor: 'pointer', color: theme.textSecondary, padding: 0, lineHeight: 1, flex: 'none' } },
   cardHead: { display: 'flex', alignItems: 'flex-start', gap: '0.5rem' },
   cardTitle: { flex: 1, minWidth: 0, fontSize: '0.92rem', fontWeight: 650, lineHeight: 1.45, overflowWrap: 'anywhere' },
   when: { fontSize: '0.68rem', color: theme.textSecondary, marginTop: '0.1rem' },
@@ -150,7 +164,7 @@ const EditIcon = () => (
 // draft: { text, n } — "edit" on a question box puts its text in the field (n changes on every click).
 // The field is HistoryField: ↑ / ↓ scroll this section's past questions, a grey completion while typing, Tab takes it
 // (owner 2026-12-03 — the dropdown of suggestions is gone; the section's fixed questions only feed the completion).
-function Composer({ classes, history, suggestions, busy, onSend, onFiles, draft, attached = null, onRemoveAttached = null, docMode = null, onStopDoc = null, pinned = null, onUnpin = null }) {
+function Composer({ classes, history, suggestions, busy, onSend, onFiles, draft, attached = null, onRemoveAttached = null, docMode = null, onStopDoc = null, pinned = null, onUnpin = null, replyTo = null, onCancelReply = null }) {
   const { t, isRtl } = useT();
   const [text, setText] = useState('');
   const field = useRef(null);
@@ -180,6 +194,15 @@ function Composer({ classes, history, suggestions, busy, onSend, onFiles, draft,
           <span>✍️ {t('joya.ask.doc.bar')}</span>
           <b title={docMode.title}>{docMode.title}</b>
           <button type="button" onClick={onStopDoc}>{t('joya.ask.doc.stop')}</button>
+        </div>
+      ) : null}
+      {replyTo ? (
+        <div className={classes.replyBar} dir="auto">
+          <span>↩ {t('joya.ask.replyingTo')}</span>
+          <b title={replyTo.question}>{replyTo.question}</b>
+          <button type="button" onClick={onCancelReply} aria-label={t('joya.ask.replyCancel')} title={t('joya.ask.replyCancel')}>
+            ✕
+          </button>
         </div>
       ) : null}
       {attached ? (
@@ -227,7 +250,7 @@ function Composer({ classes, history, suggestions, busy, onSend, onFiles, draft,
           onSubmit={send}
           submitOn="enter"
           autoGrow
-          placeholder={attached ? t('joya.ask.attachPlaceholder') : t('joya.area.placeholder')}
+          placeholder={attached ? t('joya.ask.attachPlaceholder') : replyTo ? t('joya.ask.replyPlaceholder') : t('joya.area.placeholder')}
           ariaLabel={t('joya.area.askTitle')}
         />
         <button type="button" className={classes.send} disabled={!canSend} onClick={send} aria-label={t('joya.ask.send')} title={t('joya.ask.send')}>
@@ -238,40 +261,63 @@ function Composer({ classes, history, suggestions, busy, onSend, onFiles, draft,
   );
 }
 
-function Card({ r, classes, busy, onDelete, onChanged, onResend, onEdit, onAskHere, onWorkOn, workingOn, onSend, memoryStart = false, memory = null }) {
+/**
+ * One thread: the first question and every reply to its answers, oldest first — each round a user bubble (the question, with the
+ * ↻ ✎ × tools) and a team bubble (the answer, with ↩ reply). rows = the thread's requests, ascending by id.
+ */
+function Thread({ rows, classes, busy, onDelete, onChanged, onResend, onEdit, onAskHere, onWorkOn, workingOn, onSend, onReply, memoryStart = null, memory = null }) {
   const { t } = useT();
   return (
-    <>
-      {memoryStart ? (
-        <div className={classes.memory} dir="auto" title={t('joya.ask.memory.title')}>
-          <span>🧠 {t('joya.ask.memory.start', { n: memory?.max ?? 8, h: memory?.hours ?? 12 })}</span>
-        </div>
-      ) : null}
     <div className={classes.card}>
-      <div className={classes.cardHead}>
-        <div className={classes.cardTitle} dir="auto">
-          {r.question}
-          <AttachedFile a={r.meta?.attachment} />
-          <div className={classes.when}>
-            <Term>{fmtWhen(r.createdAt)}</Term>
+      {rows.map((r, i) => (
+        <div key={r.id} className={classes.round}>
+          {memoryStart === r.id ? (
+            <div className={classes.memory} dir="auto" title={t('joya.ask.memory.title')}>
+              <span>🧠 {t('joya.ask.memory.start', { n: memory?.max ?? 8, h: memory?.hours ?? 12 })}</span>
+            </div>
+          ) : null}
+          <div className={classes.userRow}>
+            <div className={classes.tools}>
+              <button type="button" className={classes.tool} onClick={() => onResend(r)} disabled={busy || r.status === 'THINKING'} aria-label={t('joya.ask.resend')} title={t('joya.ask.resend')}>
+                <RefreshIcon />
+              </button>
+              <button type="button" className={classes.tool} onClick={() => onEdit(r)} aria-label={t('joya.ask.edit')} title={t('joya.ask.edit')}>
+                <EditIcon />
+              </button>
+              <button type="button" className={classes.x} onClick={() => onDelete(r)} aria-label={t('joya.ask.delete')} title={t('joya.ask.delete')}>
+                ×
+              </button>
+            </div>
+            <div className={classes.userBubble} dir="auto">
+              <div className={classes.bubbleHead}>
+                <span className={classes.who}>👤 {t('joya.ask.you')}</span>
+                <Term>{fmtWhen(r.createdAt)}</Term>
+              </div>
+              {r.meta?.replyTo && (i === 0 || rows[i - 1].id !== r.meta.replyTo.id) ? (
+                <div className={classes.quote} title={r.meta.replyTo.question}>
+                  ↩ {t('joya.ask.inReplyTo')} {r.meta.replyTo.question}
+                </div>
+              ) : null}
+              <div className={classes.userText}>{r.question}</div>
+              <AttachedFile a={r.meta?.attachment} />
+            </div>
+          </div>
+          <div className={classes.teamBubble}>
+            <div className={classes.bubbleHead}>
+              <span className={classes.who}>🏢 {t('joya.ask.hq')}</span>
+              {r.meta?.team?.badge ? <span>· {r.meta.team.badge}</span> : null}
+              <span className={classes.headSpacer} />
+              {r.status === 'ANSWERED' && onReply ? (
+                <button type="button" className={classes.reply} onClick={() => onReply(r)} title={t('joya.ask.replyTitle')}>
+                  ↩ {t('joya.ask.reply')}
+                </button>
+              ) : null}
+            </div>
+            <Answer r={r} head={false} onChanged={onChanged} onAskHere={() => onAskHere(r)} onWorkOn={onWorkOn} workingOn={workingOn} onRetry={() => onResend(r)} onSend={onSend} />
           </div>
         </div>
-        <div className={classes.tools}>
-          <button type="button" className={classes.tool} onClick={onResend} disabled={busy || r.status === 'THINKING'} aria-label={t('joya.ask.resend')} title={t('joya.ask.resend')}>
-            <RefreshIcon />
-          </button>
-          <button type="button" className={classes.tool} onClick={onEdit} aria-label={t('joya.ask.edit')} title={t('joya.ask.edit')}>
-            <EditIcon />
-          </button>
-          <button type="button" className={classes.x} onClick={onDelete} aria-label={t('joya.ask.delete')} title={t('joya.ask.delete')}>
-            ×
-          </button>
-        </div>
-      </div>
-      <hr className={classes.sep} />
-      <Answer r={r} head={false} onChanged={onChanged} onAskHere={onAskHere} onWorkOn={onWorkOn} workingOn={workingOn} onRetry={onResend} onSend={onSend} />
+      ))}
     </div>
-    </>
   );
 }
 
@@ -335,6 +381,8 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
       /* no storage */
     }
   };
+  // the answer the next question replies to (owner 2027-01-01): { id, question }; the bar above the field shows it
+  const [replyTo, setReplyTo] = useState(null);
   // a deleted question waits UNDO_MS before the server is told (owner 2026-12-31)
   const [undo, setUndo] = useState(null);
   const undoTimer = useRef(null);
@@ -470,6 +518,7 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
         if (locationId) form.append('locationId', locationId);
         else if (companyKey) form.append('companyKey', companyKey);
         form.append('lang', lang);
+        if (replyTo?.id) form.append('replyTo', String(replyTo.id));
         const res = await fetch('/api/joya/ai/ask-file', { method: 'POST', body: form, credentials: 'same-origin' });
         const data = await res.json().catch(() => null);
         if (!res.ok) throw new ApiError(res.status, data);
@@ -477,10 +526,11 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
         setAttached(null);
         if (request?.meta?.attachment?.name) setPinned({ requestId: request.id, name: request.meta.attachment.name });
       } else {
-        ({ request } = await api('/ai/ask', { method: 'POST', body: { question, contextKind, contextId, locationId, companyKey: locationId == null ? companyKey : null, lang, ...(inChat ? { inChat: true } : {}), ...(pinned?.requestId && !inChat ? { attachmentFrom: pinned.requestId } : {}), ...(docMode?.requestId && !inChat ? { document: { requestId: docMode.requestId } } : {}) } }));
+        ({ request } = await api('/ai/ask', { method: 'POST', body: { question, contextKind, contextId, locationId, companyKey: locationId == null ? companyKey : null, lang, ...(inChat ? { inChat: true } : {}), ...(pinned?.requestId && !inChat ? { attachmentFrom: pinned.requestId } : {}), ...(replyTo?.id && !inChat ? { replyTo: replyTo.id } : {}), ...(docMode?.requestId && !inChat ? { document: { requestId: docMode.requestId } } : {}) } }));
       }
       scrollDown.current = true;
       setItems((xs) => [request, ...(xs || [])]);
+      setReplyTo(null);
       return true;
     } catch (e) {
       setErr(e);
@@ -537,6 +587,9 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const memoryStart = useMemo(() => (items ? memoryStartId(items, status?.memory || { max: 8, hours: 12 }) : null), [items, status]);
+  // the threads (owner 2027-01-01): a question and the replies to its answers share one box (meta.threadRoot), rounds ascending;
+  // the boxes are ordered by their newest round, so the thread just replied to sits at the bottom, next to the field
+  const threads = useMemo(() => groupThreads(items), [items]);
   const banner = status && status.state !== 'ok' ? (
     <div className={classes.banner} dir="auto" role="status">
       ⚠ {t(`joya.ask.runner.${status.state}`, { reason: status.reason || '' })}
@@ -550,7 +603,7 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
   ) : null;
 
   if (items == null) return <ErrorBox error={err} />;
-  const composer = <Composer classes={classes} history={history} suggestions={suggestions} busy={busy} onSend={send} onFiles={takeFiles} draft={draft} attached={attached} onRemoveAttached={() => setAttached(null)} docMode={docMode} onStopDoc={() => setDocMode(null)} pinned={pinned} onUnpin={() => setPinned(null)} />;
+  const composer = <Composer classes={classes} history={history} suggestions={suggestions} busy={busy} onSend={send} onFiles={takeFiles} draft={draft} attached={attached} onRemoveAttached={() => setAttached(null)} docMode={docMode} onStopDoc={() => setDocMode(null)} pinned={pinned} onUnpin={() => setPinned(null)} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} />;
   const overlay = dragging ? <DropOverlay /> : null;
 
   if (!items.length && !uploads.length)
@@ -575,23 +628,27 @@ export default function ChatArea({ contextId, locationId = null, title, intro, s
           {loadingOlder ? t('joya.ask.loadingOlder') : hasMore ? '' : items.length >= KEEP ? t('joya.ask.keepNote', { n: KEEP }) : ''}
         </div>
         {banner}
-        {[...items].reverse().map((r) => (
-          <Card
-            key={r.id}
-            r={r}
+        {threads.map((rows) => (
+          <Thread
+            key={rows[0].id}
+            rows={rows}
             classes={classes}
             busy={busy}
-            memoryStart={r.id === memoryStart}
+            memoryStart={memoryStart}
             memory={status?.memory || null}
             onSend={(text) => send(text)}
-            onDelete={() => remove(r.id)}
+            onReply={(r) => {
+              setReplyTo({ id: r.id, question: r.question });
+              setDraft((d) => ({ text: '', n: (d?.n || 0) + 1 }));
+            }}
+            onDelete={(r) => remove(r.id)}
             onChanged={(what) => {
               load();
               if (what === 'apply') onChanged?.();
             }}
-            onResend={() => retry(r.id)}
-            onAskHere={() => send(r.question, { inChat: true })}
-            onEdit={() => setDraft((d) => ({ text: r.question, n: (d?.n || 0) + 1 }))}
+            onResend={(r) => retry(r.id)}
+            onAskHere={(r) => send(r.question, { inChat: true })}
+            onEdit={(r) => setDraft((d) => ({ text: r.question, n: (d?.n || 0) + 1 }))}
             onWorkOn={(d) => setDocMode(d)}
             workingOn={docMode?.docId || null}
           />
