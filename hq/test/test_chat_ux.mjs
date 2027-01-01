@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { errorKind, retryable } from '../lib/chatErrors.js';
 import { memoryStartId } from '../lib/chatMemory.js';
 import { sourcesOf, sourcesLine, periodText } from '../lib/answerSources.js';
+import { fastPath, FAST_TYPES } from '../lib/fastPath.js';
+import { REQUEST_TYPES } from '../lib/requestMap.js';
 
 test('errorKind: the raw server errors map to one kind each', () => {
   assert.equal(errorKind('claude error: Failed to authenticate: OAuth session expired'), 'login');
@@ -54,4 +56,36 @@ test('sourcesOf: one entry per source with the periods, special calcs named apar
   assert.equal(periodText({ params: { asOf: '2026-12-27' } }), '27.12.2026');
   assert.equal(periodText({ params: {} }), null);
   assert.deepEqual(sourcesOf([]), []);
+});
+
+test('fastPath: a recurring report with its period → the type and its member, no CEO', () => {
+  const ids = new Set(REQUEST_TYPES.map((t) => t.id));
+  for (const f of FAST_TYPES) assert.ok(ids.has(f.id), `${f.id} is in the request map`);
+  assert.deepEqual(fastPath('דוח התאמת בנק מפורט לחודש נובמבר 2026'), { type: 'bank-recon', member: 'bookkeeper', task: 'דוח התאמת בנק מפורט לחודש נובמבר 2026', typeHint: { he: 'דוח התאמת בנק מפורט', how: REQUEST_TYPES.find((t) => t.id === 'bank-recon').how }, tool: '/accounting/bank-recon', assumed: null });
+  assert.equal(fastPath('דוח מע"מ לחודש נובמבר').type, 'vat-statement');
+  assert.equal(fastPath('הכנסות למע"מ נובמבר 2026').type, 'vat-report');
+  assert.equal(fastPath('מע"מ תשומות לחודש אוקטובר').type, 'vat-input');
+  assert.equal(fastPath('bank reconciliation for 11/2026').type, 'bank-recon');
+  assert.equal(fastPath('מה המחזורים של כל מסעדה באוקטובר').type, 'sales-period');
+});
+test('fastPath: a fixed-default type needs no period and shows the default as an assumption', () => {
+  const f = fastPath('גיליון התלושים של רעננה');
+  assert.equal(f.type, 'payslips');
+  assert.deepEqual(f.assumed, [{ what: 'period', value: 'החודש שעבר (חודש השכר האחרון)', alternatives: [] }]);
+  assert.equal(fastPath('גיליון התלושים של רעננה לנובמבר').assumed, null);
+  assert.equal(fastPath('who left and who is new', { lang: 'en' }).assumed[0].value, 'the last full month');
+  assert.equal(fastPath('דשבורד יומי').type, 'daily-dashboard');
+});
+test('fastPath: not taken — no period for a said-period type, a follow-up, a complaint, a clarification reply, a file, a forbidden member', () => {
+  assert.equal(fastPath('דוח מע"מ'), null);
+  assert.equal(fastPath('דוח התאמת בנק'), null);
+  assert.equal(fastPath('דוח מע"מ לחודש נובמבר שוב'), null);
+  assert.equal(fastPath('תוסיף לדוח התאמת בנק של נובמבר את סעיף 3'), null);
+  assert.equal(fastPath('ובאוקטובר דוח מע"מ'), null);
+  assert.equal(fastPath('לא ענית — דוח מע"מ נובמבר חסר'), null);
+  assert.equal(fastPath('דוח מע"מ נובמבר', { history: [{ role: 'ceo' }] }), null);
+  assert.equal(fastPath('דוח מע"מ נובמבר', { attachment: true }), null);
+  assert.equal(fastPath('דוח מע"מ נובמבר', { allowed: () => false }), null);
+  assert.equal(fastPath('כמה עובדים יש לנו'), null);
+  assert.equal(fastPath(''), null);
 });

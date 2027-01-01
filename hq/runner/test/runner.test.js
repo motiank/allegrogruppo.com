@@ -337,8 +337,8 @@ function fakeTeam({ planText = '{"calcs":[]}', writeText = 'תשובה', adviceT
     },
     // the CEO (the CEO flow, 2026-12-05): the same model answers the triage and the merge
     ceo: ceoText ? () => (made.ceo ??= mk('ceo', (prompt) => (prompt.startsWith('Round') ? (typeof mergeText === 'function' ? mergeText(prompt) : mergeText) : ceoText))) : null,
-    writerFor(members) {
-      const k = `writer-${[...new Set(members)].sort().join('+')}`;
+    writerFor(members, { fast = false } = {}) {
+      const k = `${fast ? 'fast-' : ''}writer-${[...new Set(members)].sort().join('+')}`;
       made[k] ??= Object.assign(mk(k, writeText), { version: 'w-1' });
       return made[k];
     },
@@ -533,7 +533,7 @@ await t('CEO: the merge can drop a task and order a second round; a task that fa
 
 await t('CEO: a request type and a tool — the planner gets the type\'s hint, the answer carries the tool link, unknown ids and paths are dropped', async () => {
   const hub = teamHub({ question: 'דוח התאמת בנקים לשנת 2026' });
-  const team = fakeTeam({ ceoText: '{"tasks":[{"id":1,"member":"bookkeeper","task":"דוח התאמת בנק מפורט 2026","type":"bank-recon","mode":"data"}],"tool":"/accounting/bank-recon","note":"להוביל בסיכום הסעיפים"}' });
+  const team = { fastPath: false, ...fakeTeam({ ceoText: '{"tasks":[{"id":1,"member":"bookkeeper","task":"דוח התאמת בנק מפורט 2026","type":"bank-recon","mode":"data"}],"tool":"/accounting/bank-recon","note":"להוביל בסיכום הסעיפים"}' }) };
   await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
   const plan = team.made.bookkeeper.planner.calls[0];
   assert.ok(plan.includes('The CEO matched it to the request type "דוח התאמת בנק מפורט"'));
@@ -870,6 +870,30 @@ await t('historyResultsBlock: only the items with stored results, tagged by thei
   assert.equal(b[0], '<history_results>');
   assert.deepEqual(JSON.parse(b[1]), [{ item: 2, question: 'b', results: [{ calc: 'c', params: {}, result: { x: 1 } }] }]);
   assert.deepEqual(historyResultsBlock({ history: [{ question: 'a' }] }), []);
+});
+
+await t('fast path: a known report with its period skips the CEO — the member\'s task at once, the fast Writer, meta.team.by fast, the tool link', async () => {
+  const hub = teamHub({ question: 'דוח התאמת בנק מפורט לחודש נובמבר 2026' });
+  const team = fakeTeam({ ceoText: '{"clarify":"should not be asked","tasks":[]}', planText: '{"calcs":[{"calc":"pnl","params":{}}]}', writeText: 'הדוח מוכן.' });
+  const out = await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.equal(out.answered, true);
+  assert.ok(!team.made.ceo, 'the CEO was not called');
+  assert.ok(team.made['fast-writer-bookkeeper'] && !team.made['writer-bookkeeper'], 'the fast Writer wrote');
+  assert.ok(team.made.bookkeeper.planner.calls[0].includes('The CEO matched it to the request type "דוח התאמת בנק מפורט"'));
+  const a = answerPosted(hub);
+  assert.deepEqual([a.meta.team.by, a.meta.team.fast, a.meta.team.tool?.path, a.meta.team.types], ['fast', true, '/accounting/bank-recon', ['bank-recon']]);
+  assert.deepEqual(stepsOf(hub), ['plan', 'write']);
+  assert.ok(hub.calls.some(([, p, b]) => p.endsWith('/progress') && b.done.includes('דוח מוכר: ישר לחבר הצוות')));
+});
+await t('fast path: the same question answering a CEO clarification, or with JOYA_FAST_PATH off, goes through the CEO', async () => {
+  const hub = teamHub({ question: 'דוח התאמת בנק מפורט לחודש נובמבר 2026', history: [{ question: 'דוח התאמת בנק', role: 'ceo', answer: 'לאיזה חודש?' }] });
+  const team = fakeTeam({ ceoText: '{"tasks":[{"id":1,"member":"bookkeeper","task":"t","mode":"data"}]}', planText: '{"calcs":[]}' });
+  await handle({ id: 7, hub, planner: model('x'), writer: model('x'), log: {}, team });
+  assert.ok(team.made.ceo, 'the CEO read the reply');
+  const hub2 = teamHub({ question: 'דוח התאמת בנק מפורט לחודש נובמבר 2026' });
+  const team2 = { ...fakeTeam({ ceoText: '{"tasks":[{"id":1,"member":"bookkeeper","task":"t","mode":"data"}]}', planText: '{"calcs":[]}' }), fastPath: false };
+  await handle({ id: 7, hub: hub2, planner: model('x'), writer: model('x'), log: {}, team: team2 });
+  assert.ok(team2.made.ceo, 'the switch turns the fast path off');
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`);

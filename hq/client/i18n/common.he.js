@@ -343,6 +343,7 @@ export default {
   'joya.ask.runner.down': 'שרת ה-AI לא מגיב כרגע. שאלה שתישלח תחכה ותיענה כשיחזור.',
   'joya.ask.runner.login': 'ה-AI לא מחובר: פג תוקף ההתחברות של השרת למודל. המנהל צריך להתחבר מחדש בשרת (claude /login) ולהפעיל מחדש את joya-runner.',
   'joya.ask.runner.error': 'ה-AI נתקל בשגיאה: {reason}',
+  'joya.ask.team.fast': 'מסלול מהיר (דוח מוכר)',
   'joya.ask.team.reuse': 'נתונים מזיכרון הצ׳אט',
   'joya.ask.team.autoFile': 'הקובץ המלא נוצר אוטומטית',
   'joya.feedback.cardTitle': 'משוב על תשובות — {days} הימים האחרונים',

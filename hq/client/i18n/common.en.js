@@ -342,6 +342,7 @@ export default {
   'joya.ask.runner.down': 'The AI server is not responding right now. A question sent now waits and is answered when it is back.',
   'joya.ask.runner.login': 'The AI is not connected: the server\'s login to the model expired. The admin must log in again on the server (claude /login) and restart joya-runner.',
   'joya.ask.runner.error': 'The AI hit an error: {reason}',
+  'joya.ask.team.fast': 'fast path (a known report)',
   'joya.ask.team.reuse': 'data from the chat memory',
   'joya.ask.team.autoFile': 'the complete file was made automatically',
   'joya.feedback.cardTitle': 'Feedback on answers — the last {days} days',

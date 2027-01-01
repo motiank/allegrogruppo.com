@@ -301,6 +301,7 @@ function TeamBadge({ r, classes }) {
       {team.wanted ? <span>{t('joya.ask.team.wanted', { who: t(`joya.team.role.${team.wanted}`) })}</span> : null}
       {team.capped ? <span>{t('joya.ask.team.capped')}</span> : null}
       {team.reuse?.length ? <span>{t('joya.ask.team.reuse')}</span> : null}
+      {team.fast ? <span>{t('joya.ask.team.fast')}</span> : null}
       {team.autoFile ? <span>{t('joya.ask.team.autoFile')}</span> : null}
     </div>
   );

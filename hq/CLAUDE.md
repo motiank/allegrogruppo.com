@@ -116,9 +116,13 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   runner's health pings and login-failure report → a chat banner (`runnerHealth` / `runnerStatus`, `GET /joya/ai/status`), a timer from
   the first second, ↻ = a new question (the old answer stays), × with a 6-second undo; (5) **feedback and transparency** — 👍 / 👎 with a
   reason (`feedback`, System page card, fed back to the CEO and the Writer through the history), a sources footer
-  (`lib/answerSources.js`), `<capabilities>` in the Writer's prompt before any "there is no way". Not built: a fast path around the CEO
-  for the recurring reports (the owner's model decision). `runner/README.md` → "The chat-experience review". Tests `npm test`
-  (`test_chat_ux.mjs`), `npm run test:runner` (58). Deploy: pull, hq build, `joya-hq` + `joya-runner` restarted.
+  (`lib/answerSources.js`), `<capabilities>` in the Writer's prompt before any "there is no way"; (6, 2027-01-01, owner: "implement the fast path for the
+  recurring reports too") **the fast path** — `lib/fastPath.js` `FAST_TYPES`: a question that names a known report type (bank recon, the
+  VAT reports, the payslip files, staff changes, the dashboard, P&L…) with its period skips the CEO's triage and is written on the fast
+  Writer model (`JOYA_FAST_WRITER_MODEL`, sonnet); not for a clarification reply, a follow-up / complaint, a file, or a missing period;
+  `JOYA_FAST_PATH=0` turns it off; badge "מסלול מהיר". `runner/README.md` → "The chat-experience review". Tests `npm test`
+  (`test_chat_ux.mjs`), `npm run test:runner` (60). Deployed 2027-01-01 (`0737553` + the fast path: pull, hq build, `joya-hq` +
+  `joya-runner` restarted; live: "דוח מע"מ" → a clarification with 4 option chips in 14 s).
 - **Every Beecomm payment type month by month** (2026-12-26, owner, after the Writer answered that the monthly payments report gives
   Ten Bis only as one figure for the whole period: "I want all the parameters by month from Beecomm"): every weekly / monthly row of
   `payments_summary` (`byPeriod[]`, `byPeriodTotal[]`) carries `types` = every payment type of that period with its charges (Wolt, תן

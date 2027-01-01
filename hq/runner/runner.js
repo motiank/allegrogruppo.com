@@ -13,6 +13,8 @@ import { ceoPrompt, normalizeTriage, taskFromRoute, mergePrompt, normalizeMerge,
 import { haltedError } from './model.js';
 import { REQUEST_TYPES, toolLabel } from '../lib/requestMap.js';
 import { draftPrompt, normalizeDraft, documentTurns, DRAFT_TIMEOUT_MS } from './team/drafter.js';
+import { fastPath } from '../lib/fastPath.js';
+import { memberAllowed } from '../lib/teamMap.js';
 
 const GM_ROUTE = { role: 'gm', mode: 'data', depth: null, speciality: null, adviser: null, teams: ['management'], by: 'default' };
 
@@ -344,7 +346,13 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
     // and optimize the document"): no CEO — one task to the writer with the user's instruction, the document comes with the context
     const direct = ctx.request?.direct?.member === 'drafter' && ctx.request.direct.document?.id && roleAllowed('drafter', access) ? ctx.request.direct : null;
     if (direct) triage = { clarify: null, tasks: [{ id: 1, member: 'drafter', task: question, mode: 'data', depth: null, speciality: null, adviser: null, direct: true }], note: null, tool: null, by: 'direct' };
-    else if (team?.ceo) {
+    // the fast path for the recurring reports (owner 2027-01-01; lib/fastPath.js): a question that names a known report type by its words
+    // alone skips the CEO's triage — the type's member gets it as its task at once, and the fast Writer model writes the answer
+    const fast = !direct && team?.ceo && team.fastPath !== false ? fastPath(question, { history, attachment: !!ctx.attachment, direct: !!ctx.request?.direct, allowed: (m) => memberAllowed(m, access), lang }) : null;
+    if (direct) { /* the legal writer's dialogue: no CEO, no fast path */ } else if (fast) {
+      triage = { clarify: null, tasks: [{ id: 1, member: fast.member, task: fast.task, type: fast.type, mode: 'data', depth: null, speciality: null, adviser: null }], note: fast.assumed ? `Fast path: the period was not said; the member's default applies (${fast.assumed[0].value}) — say it in one short line at the start.` : null, tool: fast.tool, by: 'fast', assumed: fast.assumed, reuse: false, options: null };
+      log.info?.(`[joya] #${id} fast path: ${fast.type} → ${fast.member}`);
+    } else if (team?.ceo) {
       await report('ceo', { done: [], left: [P.triage, P.tasksLeft, P.writeLeft] });
       const t0 = Date.now();
       try {
@@ -393,7 +401,7 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
     while (tasks.length && round < MAX_ROUNDS) {
       round++;
       checkHalt();
-      await report('tasks', { done: [...prog.done, ...(round === 1 && triage.by === 'ceo' ? [P.triageDone(tasks.length)] : [])], left: [P.tasksRun(tasks.map((t) => who(t.member))), ...(team?.ceo ? [P.merge] : []), P.writeLeft] });
+      await report('tasks', { done: [...prog.done, ...(round === 1 && triage.by === 'ceo' ? [P.triageDone(tasks.length)] : round === 1 && triage.by === 'fast' ? [P.fast] : [])], left: [P.tasksRun(tasks.map((t) => who(t.member))), ...(team?.ceo && triage.by !== 'fast' ? [P.merge] : []), P.writeLeft] });
       const got = await Promise.all(tasks.map((task) => runTask({ id, ctx, hub, team, sessions, planner, task, round, steps, add, log, compute, used, signal: halt.signal })));
       outcomes.push(...got);
       prog.done.push(...taskLines(got));
@@ -457,7 +465,7 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
         text = single.draft.reply || (single.document ? (l0(ctx) === 'en' ? 'The draft is ready — the links are below.' : 'הטיוטה מוכנה — הקישורים למטה.') : ''); // the legal writer's own reply: the document is in Drive, no Writer
         break;
       }
-      const wr = team?.writerFor ? team.writerFor(kept.map((o) => o.task.member)) : writer;
+      const wr = team?.writerFor ? team.writerFor(kept.map((o) => o.task.member), { fast: triage.by === 'fast' }) : writer;
       writerVersion = wr?.version ?? null;
       checkHalt();
       await report('write', { left: [P.writeLeft] });
@@ -588,6 +596,7 @@ export async function handle({ id, hub, planner, writer, sessions = null, log = 
       // what the CEO assumed (owner 2026-12-31): the chat shows them as chips the user taps to change
       ...(triage.assumed ? { assumed: triage.assumed } : {}),
       ...(triage.reuse && memory.length ? { reuse: memory.map((m) => m.item) } : {}),
+      ...(triage.by === 'fast' ? { fast: true } : {}),
       ...(autoFile ? { autoFile: true } : {}),
     };
     const version = single && team?.models ? team.models(lead.member).version ?? instructionsVersion : instructionsVersion;
@@ -652,6 +661,7 @@ export function progressWords(lang) {
   const list = (names) => names.join(', ');
   return {
     triage: en ? 'the CEO reads the request' : 'המנכ"ל קורא את הבקשה',
+    fast: en ? 'a known report: straight to the team member' : 'דוח מוכר: ישר לחבר הצוות',
     triageDone: (n) => (en ? `the CEO gave ${n} task${n === 1 ? '' : 's'}` : `המנכ"ל חילק ${n === 1 ? 'משימה אחת' : `${n} משימות`}`),
     tasksLeft: en ? "the members' tasks" : 'המשימות של חברי הצוות',
     tasksRun: (names) => (en ? `${list(names)} working` : `${list(names)} עובד/ים`),

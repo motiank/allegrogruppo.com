@@ -140,10 +140,21 @@ errors shown to a bookkeeper, no feedback anywhere). Built the same day:
    | חשבשבת (הספרים) · …"). The Writer's prompt carries `<capabilities>` (the request map's types) and the rule "before 'there is no
    way', check it and ask the CEO for that type with [[incomplete]]"; the CEO's rule 5 says the same for its tasks.
 
-Not built (needs the owner's decision): a fast path that skips the CEO for the recurring report types (it changes which model answers
-and how; the p50 of 47 s and ~$1 a request since the Fable CEO / Writer stay as they are).
+**The fast path for the recurring reports** (owner 2027-01-01: "implement the fast path for the recurring reports too"; `lib/fastPath.js`):
+a question that names a known report type by its words alone — `FAST_TYPES`: the bank reconciliation report, the three VAT reports, the
+payslip / Micpal files, who left and who is new, the daily dashboard, the weekly performance report, the card-income forecast, payments
+by method, invoices not booked / entered twice, the bookkeeper's cheque work list, the employee list, the branches' revenue, P&L, aging —
+skips the CEO's triage: the type's member gets the question as its task at once (with the type's hint and tool), and the answer is
+written on the fast Writer model (`JOYA_FAST_WRITER_MODEL`, default `JOYA_MODEL` = sonnet; the prompt is the same). Not taken when the
+question depends on the chat: a reply to the CEO's clarification (the last history role is `ceo`), a follow-up or complaint word (שוב,
+גם, בלי, תוסיף, חסר, לא ענית, "ו…" at the start…), a file attached, the legal writer's dialogue, or no period where the type needs one
+(`period: 'said'` — then the CEO asks or assumes as usual); a type with a fixed default (`'fixed'`: the payslips = last month, the
+dashboard = today…) shows the default as an assumption chip. `meta.team.by` `fast`, `meta.team.fast`, badge line "מסלול מהיר (דוח
+מוכר)"; the progress says "דוח מוכר: ישר לחבר הצוות". `JOYA_FAST_PATH=0` turns it off. The Writer's sign-off still works (the CEO runs
+the completion round). Tests: `test/test_chat_ux.mjs` (fastPath), `runner.test.js` (the fast path skips the CEO and uses the fast Writer;
+a clarification reply and the switch go through the CEO).
 
-Tests: `npm run test:runner` (58: the memory, reuse with no task, the options, the assumptions, the automatic file), `npm test`
+Tests: `npm run test:runner` (60: the memory, reuse with no task, the options, the assumptions, the automatic file), `npm test`
 (`test/test_chat_ux.mjs`: the error kinds, the memory window, the sources footer).
 
 ## The AI team (2026-12-03)

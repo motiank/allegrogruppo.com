@@ -50,6 +50,9 @@ const cfg = {
   // the CEO and the Writer run on the latest Fable (owner 2026-12-26): the CLI alias 'fable' = the newest Fable model
   ceoModel: env.JOYA_CEO_MODEL ?? 'fable',
   writerModel: env.JOYA_WRITER_MODEL ?? 'fable',
+  // the fast path for the recurring reports (owner 2027-01-01): no CEO triage, the Writer on the faster model; JOYA_FAST_PATH=0 turns it off
+  fastWriterModel: env.JOYA_FAST_WRITER_MODEL ?? env.JOYA_MODEL ?? 'sonnet',
+  fastPath: env.JOYA_FAST_PATH !== '0',
   adviceModel: env.JOYA_ADVICE_MODEL ?? 'opus',
   draftModel: env.JOYA_DRAFT_MODEL ?? env.JOYA_ADVICE_MODEL ?? 'opus',
   explainModel: env.JOYA_EXPLAIN_MODEL ?? env.JOYA_MODEL ?? 'sonnet',
@@ -99,14 +102,15 @@ const ceo = (access) => {
 // answer says what was done and what was left
 const WRITER_HARD_MS = 7 * 60_000;
 const writers = new Map();
-const writerFor = (list) => {
+const writerFor = (list, { fast = false } = {}) => {
   const w = writerPromptFor(list);
-  if (!writers.has(w.key)) {
-    const m = new TriageModel({ model: cfg.writerModel, workDir: path.join(cfg.stateDir, `write-${w.key.replace(/,/g, '+')}`), systemPrompt: w.prompt, timeoutMs: 150_000, hardTimeoutMs: WRITER_HARD_MS });
+  const key = fast ? `fast:${w.key}` : w.key;
+  if (!writers.has(key)) {
+    const m = new TriageModel({ model: fast ? cfg.fastWriterModel : cfg.writerModel, workDir: path.join(cfg.stateDir, `write-${fast ? 'fast-' : ''}${w.key.replace(/,/g, '+')}`), systemPrompt: w.prompt, timeoutMs: 150_000, hardTimeoutMs: WRITER_HARD_MS });
     m.version = w.version;
-    writers.set(w.key, m);
+    writers.set(key, m);
   }
-  return writers.get(w.key);
+  return writers.get(key);
 };
 const advisors = new Map();
 const advisor = (depth, role, speciality) => {
@@ -131,7 +135,7 @@ const adviceAllowed = (ctx) => {
 // the legal writer's document step (2026-12-05): the draft model with its thinking, one model for the first draft and the dialogue turns
 let drafterModel = null;
 const drafter = () => (drafterModel ??= new TriageModel({ model: cfg.draftModel, workDir: path.join(cfg.stateDir, 'draft-drafter'), systemPrompt: drafterSystemPrompt(), timeoutMs: DRAFT_TIMEOUT_MS, thinkingTokens: null }));
-const team = { models, ceo, writerFor, advisor, adviceAllowed, drafter, log };
+const team = { models, ceo, writerFor, advisor, adviceAllowed, drafter, log, fastPath: cfg.fastPath };
 const { planner } = models('gm');
 const writer = writerFor(['gm']);
 // the live chat sessions: a claude process (the member's planner) per chat AND team member that stays alive between its questions
@@ -182,7 +186,7 @@ async function tick() {
   }
 }
 
-log.info(`Joya HQ runner: service ${cfg.hubUrl}, model ${cfg.model} (CEO ${cfg.ceoModel}, opinions ${cfg.adviceModel} / ${cfg.explainModel}, legal drafts ${cfg.draftModel}, writer ${cfg.writerModel} ${writer.version}), team ${Object.keys(ROLES).join(', ')}, GM ${INSTRUCTIONS_VERSION}, poll ${cfg.pollMs} ms, live sessions ${cfg.liveSessions}${cfg.apiKey ? '' : ' (no JOYA_API_KEY: loopback only)'}`);
+log.info(`Joya HQ runner: service ${cfg.hubUrl}, model ${cfg.model} (CEO ${cfg.ceoModel}, opinions ${cfg.adviceModel} / ${cfg.explainModel}, legal drafts ${cfg.draftModel}, writer ${cfg.writerModel} ${writer.version}, fast path ${cfg.fastPath ? `on (writer ${cfg.fastWriterModel})` : 'off'}), team ${Object.keys(ROLES).join(', ')}, GM ${INSTRUCTIONS_VERSION}, poll ${cfg.pollMs} ms, live sessions ${cfg.liveSessions}${cfg.apiKey ? '' : ' (no JOYA_API_KEY: loopback only)'}`);
 tick();
 setInterval(tick, cfg.pollMs);
 health({ ok: true });
