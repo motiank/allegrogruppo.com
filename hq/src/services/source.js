@@ -197,15 +197,38 @@ export async function dishSales(locationId, from, to) {
     }));
 }
 
+// /shifts/raw of one location and window, rows AND meta.people, kept 20 s (the employees calc and clock_rows of one
+// request read the same window twice)
+const RAW_CACHE_MS = 20_000;
+const rawCache = new Map();
+async function rawShiftsRaw(branch, from, to) {
+  const key = `${branch}|${from}|${to}`;
+  const hit = rawCache.get(key);
+  if (hit && Date.now() - hit.at < RAW_CACHE_MS) return hit.value;
+  const months = monthsBetween(from, to);
+  const value = { rows: [], people: [] };
+  for (let i = 0; i < months.length; i += MONTHS_AT_ONCE) {
+    const part = await Promise.all(months.slice(i, i + MONTHS_AT_ONCE).map((m) => get('/shifts/raw', { from: `${m}-01`, to: monthEnd(m), branch })));
+    for (const { data, meta } of part) {
+      value.rows.push(...(data || []));
+      value.people.push(...(meta?.people || []));
+    }
+  }
+  rawCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
 /**
  * Raw clock-in/out rows of one location. id = the Allegro raw shift id; employeeId = Allegro's
  * employeeId (null when Allegro could not match the Tabit name safely — it never guesses).
+ * department (2027-01-02) = the Tabit app the person punched on: 'kitchen' | 'floor' on a branch with two apps
+ * (Raanana), 'kitchen+floor' when in both, null on a branch with one app.
  */
 export async function rawShifts(locationId, from, to) {
   const branch = String(locationId);
   let rows;
   try {
-    rows = await byMonth('/shifts/raw', branch, from, to);
+    rows = (await rawShiftsRaw(branch, from, to)).rows;
   } catch (e) {
     if (e.code !== 'NOT_LOADED') throw e;
     return []; // the Tabit table does not exist in Allegro yet: no clock rows (data quality says why)
@@ -225,8 +248,39 @@ export async function rawShifts(locationId, from, to) {
       clockOut: r.clockOut ?? null,
       roleName: cleanRole(r.role),
       roleCode: await roleCodeOf(r.role),
+      app: r.app ?? null,
+      department: r.department ?? null,
       loadedAt: r.loadedAt ?? null,
     });
+  }
+  return out;
+}
+
+/**
+ * Tabit's OWN view of the people who punched in one location and window (/shifts/raw meta.people, the months added):
+ * Map employeeName → { name, employeeId, department, tabitHours (the report's month total — a day punched twice is
+ * counted TWICE by Tabit, a day with exits only as 0), split, issues: { overlap, noEntry, noExit }, overlapDates,
+ * noEntryDates, noExitDates }. Owner 2027-01-02: the chat's 108.19 h against Tabit's 131.20 h for the same person —
+ * the answer must show both and say where the difference comes from.
+ */
+export async function clockPeople(locationId, from, to) {
+  let people;
+  try {
+    people = (await rawShiftsRaw(String(locationId), from, to)).people;
+  } catch (e) {
+    if (e.code !== 'NOT_LOADED') throw e;
+    return new Map();
+  }
+  const out = new Map();
+  for (const p of people) {
+    const cur = out.get(p.name) || { name: p.name, employeeId: p.employeeId != null ? String(p.employeeId) : null, department: null, tabitHours: null, split: {}, issues: { overlap: 0, noEntry: 0, noExit: 0 }, overlapDates: [], noEntryDates: [], noExitDates: [] };
+    const deps = new Set([...(cur.department ? cur.department.split('+') : []), ...(p.department ? p.department.split('+') : [])]);
+    cur.department = deps.size ? [...deps].sort().join('+') : null;
+    if (p.hours != null) cur.tabitHours = Math.round(((cur.tabitHours || 0) + p.hours) * 100) / 100;
+    for (const [k, v] of Object.entries(p.split || {})) cur.split[k] = Math.round(((cur.split[k] || 0) + v) * 100) / 100;
+    for (const k of ['overlap', 'noEntry', 'noExit']) cur.issues[k] += p.issues?.[k] || 0;
+    for (const k of ['overlapDates', 'noEntryDates', 'noExitDates']) cur[k] = [...new Set([...cur[k], ...(p[k] || [])])].sort();
+    out.set(p.name, cur);
   }
   return out;
 }

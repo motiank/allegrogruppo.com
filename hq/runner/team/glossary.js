@@ -15,6 +15,8 @@ export const GLOSSARY = [
   'שבוע = Sunday to Saturday, always. "השבוע" = Sunday to today; "שבוע שעבר" = the previous Sunday–Saturday.',
   'סניף = a restaurant (branch); חברה = a company with several restaurants and its own books. A closed restaurant (הרצליה, closed 2025-06-21) still belongs to its company\'s reports for the months it was open.',
   'הקפה = sales on account (charged later), not cash. טיפים / שירות = tips, never income.',
+  'מטבח / אולם (a department, e.g. "העובדים במטבח ברעננה") = the Tabit clock the person punches on (Raanana has a kitchen clock and a floor clock: department kitchen / floor in the clock data), NOT the role words. בלת"מ = a punch with no planned role — it says nothing about the department. A person who punched on the kitchen clock is a kitchen employee, in the employees list or not.',
+  'שעות לפי תעריף = the hours at 100% / 125% / 150% of the payroll calculation (hoursByRate in payroll_files); 150% includes Saturday and holiday hours (rest150), which do not count toward the 45-hour 150% limit (owner 2027-01-02). Two hour totals exist for a person: ours (every punched pair once) and Tabit\'s own (a day punched twice counted twice, a day with exits only = 0) — show both when they differ.',
 ];
 
 export const glossaryBlock = () => ['<glossary>', ...GLOSSARY.map((l) => `- ${l}`), '</glossary>'].join('\n');

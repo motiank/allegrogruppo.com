@@ -45,6 +45,16 @@ export const plan = `- "Why do we need N <role> on <day> <shift>?" in a STAFFING
   employees with from / to (only the people with clock times in the period, each with hours per role). "New
   employees" / "עובדים חדשים" / "who has no 101" / "טופס 101" → employees with from / to (no period named → the
   current month up to today). For labor cost in money over a period use labor_summary instead.
+- THE DEPARTMENT (owner 2027-01-02: a kitchen employee was left out of "the kitchen" because his punches had no role):
+  "במטבח", "עובדי המטבח", "the kitchen", "טבחים" as a group → employees with from / to and department "kitchen";
+  "באולם", "the floor", "מלצרים" as a group → department "floor". The department is the Tabit clock the person
+  punched on (Raanana has a kitchen clock and a floor clock), NOT the role words — never pick kitchen people by
+  role names, and never leave out a person whose punches say בלת"מ (= no planned role). Everyone with department
+  "kitchen" is in, linked to an employee record or not (unlinkedClockNames carry the department too). For "the shifts
+  of the kitchen" → clock_rows with department "kitchen".
+- "שעות לפי תעריף" / "hours at 100 / 125 / 150%" / "שעות נוספות" of the employees of a month → payroll_files (its
+  employees carry hoursByRate and byRole for everyone, paid or not) PLUS employees with from / to (the names, the
+  numbers, the department, the clock hours); both in one round.
 - MANPOWER CHANGES (owner 2026-12-03): "מי עזב", "עובדים שעזבו", "מי חדש ומי עזב", "שינויים בכוח אדם", "תנועת עובדים",
   "who left", "leavers and joiners", "staff / manpower changes", "worked in <month A> and not in <month B>" →
   staff_changes with month = the LATER month ("YYYY-MM"; "last month" / no month named = leave month out: the last full
@@ -101,7 +111,16 @@ export const write = `- A week forecast (staffing_forecast_week): one line per d
   no number → "—"; numberBy "name" → the number with "?" after it and one line that it was matched by the name only; never
   write "לא הופיע ברשימה" when the row has a number). Up to 150 rows (a person with 2–3 roles: one row per role); more → the count, byRole and the people
   with the most hours, and say how many are not shown. With a period, name the
-  unlinkedClockNames (clock times Allegro could not link to an employee) and their hours.
+  unlinkedClockNames (clock times Allegro could not link to an employee) and their hours — in the SAME table when the
+  question is about the people of a department or "who worked" (a row with "(לא ברשימת העובדים)" after the name and "—"
+  for the number), not in a side note. THE DEPARTMENT (department: kitchen / floor) is the Tabit clock the person punched
+  on — a person with department "kitchen" is a kitchen employee, whatever the role words say (בלת"מ = a punch with no
+  planned role, not a role); never write "not sure if kitchen" about such a person, and never judge the department by roles.
+  TWO HOUR FIGURES (owner 2027-01-02: "108.19 vs 131.20"): hoursWorked = every punched pair once (ours); tabitHours =
+  Tabit's own month total, which counts a day punched twice (overlapDates) TWICE and a day with exits only (noEntryDates)
+  as 0. When a person's two figures differ, give ours in the table and, under it, one line per such person: Tabit's
+  figure and the days that make the difference ("בטאביט 131.20: 22.12 ו-31.12 נספרו פעמיים; 25.12 ו-30.12 בלי כניסה").
+  Never call either figure wrong and never pick the bigger one silently.
   A NEW EMPLOYEE (עובד חדש) is, by the owner's rule: worked in the period AND has no employee number in Micpal,
   which means the person has not handed in form 101 yet (newEmployee / newEmployees). Never call someone new by
   their start date or by the date they were added; someone with a Micpal number is not new, and an employee
@@ -128,11 +147,16 @@ export const write = `- A week forecast (staffing_forecast_week): one line per d
   Shifts page does and is NOT saved in the admin, the employees in the file (totals.employees), with a number
   (totals.exportable) and without (totals.withoutNumber), the gross and net totals (totals.gross, totals.net, ₪);
   (2) the SHIFT ISSUES table — always, even when empty ("אין משמרות חסרות"): columns עובד, תאריך, תפקיד, כניסה, יציאה,
-  חסר (missing: entry = כניסה, exit = יציאה), one row per shiftIssues entry, then hourCapWarnings (name, label, from →
-  to) and exceptions (name, issue) as short lines; (3) the employees not exportable (notExportable: name + the reasons in
+  חסר (missing: entry = כניסה, exit = יציאה), one row per shiftIssues entry, then hourCapWarnings and exceptions (name,
+  issue) as short lines. hourCapWarnings are a CHECK, not a cut: "X: 48.9 שעות 150% אמיתיות מעל המגבלה של 45 (בלי 29.4
+  שעות שבת/חג) — לבדיקה, השעות לא שונו"; never write that the calculation limited or cut the hours (only the export of a
+  מוגבל שעות employee is cut); (3) the employees not exportable (notExportable: name + the reasons in
   words — no_number = אין מספר עובד במיכפל, no_wage = אין שכר מוגדר, contractor = קבלן, incomplete = משמרות לא הושלמו)
   and newEmployees (new in Tabit, not in the admin yet); (4) a line that the Micpal file holds only the employees with
   a number and the payslip file has the others on its second sheet, and that advances or values typed by hand on the
-  page are not in this build. An error entry (built false, error) → one line per restaurant with the reason.
+  page are not in this build. HOURS BY RATE: every employee row carries hoursByRate { h100, h125, h150, rest150, total,
+  breaks } and byRole — when the user asks for the hours by rate ("שעות לפי תעריף", 100/125/150), give a table with
+  columns עובד, מס' עובד, 100%, 125%, 150% (מזה שבת/חג = rest150), סה"כ, with a total row; never say the split "did not
+  come back" when hoursByRate is there. An error entry (built false, error) → one line per restaurant with the reason.
   A month with no Tabit Shift report (built false, error "no Tabit Shift report") → say the month has no Tabit data yet and
   that the payroll is checked and saved on the admin's Shifts page.`;

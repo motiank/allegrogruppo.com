@@ -654,6 +654,15 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   undo on delete, 👍/👎 feedback + a sources footer + a capability check before "there is no way", and (same day, owner) the fast
   path: a known recurring report skips the CEO and is written on the faster model (`hq/lib/fastPath.js`). `hq/CLAUDE.md` → "The
   chat-experience review". No admin change. Deploy: pull, hq build, `joya-hq` + `joya-runner` restarted.
+- **The department from the Tabit clock + the 150% limit without Saturday / holiday** (2027-01-02, owner, about a chat answer on the
+  kitchen employees of Raanana: a kitchen employee was missing and one employee's hours were "108.19 vs 131.20"): Raanana's two Tabit
+  apps are its departments (`shared/restaurants.json` `tabit_shift_departments`: 4212 kitchen, 1198 floor) — `/shifts/raw` rows carry
+  `app` + `department`, `meta.people` carries Tabit's own month total and its error days (a day punched twice is counted twice by
+  Tabit, a day with exits only as 0; `tabit_shifts` keeps every pair once — that is the whole 108.19 / 131.20 difference);
+  `/payroll/build` employees carry `hoursByRate` + `byRole`. Payroll: `payroll_data[role].rest150` = the שבת/חג part of the 150% band;
+  the 45-hour 150% limit (warning + the מוגבל שעות cut in `shared/wage.js`) counts the real overtime only; the pay is unchanged
+  (`payroll_calc_rules.md` 2.8). Details `hq/CLAUDE.md`. Tests `node scripts/test_tabit_shift.js scripts/test_payroll_tabit.js
+  scripts/test_wage_caps.js`. Deploy: pull, root build (back up `dist/`), `allegro-admin`, `joya-hq` + `joya-runner`.
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

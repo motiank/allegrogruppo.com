@@ -1396,6 +1396,20 @@ const tlushTotals = (t) => {
   return { gross: Math.round(gross * 100) / 100, net: Math.round(net * 100) / 100 };
 };
 
+const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
+// The hours of an extracted employee by rate, every role added (Tabit's buckets after the break rule; every hour worked,
+// before the מוגבל שעות cap): { h100, h125, h150, rest150 (the Saturday / holiday part of h150), total, breaks }.
+const hoursByRate = (emp) => {
+  const sum = { h100: 0, h125: 0, h150: 0, rest150: 0 };
+  for (const p of Object.values(emp?.payroll_data || {})) {
+    sum.h100 += Number(p?.hours?.[0]) || 0;
+    sum.h125 += Number(p?.hours?.[1]) || 0;
+    sum.h150 += Number(p?.hours?.[2]) || 0;
+    sum.rest150 += Math.min(Number(p?.rest150) || 0, Number(p?.hours?.[2]) || 0);
+  }
+  return { h100: r2(sum.h100), h125: r2(sum.h125), h150: r2(sum.h150), rest150: r2(sum.rest150), total: r2(sum.h100 + sum.h125 + sum.h150), breaks: r2(emp?.breaks) };
+};
+
 /** A built month as JSON for the Local API: one row per employee (no components), the totals, the issue lists. */
 export function builtPayrollSummary(build) {
   const employees = build.classified.map((c) => {
@@ -1409,6 +1423,16 @@ export function builtPayrollSummary(build) {
       gross: t.gross,
       net: t.net,
       hours: Math.round((Number(c.row?.totalHours ?? c.row?.hours) || 0) * 100) / 100 || undefined,
+      // owner 2027-01-02 ("the Micpal number and the hours by rate"): the hours at 100 / 125 / 150% of every employee,
+      // whether paid or not, and per role
+      hoursByRate: hoursByRate(c.emp),
+      byRole: Object.entries(c.emp?.payroll_data || {}).map(([role, p]) => ({
+        role,
+        h100: r2(p?.hours?.[0]),
+        h125: r2(p?.hours?.[1]),
+        h150: r2(p?.hours?.[2]),
+        rest150: r2(Math.min(Number(p?.rest150) || 0, Number(p?.hours?.[2]) || 0)),
+      })),
     };
   });
   const withTlush = employees.filter((e) => e.components > 0);

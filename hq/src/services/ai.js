@@ -29,7 +29,7 @@ import { upsertDriveDoc, readDriveDocText, exportDriveDoc } from './docs.js';
 import * as payments from './payments.js';
 import * as fixedSheets from './fixedSheets.js';
 import * as source from './source.js';
-import { attendanceReport, clockRows } from './attendance.js';
+import { attendanceReport, clockRows, inDepartment } from './attendance.js';
 import { recentSameWeekday } from './demand.js';
 import { addDays } from '../lib/recommend.js';
 import { listRoles, listShifts, listLocations } from './master.js';
@@ -109,7 +109,10 @@ async function payrollFiles(access, p) {
         tabitReportLoadedAt: b.fetchedAt ?? null,
         payrollSoft: b.payrollSoft,
         totals: b.totals,
-        employees: (b.employees || []).map((e) => ({ name: e.name, employeeNumber: e.employeeNumber, exportable: e.exportable, reasons: e.reasons, gross: e.gross, net: e.net })),
+        // owner 2027-01-02 ("the hours by rate"): every employee's hours at 100 / 125 / 150% after the break rule, paid or not
+        employees: (b.employees || []).map((e) => ({ name: e.name, employeeNumber: e.employeeNumber, exportable: e.exportable, reasons: e.reasons, gross: e.gross, net: e.net, hours: e.hours ?? null, hoursByRate: e.hoursByRate ?? null, byRole: e.byRole ?? [] })),
+        hoursNote:
+          'hoursByRate = the hours of the payroll calculation (Tabit\'s own 100 / 125 / 150% buckets, after the break rule), for every employee, paid or not; rest150 = the Saturday / holiday part of h150. hourCapWarnings are a CHECK only — no hour was changed: from = the hours that count (150%: the real overtime, without Saturday / holiday = excluded), to = the limit; only a מוגבל שעות employee is cut in the export',
         shiftIssues: (issues.shifts || []).map((i) => ({ employee: i.employee, date: i.date, role: i.role, entry: i.entry || null, exit: i.exit || null, missing: i.missing })),
         exceptions: issues.exceptions || [],
         hourCapWarnings: issues.hourCaps || [],
@@ -276,14 +279,22 @@ async function employeeList(access, p) {
   const want = p.active === 'all' ? null : p.active === false || p.active === 'false' ? false : true;
   const text = p.q ? String(p.q).trim().toLowerCase() : null;
   const role = p.role ? String(p.role).trim() : null;
+  // department (owner 2027-01-02): 'kitchen' | 'floor' = the Tabit clock app the person punched on (Raanana has one per
+  // department) — NOT the role word; needs a period (it comes from the clock rows)
+  const department = p.department ? String(p.department).trim().toLowerCase() : null;
+  if (department && !['kitchen', 'floor'].includes(department)) throw err('BAD_REQUEST', 'department must be "kitchen" or "floor"');
   // with a period: the clock times (Tabit via Allegro /shifts/raw, linked to the employee by Allegro) per person
   const period = p.from && p.to ? range(p) : null;
+  if (department && !period) throw err('BAD_REQUEST', 'department needs from / to (it comes from the clock rows of the period)');
   const worked = new Map();
   const unlinked = new Map();
+  const tabit = new Map(); // Tabit's own month totals per clock name
   let missingClockOut = 0;
   if (period) {
     for (const loc of ids) {
+      for (const [name, t] of await source.clockPeople(loc, ...period)) tabit.set(name, t);
       for (const r of await source.rawShifts(loc, ...period)) {
+        if (!inDepartment(r.department, department)) continue;
         if (!r.clockIn || !r.clockOut) {
           missingClockOut++;
           continue;
@@ -291,13 +302,13 @@ async function employeeList(access, p) {
         const h = (Date.parse(r.clockOut.replace(' ', 'T')) - Date.parse(r.clockIn.replace(' ', 'T'))) / 3.6e6;
         if (!(h > 0)) continue;
         if (r.employeeId == null) {
-          const u = unlinked.get(r.employeeName) || { name: r.employeeName, hours: 0, days: new Set() };
+          const u = unlinked.get(r.employeeName) || { name: r.employeeName, department: r.department, hours: 0, days: new Set() };
           u.hours += h;
           u.days.add(r.date);
           unlinked.set(r.employeeName, u);
           continue;
         }
-        const w = worked.get(String(r.employeeId)) || { hours: 0, days: new Set(), byRole: new Map() };
+        const w = worked.get(String(r.employeeId)) || { hours: 0, days: new Set(), byRole: new Map(), department: r.department, clockName: r.employeeName };
         w.hours += h;
         w.days.add(r.date);
         const role = r.roleName || '—';
@@ -306,7 +317,7 @@ async function employeeList(access, p) {
       }
     }
   }
-  const workedOnly = period && p.workedOnly !== false;
+  const workedOnly = period && (p.workedOnly !== false || department);
   const rows = (await source.employees(ids)).filter(
     (e) =>
       (!workedOnly || worked.has(String(e.id))) &&
@@ -314,6 +325,11 @@ async function employeeList(access, p) {
       (!text || String(e.name || '').toLowerCase().includes(text)) &&
       (!role || e.roles.some((r) => r.role.includes(role)) || e.roleNames.some((r) => r.includes(role))),
   );
+  // Tabit's own total and error days of a person (by the clock name): shown next to our hours so the two can be compared
+  const tabitOf = (name) => {
+    const t = name ? tabit.get(name) : null;
+    return t ? { tabitHours: t.tabitHours, overlapDates: t.overlapDates, noEntryDates: t.noEntryDates, noExitDates: t.noExitDates } : {};
+  };
   const max = Math.min(Math.max(Number(p.limit) || 150, 1), 300);
   // owner's rule (2026-10-29): a new employee = worked in the period and has no employee number in the payroll software
   // (Micpal) = has not handed in form 101 yet. A location where no one has a number is not linked (e.g. no ID numbers in
@@ -344,7 +360,7 @@ async function employeeList(access, p) {
     source: 'Allegro employees (/employees); wages as set in the admin Employees page',
     note: 'wage = the hourly rate for hourly_* types, a monthly amount for global_* (then hourlyRate is null); hourly_min_* = the minimum wage; *_net = the wage is net. Gross wages, not the employer cost. employeeNumber = the number in the payroll software (payrollSoftware: מיכפל / שקלולית) — show it in every list; numberBy "name" = linked by the name only (a guess); null = no number yet (no form 101)',
     withNumber: rows.filter((e) => hasNumber(e)).length,
-    filter: { active: want == null ? 'all' : want, q: p.q || null, role },
+    filter: { active: want == null ? 'all' : want, q: p.q || null, role, department },
     count: rows.length,
     shown: Math.min(rows.length, max),
     byRole: [...byRole.values()]
@@ -364,14 +380,16 @@ async function employeeList(access, p) {
       numberBy: numberRow(e).numberBy,
       payrollSoftware: software.get(e.locationId) || 'מיכפל',
       hasPayrollNumber: hasNumber(e),
-      ...(period ? { ...workedOut(worked.get(String(e.id)), e), newEmployee: isNew(e) } : {}),
+      ...(period ? { ...workedOut(worked.get(String(e.id)), e), department: worked.get(String(e.id))?.department ?? null, ...tabitOf(worked.get(String(e.id))?.clockName), newEmployee: isNew(e) } : {}),
     })),
     ...(period
       ? {
           period: { from: period[0], to: period[1] },
           workedOnly: !!workedOnly,
           clockSource: 'Tabit clock times via Allegro (/shifts/raw), linked to the employee by Allegro (clock id → phone → name); raw clock hours, before the payroll rules',
-          unlinkedClockNames: [...unlinked.values()].map((u) => ({ name: u.name, hours: Math.round(u.hours * 100) / 100, days: u.days.size })),
+          departmentRule:
+            "department = the Tabit clock app the person punched on ('kitchen' / 'floor' where the branch has one app per department — Raanana; null elsewhere), NOT the role word: a person with department 'kitchen' IS a kitchen employee even when every punch is בלת\"מ (a punch with no planned role). hoursWorked = every punched pair once; tabitHours = Tabit's own month total, which counts a day punched twice (overlapDates) TWICE and a day with exits only (noEntryDates) as 0 — when the two differ, show both and name those days; neither is 'wrong'",
+          unlinkedClockNames: [...unlinked.values()].map((u) => ({ name: u.name, department: u.department, hours: Math.round(u.hours * 100) / 100, days: u.days.size, ...tabitOf(u.name) })),
           missingClockOut,
           // a clock name with no employee record has no number either → new too
           newEmployees: {
@@ -605,12 +623,12 @@ export const CALCS = {
     },
   },
   clock_rows: {
-    params: '{ locationIds?, from, to, q?: "part of a name", role?: "role name, e.g. מלצר", shift?: "morning" | "evening" }',
+    params: '{ locationIds?, from, to, q?: "part of a name", role?: "role name, e.g. מלצר", shift?: "morning" | "evening", department?: "kitchen" | "floor" }',
     about:
-      'the shifts themselves from the Tabit Shift clock report: one row per entry and exit (date, weekday, name, role, morning / evening, clock in, clock out, hours, open = a time is missing), up to 400 rows, plus a line per person (days, hours). For "the shifts of <person>" or "who worked on <date> (evening)"',
+      'the shifts themselves from the Tabit Shift clock report: one row per entry and exit (date, weekday, name, role, department, morning / evening, clock in, clock out, hours, open = a time is missing), up to 400 rows, plus a line per person (days, hours, and Tabit\'s own total tabitHours with its error days). department = the Tabit clock the person punched on (kitchen / floor in Raanana), not the role word. For "the shifts of <person>" or "who worked on <date> (evening)"',
     run: async (a, p) => {
       const names = new Map((await listLocations(a)).map((l) => [String(l.id), l.name]));
-      return clockRows(locs(a, p), ...range(p), { q: p.q, role: p.role, shift: p.shift }, names);
+      return clockRows(locs(a, p), ...range(p), { q: p.q, role: p.role, shift: p.shift, department: p.department }, names);
     },
   },
   attendance_report: {
@@ -653,9 +671,9 @@ export const CALCS = {
   shortages: { params: '{ locationIds?, days? }', about: 'reported shortages', run: async (a, p) => ({ source: 'joya_shortages', shortages: await repl.listShortages(a, { locationIds: locs(a, p), days: p.days || 30 }) }) },
   data_quality: { params: '{ locationIds? }', about: 'missing, stale and unmapped data per location', run: (a, p) => quality.report(a, locs(a, p)) },
   employees: {
-    params: '{ locationIds?, q?: "part of a name", role?: "role name, e.g. מלצר", active?: true | false | "all" (default true), from?, to?, workedOnly?: true (default with a period) | false, limit? }',
+    params: '{ locationIds?, q?: "part of a name", role?: "role name, e.g. מלצר", active?: true | false | "all" (default true), from?, to?, workedOnly?: true (default with a period) | false, department?: "kitchen" | "floor" (with a period), limit? }',
     about:
-      'the employees from Allegro: name, employee number in the payroll software (employeeNumber, מיכפל / שקלולית — always shown), location, roles, wage type and wage (hourly rate, or a monthly amount for a global wage), the hourly rate per role, contractor, active; with a count and the average hourly rate per role. With from/to: only the people who worked in the period (workedOnly), each with hours and days worked and the hours per role from the Tabit clock times, plus clock names not linked to an employee, and newEmployees (worked in the period with no Micpal employee number = no form 101 yet). Users with payroll access only',
+      'the employees from Allegro: name, employee number in the payroll software (employeeNumber, מיכפל / שקלולית — always shown), location, roles, wage type and wage (hourly rate, or a monthly amount for a global wage), the hourly rate per role, contractor, active; with a count and the average hourly rate per role. With from/to: only the people who worked in the period (workedOnly), each with hours and days worked, the hours per role from the Tabit clock times, the department (the Tabit clock app: kitchen / floor in Raanana) and Tabit\'s own total (tabitHours) with its error days, plus clock names not linked to an employee (with the same), and newEmployees (worked in the period with no Micpal employee number = no form 101 yet). department = "kitchen" keeps the people who punched on the kitchen clock, linked or not — the way to list "the kitchen employees of Raanana". Users with payroll access only',
     run: (a, p) => employeeList(a, p),
   },
   staff_changes: {

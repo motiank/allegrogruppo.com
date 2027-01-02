@@ -6,6 +6,7 @@ import { addTransferEvents, listBankEvents, isTransferLine } from "./bankEvents.
 import { partyOfDetails, PAYEE_SOURCE_BANK_FILE } from "./bankFileNames.js";
 import { normalizeRoles, effectiveHourlyRate } from "../../../shared/wage.js";
 import { norm, nameKey } from "../uploads/workbook.js";
+import { reportPeople } from "../uploads/tabitShift.js";
 import { tabitMonthPayroll, savedPayrollFile, buildMonthPayroll, builtPayrollSummary, builtPayrollFile } from "./payroll.js";
 import { parseFiles, recognizeUploads, importUploads } from "./files.js";
 import { dataFreshness } from "./dataFreshness.js";
@@ -360,6 +361,62 @@ const phoneKey = (p) => {
   return d.length >= 9 ? d.slice(-9) : "";
 };
 const exactName = (s) => norm(s).replace(/^\*+\s*/, "");
+
+// The department of a Tabit app: shared/restaurants.json `tabit_shift_departments` { "<app id>": "kitchen" | "floor" }
+// on a branch with two apps (Raanana: 4212 = the kitchen's clock, 1198 = the floor's). One app → null (the whole branch).
+const TABIT_DEPARTMENTS = new Map();
+for (const g of RESTAURANTS.restaurants || [])
+  for (const b of g.branches || [])
+    for (const [app, dep] of Object.entries(b.tabit_shift_departments || {})) TABIT_DEPARTMENTS.set(`${b.id}|${app}`, dep);
+
+// The people of the stored Tabit reports of these branch-months (tabit_shift_reports, one row per app):
+// Map "rest|month|name" → { branch, month, name, app, apps, department, hours, days, shifts, split, issues, *Dates }.
+// A person in two apps (kitchen and floor) gets both: department "kitchen+floor", the totals added. Owner 2027-01-02:
+// the chat left a kitchen employee out of "the kitchen" because he punched without a role — the app says the department.
+async function tabitReportPeople(list) {
+  const keys = [...new Set(list.map((x) => `${x.rest}|${x.month}`))];
+  const out = new Map();
+  if (!keys.length) return out;
+  const params = {};
+  const where = keys
+    .map((k, i) => {
+      const [rest, month] = k.split("|");
+      params[`r${i}`] = rest;
+      params[`m${i}`] = month;
+      return `(rest = :r${i} AND month = :m${i})`;
+    })
+    .join(" OR ");
+  const [reports] = await executeSql(`SELECT rest, month, app_id, report FROM tabit_shift_reports WHERE ${where}`, params).catch((e) =>
+    e.code === "ER_NO_SUCH_TABLE" ? [[]] : Promise.reject(e),
+  );
+  for (const r of reports || []) {
+    let parsed;
+    try {
+      parsed = JSON.parse(r.report);
+    } catch {
+      continue;
+    }
+    const department = TABIT_DEPARTMENTS.get(`${r.rest}|${r.app_id}`) ?? null;
+    for (const p of reportPeople(parsed, r.app_id, r.month)) {
+      const key = `${r.rest}|${r.month}|${p.name}`;
+      const cur = out.get(key);
+      if (!cur) {
+        out.set(key, { branch: r.rest, month: r.month, ...p, apps: [p.app], department });
+        continue;
+      }
+      // the same person in the branch's other app
+      cur.apps.push(p.app);
+      cur.department = [cur.department, department].filter(Boolean).join("+") || null;
+      cur.hours = cur.hours == null && p.hours == null ? null : (cur.hours || 0) + (p.hours || 0);
+      cur.days = (cur.days || 0) + (p.days || 0);
+      cur.shifts = cur.shifts == null && p.shifts == null ? null : (cur.shifts || 0) + (p.shifts || 0);
+      for (const [k, v] of Object.entries(p.split)) cur.split[k] = Math.round(((cur.split[k] || 0) + v) * 100) / 100;
+      for (const k of ["overlap", "noEntry", "noExit"]) cur.issues[k] += p.issues[k];
+      for (const k of ["overlapDates", "noEntryDates", "noExitDates"]) cur[k] = [...new Set([...cur[k], ...p[k]])].sort();
+    }
+  }
+  return out;
+}
 
 // tabit_shifts holds only the name Tabit writes and the clock id. Resolve
 // each (branch, name, clock id) to employees.employee_id, most reliable first:
@@ -1204,8 +1261,12 @@ const Router = () => {
       params,
     );
     const resolve = await employeeResolver(branchIds);
+    // the Tabit app each person punched on that month (= the department where a branch has a kitchen app and a
+    // floor app) and Tabit's own totals, from the stored reports of these branch-months
+    const people = await tabitReportPeople(rows.map((r) => ({ rest: r.rest, month: r.month })));
     let data = rows.map((r) => {
       const who = resolve(r.rest, r.employee_name, r.clock_id);
+      const p = people.get(`${r.rest}|${r.month}|${r.employee_name}`);
       return {
         id: r.id,
         branch: r.rest,
@@ -1217,6 +1278,8 @@ const Router = () => {
         employeeName: r.employee_name,
         clockId: r.clock_id,
         role: r.role,
+        app: p ? p.app : null,
+        department: p ? p.department : null,
         clockIn: r.clock_in,
         clockOut: r.clock_out,
         hours: hoursBetween(r.clock_in, r.clock_out),
@@ -1226,6 +1289,7 @@ const Router = () => {
       };
     });
     if (employeeId) data = data.filter((d) => d.employeeId === employeeId);
+    const seen = new Set(data.map((d) => `${d.branch}|${d.month}|${d.employeeName}`));
     return {
       data,
       meta: {
@@ -1235,6 +1299,12 @@ const Router = () => {
         asOf,
         unmatched: data.filter((d) => !d.employeeId).length,
         missingClockOut: data.filter((d) => d.clockIn && !d.clockOut).length,
+        // one entry per person and month in the data: the Tabit app(s) and department, and Tabit's own month total
+        // (hours) with its error days — a day punched twice (overlapDates) is counted TWICE by Tabit, a day with exits
+        // only (noEntryDates) as 0; the rows above keep every punched pair once
+        people: [...people.entries()]
+          .filter(([k]) => seen.has(k))
+          .map(([, p]) => ({ ...p, employeeId: resolve(p.branch, p.name, null).employeeId })),
       },
     };
   });

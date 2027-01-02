@@ -1,7 +1,7 @@
 // Attendance as it should be counted: the raw clock rows from Allegro (/shifts/raw, the Tabit
 // detailed report) with the managers' documented corrections on top. The raw row is never changed.
 import { q, ymdhms, inList } from '../db.js';
-import { rawShifts, workPlan } from './source.js';
+import { rawShifts, workPlan, clockPeople } from './source.js';
 import { addDays } from '../lib/recommend.js';
 
 const hoursOf = (clockIn, clockOut) =>
@@ -46,6 +46,8 @@ export async function effectiveAttendance(locationIds, from, to) {
       rawClockOut: r.clockOut,
       roleCode: r.roleCode,
       roleName: r.roleName,
+      app: r.app ?? null,
+      department: r.department ?? null,
       loadedAt: r.loadedAt,
       hours: hoursOf(clockIn, clockOut),
       corrected: !!c,
@@ -194,28 +196,38 @@ function shiftsOf(clockIn, clockOut, date, split = '17:00') {
   return out.length ? out : [clockIn.slice(11, 16) < split ? 'morning' : 'evening'];
 }
 
+/** Does a row's department fit the asked one? 'kitchen' fits 'kitchen' and 'kitchen+floor'; a row with none never fits. */
+export const inDepartment = (dep, asked) => !asked || (!!dep && String(dep).split('+').includes(asked));
+
 /**
  * Every clock row (entry and exit) of the Tabit Shift report, with the managers' corrections: per person or for a
- * date / shift. q = part of the name; shift = morning | evening; role = part of the role name.
+ * date / shift. q = part of the name; shift = morning | evening; role = part of the role name; department = 'kitchen' |
+ * 'floor' (the Tabit app the person punched on — Raanana has one per department; owner 2027-01-02).
+ * Every person also carries Tabit's own month total (tabitHours) and its error days, so an answer can show both figures.
  */
-export async function clockRows(locationIds, from, to, { q = null, employeeId = null, role = null, shift = null } = {}, names = new Map()) {
+export async function clockRows(locationIds, from, to, { q = null, employeeId = null, role = null, shift = null, department = null } = {}, names = new Map()) {
   const text = q ? personName(q) : null;
   const all = [];
+  const tabit = new Map();
   for (const loc of locationIds) {
+    const location = names.get(String(loc)) ?? String(loc);
+    for (const [name, p] of await clockPeople(loc, from, to)) tabit.set(`${location}|${personName(name)}`, p);
     for (const a of await effectiveAttendance([loc], from, to)) {
       if (a.excluded) continue;
       if (employeeId != null && String(a.employeeId) !== String(employeeId)) continue;
       if (text && !personName(a.employeeName).includes(text)) continue;
       if (role && !String(a.roleName || '').includes(role)) continue;
+      if (!inDepartment(a.department, department)) continue;
       const shifts = shiftsOf(a.clockIn, a.clockOut, a.date);
       if (shift && !shifts.includes(shift)) continue;
       all.push({
-        location: names.get(String(loc)) ?? String(loc),
+        location,
         date: a.date,
         weekday: WEEKDAYS[new Date(`${a.date}T12:00:00Z`).getUTCDay()],
         name: personName(a.employeeName),
         linked: a.employeeId != null,
         role: a.roleName,
+        department: a.department,
         shift: shifts.join('+') || null,
         clockIn: a.clockIn ? a.clockIn.slice(11, 16) : null,
         clockOut: a.clockOut ? (a.clockOut.slice(0, 10) > a.date ? `${a.clockOut.slice(11, 16)} (+1)` : a.clockOut.slice(11, 16)) : null,
@@ -229,7 +241,7 @@ export async function clockRows(locationIds, from, to, { q = null, employeeId = 
   const people = new Map();
   for (const r of all) {
     const k = `${r.location}|${r.name}`;
-    const p = people.get(k) || { location: r.location, name: r.name, rows: 0, days: new Set(), hours: 0, open: 0 };
+    const p = people.get(k) || { location: r.location, name: r.name, department: r.department, rows: 0, days: new Set(), hours: 0, open: 0 };
     p.rows++;
     p.days.add(r.date);
     p.hours += r.hours || 0;
@@ -239,11 +251,24 @@ export async function clockRows(locationIds, from, to, { q = null, employeeId = 
   return {
     source: "Tabit Shift clock report (Allegro /shifts/raw), with the managers' corrections; raw clock hours, before the payroll rules",
     period: { from, to },
-    filter: { q, role, shift },
+    filter: { q, role, shift, department },
     shiftRule: 'morning = before 17:00, evening = from 17:00 (and the night); a row counts in a shift with 1 hour or more in it',
+    departmentRule: "department = the Tabit clock app the person punched on (Raanana: kitchen / floor), not the role word; בלת\"מ = a punch with no planned role. hours = every punched pair once; tabitHours = Tabit's own month total, which counts a day punched twice (overlapDates) TWICE and a day with exits only (noEntryDates) as 0 — when they differ, show both and name those days",
     count: all.length,
     shown: Math.min(all.length, MAX_ROWS),
-    people: [...people.values()].map((p) => ({ location: p.location, name: p.name, rows: p.rows, days: p.days.size, hours: Math.round(p.hours * 100) / 100, openRows: p.open })),
+    people: [...people.values()].map((p) => {
+      const t = tabit.get(`${p.location}|${p.name}`);
+      return {
+        location: p.location,
+        name: p.name,
+        department: p.department,
+        rows: p.rows,
+        days: p.days.size,
+        hours: Math.round(p.hours * 100) / 100,
+        openRows: p.open,
+        ...(t ? { tabitHours: t.tabitHours, tabitSplit: t.split, overlapDates: t.overlapDates, noEntryDates: t.noEntryDates, noExitDates: t.noExitDates } : {}),
+      };
+    }),
     rows: all.slice(0, MAX_ROWS),
   };
 }

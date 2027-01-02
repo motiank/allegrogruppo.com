@@ -127,6 +127,23 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   and the CEO / Writer continue it. `runner/README.md` → "The chat-experience review". Tests `npm test`
   (`test_chat_ux.mjs`), `npm run test:runner` (60). Deployed 2027-01-01 (`0737553` + the fast path: pull, hq build, `joya-hq` +
   `joya-runner` restarted; live: "דוח מע"מ" → a clarification with 4 option chips in 14 s).
+- **The department from the Tabit clock, Tabit's own totals next to ours, hours by rate** (2027-01-02, owner, about chat #624 "כל
+  העובדים שעבדו ברעננה במטבח בדצמבר — מספר המיכפל ושעות לפי תעריף": "Nabaraj is missing, and the hours of אריק קוגן are wrong: 108.19
+  vs 131.20"): (1) Raanana has two Tabit apps — 4212 = the kitchen's clock, 1198 = the floor's (`shared/restaurants.json`
+  `tabit_shift_departments`); the admin's `/shifts/raw` now gives every row `app` + `department` (kitchen / floor / kitchen+floor) from
+  the stored reports, so the `employees` and `clock_rows` calcs take `department: "kitchen" | "floor"` and a kitchen employee whose
+  punches say only בלת"מ is in (Nabaraj punched on the kitchen clock; the Writer had judged "kitchen" by the role words). (2) Tabit's
+  own month total counts a day punched twice (`error_code` overlap, two identical blocks) TWICE and a day with exits only as 0 — Arik's
+  131.20 = our 108.19 + 22.12 and 31.12 counted again; `tabit_shifts` keeps every pair once. `/shifts/raw` `meta.people` carries
+  Tabit's `hours`, `split` and the error days; the calcs show `tabitHours` / `overlapDates` / `noEntryDates` next to `hoursWorked`
+  and the Writer must show both and name the days (manpower rules, glossary). (3) `payroll_files` employees carry `hoursByRate`
+  (100 / 125 / 150, `rest150`, breaks) and `byRole` — the "שעות לפי תעריף" the owner asked for. (4) Payroll (owner, same day: "when
+  calculating the limit for the 150% exclude Saturday and holidays"): `payroll_data[role].rest150` = the שבת/חג part of the 150% band;
+  the 45-hour 150% limit (the extraction's warning and the מוגבל שעות cut, `shared/wage.js`) counts `h150 − rest150`; the pay is
+  unchanged (`payroll_calc_rules.md` 2.8). NOTE for the bookkeeper: the payroll extraction takes Tabit's own day buckets, so a
+  double-punched day (Arik 22.12: 23.83 h) is paid twice until fixed in Tabit — the shift issues name such days. Tests
+  `node scripts/test_tabit_shift.js`, `test_payroll_tabit.js`, `test_wage_caps.js`, hq `npm test`, `npm run test:runner` (61). Deploy:
+  pull, ROOT `npm run build` (Shifts.js uses `shared/wage.js`; back up `dist/`), `allegro-admin`, `joya-hq` + `joya-runner` restarted.
 - **Every Beecomm payment type month by month** (2026-12-26, owner, after the Writer answered that the monthly payments report gives
   Ten Bis only as one figure for the whole period: "I want all the parameters by month from Beecomm"): every weekly / monthly row of
   `payments_summary` (`byPeriod[]`, `byPeriodTotal[]`) carries `types` = every payment type of that period with its charges (Wolt, תן

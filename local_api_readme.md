@@ -400,6 +400,9 @@ One row per clock-in/out pair from the Tabit detailed report (`tabit_shifts`), s
 | `employeeName` | The name exactly as Tabit writes it, often with a leading `*` and a ` - role` suffix. |
 | `employeeId` | `employees.employee_id`, or `null` when no employee matches safely. |
 | `matchedBy` | How `employeeId` was found (below), `null` if not matched. |
+| `app`, `department` | The Tabit app the person punched on that month, and its department where the branch has one app per department (`shared/restaurants.json` `tabit_shift_departments`: Raanana 4212 = `kitchen`, 1198 = `floor`; a person in both apps = `kitchen+floor`). `null` for a branch with one app. Since 2027-01-02 (owner: a kitchen employee who punched without a role was left out of "the kitchen" — the app says the department, not the role word; `בלת"מ` is a punch with no planned role). |
+
+**`meta.people`** (2027-01-02): one entry per person and month in the data — `{ branch, month, name, employeeId, app, apps, department, hours, days, shifts, split, issues, overlapDates, noEntryDates, noExitDates }` — from the stored report (`tabit_shift_reports`): `hours` = **Tabit's own month total** (the report's General summary), `split` = its buckets (`day_100`, `day_150`, `holiday_100`, `rest_100`…), and its error days: `overlapDates` = days punched twice (two identical blocks — Tabit counts the day TWICE; the rows here keep the pair once), `noEntryDates` = exits only (Tabit counts 0; the rows have no `hours` either), `noExitDates` = no clock-out. So the sum of the rows' `hours` and Tabit's `hours` differ exactly by those days — say so instead of calling one of them wrong (owner 2027-01-02: Arik Kogan, December 2026 — rows 108.19 h, Tabit 131.20 h = two days counted twice).
 
 **Matching to employees.** Tabit gives only a name and a clock id, so each row is matched within its branch, most reliable method first:
 1. **`clock_id`:** clock id → Tabit employee list (`shift_employees`) → phone → `employees.phone`. If the phone doesn't match, the roster name is tried.
@@ -548,9 +551,13 @@ error list"): `payroll.js` `buildMonthPayroll`.
   (`realCompletion.js`), every employee classified for export (`classifyForExport`: contractor / no_number / no_wage) with its
   payslip lines (`buildTlush`). A value typed by hand on the page (an advance, a real completion) is NOT known here.
 - JSON: `data = { branch, month, payrollSoft, refreshed, reports, fetchedAt, employees: [{ name, employeeNumber, exportable, reasons,
-  components, gross, net }], totals: { employees, exportable, withoutNumber, unexportable, gross, net }, issues: { shifts: [{ employee,
-  date, slot, role, entry, exit, missing }], exceptions: [{ name, issue }], hourCaps: [{ name, label, from, to }], unexportable: [{ name,
-  reasons }], newEmployees: [names], notInTabit: [...] } }`. `404 no_report` when the month has no Tabit report; `502 tabit_failed`
+  components, gross, net, hours, hoursByRate: { h100, h125, h150, rest150, total, breaks }, byRole: [{ role, h100, h125, h150, rest150 }] }],
+  totals: { employees, exportable, withoutNumber, unexportable, gross, net }, issues: { shifts: [{ employee,
+  date, slot, role, entry, exit, missing }], exceptions: [{ name, issue }], hourCaps: [{ name, label, from, to, excluded }], unexportable: [{ name,
+  reasons }], newEmployees: [names], notInTabit: [...] } }`. `hoursByRate` / `byRole` (2027-01-02) = every employee's hours at 100 / 125 /
+  150% after the break rule, paid or not (before the מוגבל שעות cap); `rest150` = the Saturday / holiday part of `h150`. `hourCaps` is a
+  check only — the hours are not changed; its 150% line counts the real overtime (`from`), `excluded` = the Saturday / holiday hours
+  left out of the limit (owner 2027-01-02; `payroll_calc_rules.md` 2.8). `404 no_report` when the month has no Tabit report; `502 tabit_failed`
   when the refresh failed.
 - `build.xlsx`: the same files as the Export button and the saved-month endpoints below (`builtPayrollFile`), made from the stored
   reports (no refresh), with the same headers. Checked 2026-12-05 against the page's own export of רמת החיל 2026-11: the same two

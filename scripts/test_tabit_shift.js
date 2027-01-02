@@ -7,7 +7,7 @@
 // No network, no DB.
 
 import assert from "node:assert/strict";
-import { reportToParsed, mergeParsed, nextMonth } from "../admin/server/uploads/tabitShift.js";
+import { reportToParsed, mergeParsed, nextMonth, reportPeople } from "../admin/server/uploads/tabitShift.js";
 import { defaultTabitShiftMonths } from "../admin/server/modules/files.js";
 
 const emp = (id, name, data) => ({ header: { headline: "דוח מפורט", employee: { id, name } }, headers: [], data, summary: [] });
@@ -89,5 +89,43 @@ assert.equal(nextMonth("2026-12"), "2027-01");
 assert.deepEqual(defaultTabitShiftMonths(new Date("2026-10-24T09:00:00Z")), ["2026-10"]);
 assert.deepEqual(defaultTabitShiftMonths(new Date("2026-11-03T09:00:00Z")), ["2026-10", "2026-11"]);
 assert.deepEqual(defaultTabitShiftMonths(new Date("2027-01-02T09:00:00Z")), ["2026-12", "2027-01"]);
+
+// reportPeople: Tabit's own totals and error days per person (owner 2027-01-02: the chat's 108.19 h vs Tabit's 131.20 —
+// Tabit counts a day punched twice twice and a day with exits only as 0)
+const withSummary = {
+  data: [
+    {
+      header: { employee: { id: 7, name: "אריק קוגן" } },
+      data: [
+        { date: "2026-12-20", role_0: 'בלת"מ', start_0: "2026-12-20T11:15:00+02:00", end_0: "2026-12-20T22:27:00+02:00", day_100: 10, day_150: 1.2, total: 11.2 },
+        { class: "danger", error_code: "overlap", date: "2026-12-22", role_0: 'בלת"מ', start_0: "2026-12-22T10:55:00+02:00", end_0: "2026-12-22T22:50:00+02:00", role_1: 'בלת"מ', start_1: "2026-12-22T10:55:00+02:00", end_1: "2026-12-22T22:50:00+02:00", day_100: 10, day_150: 13.83, total: 23.83 },
+        { class: "danger", error_code: "no_in", date: "2026-12-25", role_0: 'בלת"מ', start_0: null, end_0: "2026-12-25T16:26:00+02:00" },
+        { class: "danger", error_code: "no_out", date: "2026-12-26", role_0: 'בלת"מ', start_0: "2026-12-26T10:24:00+02:00", end_0: null },
+        { date: "2027-01-02", role_0: 'בלת"מ', start_0: "2027-01-02T10:00:00+02:00", end_0: "2027-01-02T14:00:00+02:00", day_100: 4, total: 4 },
+      ],
+      summary: [
+        { class: "active", title: 'בלת"מ summary', day_100: 20, day_150: 15.03, total: 35.03 },
+        { class: "info", title: "General summary", day_100: 20, day_150: 15.03, holiday_100: 6.7333, total: 41.77, total_days: 3, total_shifts: 5 },
+      ],
+    },
+    { header: { employee: { id: 8, name: "" } }, data: [], summary: [] },
+  ],
+};
+assert.deepEqual(reportPeople(withSummary, "4212", "2026-12"), [
+  {
+    name: "אריק קוגן",
+    app: 4212,
+    hours: 41.77,
+    days: 3,
+    shifts: 5,
+    split: { day_100: 20, day_150: 15.03, holiday_100: 6.73 },
+    issues: { overlap: 1, noEntry: 1, noExit: 1 },
+    overlapDates: ["2026-12-22"],
+    noEntryDates: ["2026-12-25"],
+    noExitDates: ["2026-12-26"],
+  },
+]);
+// a report with no General summary: the hours are unknown, the days are counted from the rows
+assert.deepEqual(reportPeople({ data: [{ header: { employee: { name: "x" } }, data: [{ date: "2026-12-01", total: 5 }], summary: [] }] }, 1).map((p) => [p.hours, p.days]), [[null, 1]]);
 
 console.log("test_tabit_shift: OK");

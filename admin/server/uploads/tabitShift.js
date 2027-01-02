@@ -222,6 +222,47 @@ export const mergeParsed = (list) => {
   return { month: list[0]?.month ?? null, employees: [...byName.values()], skipped: list.flatMap((p) => p.skipped) };
 };
 
+const TABIT_ERRORS = { overlap: "overlap", no_in: "noEntry", no_out: "noExit" };
+/**
+ * Who is in one report, with Tabit's OWN month totals and its error days (owner 2027-01-02: the chat gave an employee
+ * 108.19 hours while his Tabit report says 131.20 — Tabit counts a day punched twice ("overlap", two identical blocks)
+ * twice and a day with exits only ("no_in") as 0, while tabit_shifts keeps every punched pair once; and a kitchen
+ * employee who punched without a role was left out of "the kitchen" — the app a person punches on IS the department).
+ * [{ name, app, hours (the General summary total), days, shifts, split: { day_100, day_150, holiday_100, rest_100, … },
+ *    issues: { overlap, noEntry, noExit }, overlapDates, noEntryDates, noExitDates }] — the days of `month` only.
+ */
+export const reportPeople = (report, app, month = null) => {
+  const out = [];
+  for (const e of report?.data || []) {
+    const name = String(e.header?.employee?.name || "").trim();
+    if (!name) continue;
+    const rows = (e.data || []).filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || "")) && (!month || r.date.startsWith(`${month}-`)));
+    if (month && rows.length === 0 && (e.data || []).length) continue; // another month's entry of a several-month report
+    const general = (e.summary || []).find((s) => s.class === "info" || /general summary/i.test(String(s.title || "")));
+    const split = {};
+    for (const [k, v] of Object.entries(general || {}))
+      if (/^(day|holiday|rest)_\d+$/.test(k) && Number.isFinite(Number(v))) split[k] = Math.round(Number(v) * 100) / 100;
+    const dates = {};
+    for (const r of rows) {
+      const key = TABIT_ERRORS[r.error_code];
+      if (key) (dates[key] ||= []).push(r.date);
+    }
+    out.push({
+      name,
+      app: Number(app),
+      hours: Number.isFinite(Number(general?.total)) ? Math.round(Number(general.total) * 100) / 100 : null,
+      days: general?.total_days ?? rows.filter((r) => r.total).length,
+      shifts: general?.total_shifts ?? null,
+      split,
+      issues: { overlap: (dates.overlap || []).length, noEntry: (dates.noEntry || []).length, noExit: (dates.noExit || []).length },
+      overlapDates: dates.overlap || [],
+      noEntryDates: dates.noEntry || [],
+      noExitDates: dates.noExit || [],
+    });
+  }
+  return out;
+};
+
 /**
  * The /api/employees/ list → the rows parseEmployeeRosterXlsx (payroll.js) reads from the "רשימת עובדים" Excel
  * export: { username, first_name, family_name, clock_id, phone, first_name_raw, family_name_raw, id_nmbr, active }.
