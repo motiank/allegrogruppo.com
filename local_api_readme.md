@@ -966,7 +966,9 @@ a fixed file), ageDays, state }` — `state` = `ok` (within `expectedDays`), `la
 `error` (the source could not be read; `error` says why — the others still answer). `meta.notes` = plain Hebrew comparisons
 (the bank page in Hashavshevet behind the uploaded bank file, the cheque archive behind the bank, the status file behind the bank
 file, a sync that did not run, Beecomm's lag, sources not read). Test: `node --test scripts/test_data_freshness.js` (the rules, no
-DB). Joya: `/api/joya/system/freshness` (chain admin) → page `/system`, main-menu item "מערכת".
+DB). Joya: `/api/joya/system/freshness` (chain admin) → page `/system`, main-menu item "מערכת". The `tabit` group's item
+`tabit.employeesAdded` (2027-01-02) = the last run of the daily step that adds the people who punched to `employees`
+(`file_uploads` kind `TABIT_EMPLOYEES`): when, how many were added and their names, reactivated, conflicts.
 
 ---
 

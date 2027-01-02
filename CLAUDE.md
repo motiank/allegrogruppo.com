@@ -71,6 +71,18 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   also returns everyone who left, and Tabit reuses their clock ids); new → `shift_employees`, changed name → update,
   a CONFLICT is not applied (it waits for the Shift loader) and is logged; then the phones → `employees.phone`.
   By hand: `node scripts/tabit_shift_fetch.js --employees [--apply]`.
+  **New employees → `employees` automatically** (2027-01-02, owner: "add a new employee to the employee table automatically when
+  Tabit is updated"; his choices: the daily job, only people who PUNCHED, no schema change, a deactivated employee active in Tabit
+  again is reactivated): the same 06:30 step (`admin/server/modules/tabitEmployees.js` `addTabitEmployees`, after the phones)
+  takes the stored reports of the job's months (who punched, and the report name = the payroll's key), keeps the people in
+  Tabit's ACTIVE list, matches the branch's `employees` rows by the normalized name (the phone only when no name matches) and
+  INSERTs the wizard's row (no wage, no ID number, roles [], t101 0, contractor 0) for the unmatched; one inactive match →
+  `active = 1`; several matches or two Tabit people with one name → a conflict, reported only; at most 30 inserts per branch per
+  run; `TABIT_EMPLOYEE_ADD=0` turns it off. Every run writes a `file_uploads` row kind `TABIT_EMPLOYEES` (the names) — the Upload
+  history and Joya's System page ("עובדים חדשים מטאביט") show it. The wizard's step 3 list then holds only people who punched
+  without being in Tabit's active list. Dry run on production 2027-01-02: would add 7 in Raanana (the 5 kitchen names of chat
+  #624 + 2 floor), 7 in Ramat Hahayil, 19 in Rosh Pina; by hand `node scripts/tabit_shift_fetch.js --employees` (dry run) /
+  `--apply`. Tests `node --test scripts/test_tabit_employee_add.js`. Deploy: pull, `allegro-admin` restart (no build, no SQL).
 - **Tabit Shift work plan** (סידור עבודה, the Rota page; 2026-10-29) → `tabit_rota` (one row per slot: date × shift ×
   role × employee, planned times, published; open slots have no employee; no usernames/phones). API: `/api/rotas/?date=
   <Sunday>` → `/api/cells/?rota__in=…` + `/api/shifts/`, `/api/roles/`; same login. A fetch replaces that week of the

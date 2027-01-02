@@ -183,7 +183,7 @@ app.listen(PORT, () => {
           for (const r of await syncTabitShiftEmployees()) {
             const x = r.result || {};
             console.log(
-              `[Cron] Tabit Shift employees ${r.branch}: ${r.status} ${r.error || `inserted ${x.inserted}, updated ${x.updated}, unchanged ${x.unchanged}, conflicts ${x.conflicts?.length} (${(x.conflicts || []).map((c) => c.name).join(", ")}), phones ${JSON.stringify({ ...x.phones, unmatchedNames: undefined })}`}`,
+              `[Cron] Tabit Shift employees ${r.branch}: ${r.status} ${r.error || `inserted ${x.inserted}, updated ${x.updated}, unchanged ${x.unchanged}, conflicts ${x.conflicts?.length} (${(x.conflicts || []).map((c) => c.name).join(", ")}), phones ${JSON.stringify({ ...x.phones, unmatchedNames: undefined })}, employees added ${x.employeesAdded?.inserted?.length ?? 0} (${(x.employeesAdded?.inserted || []).map((a) => a.name).join(", ")}), reactivated ${x.employeesAdded?.reactivated?.length ?? 0}, add conflicts ${x.employeesAdded?.conflicts?.length ?? 0}${x.employeesAdded?.capped ? ", CAPPED" : ""}${x.employeesAdded?.mode === "off" ? ", adding OFF" : ""}`}`,
             );
           }
         } catch (e) {

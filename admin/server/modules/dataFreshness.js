@@ -192,6 +192,17 @@ async function tabitItems() {
       item({ key: "tabit.shiftEmployees", group: g, label: "רשימת העובדים של טאביט", labelEn: "Tabit employee list", expectedDays: 7, lastUpdate: stamp(s?.u), count: num(s?.n) }),
     ];
   })));
+  out.push(...(await safe({ key: "tabit.employeesAdded", group: g, label: "עובדים חדשים מטאביט", labelEn: "New employees from Tabit", expectedDays: 1 }, async () => {
+    // the daily job's step that adds people who punched (tabitEmployees.js): the last run and its names
+    const [r] = await adminRows(`SELECT COUNT(*) AS n FROM file_uploads WHERE kind = 'TABIT_EMPLOYEES'`);
+    const [last] = await adminRows(`SELECT created_at, status, result_json FROM file_uploads WHERE kind = 'TABIT_EMPLOYEES' ORDER BY id DESC LIMIT 1`);
+    const res = last ? (typeof last.result_json === "string" ? JSON.parse(last.result_json) : last.result_json) || {} : {};
+    const names = (res.inserted || []).map((x) => x.name);
+    const detail = last
+      ? `בריצה האחרונה נוספו ${names.length}${names.length ? ` (${names.join(", ")})` : ""}; הופעלו מחדש ${(res.reactivated || []).length}; קונפליקטים ${(res.conflicts || []).length}${res.capped ? "; נעצר — יותר מדי חדשים" : ""}`
+      : "עוד לא רץ";
+    return [item({ key: "tabit.employeesAdded", group: g, label: "עובדים חדשים מטאביט", labelEn: "New employees from Tabit", expectedDays: 1, lastUpdate: stamp(last?.created_at), count: num(r?.n), detail })];
+  })));
   out.push(...(await safe({ key: "tabit.payroll", group: g, label: "שכר שנשמר", labelEn: "Saved payroll", expectedDays: 35 }, async () => {
     const [r] = await adminRows(`SELECT COUNT(*) AS n, MAX(updated_at) AS u FROM payroll`);
     return [item({ key: "tabit.payroll", group: g, label: "שכר שנשמר (דף המשמרות)", labelEn: "Saved payroll (Shifts page)", expectedDays: 35, lastUpdate: stamp(r?.u), count: num(r?.n) })];

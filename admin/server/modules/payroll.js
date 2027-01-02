@@ -13,7 +13,8 @@ import { realCompletionFromReports } from "./realCompletion.js";
 import { computeBreaks } from "../../../shared/payrollBreaks.js";
 import { tabitFinal, addTabitFinal, reconcileHours, reconcileSummary } from "../../../shared/hoursReconcile.js";
 import { reportPeople } from "../uploads/tabitShift.js";
-import { fetchTabitShift } from "./files.js";
+import { fetchTabitShift, defaultTabitShiftMonths } from "./files.js";
+import { normName, matchKeysOf, insertEmployee, addTabitEmployees } from "./tabitEmployees.js";
 import {
   normalizeRoleWage,
   normalizeRoles,
@@ -429,32 +430,7 @@ const upload = multer({
 
 const parseUpload = upload.array("files");
 
-// Normalize a name for comparison: strip Hebrew geresh, bidi/zero-width
-// control characters, apostrophe-family glyphs, then NFC-normalize, trim,
-// and collapse whitespace.  Mirrors the client-side normalization in
-// Shifts.js so server-side matching (attach-phones, extract dedup) agrees
-// with what the user sees in the wizard.
-const normName = (s) =>
-  String(s == null ? "" : s)
-    .replace(/[​-‏‪-‮⁦-⁩﻿]/g, "")
-    .replace(/[׳'‘’‚‛`´ʹʻ-ʿ]/g, "")
-    .normalize("NFC")
-    .trim()
-    .replace(/\s+/g, " ");
-
-// Build the set of identity keys for a single employee record. A row is
-// considered "the same employee" if any of its keys intersects another's.
-// Both an ID-based key and a name-based key are emitted when available, so
-// that a DB row stored only by name still matches an xlsx row that now has
-// an ID (and vice versa).
-const matchKeysOf = (e) => {
-  const out = new Set();
-  const idn = String(e.ID_nmbr == null ? "" : e.ID_nmbr).trim();
-  const nm = normName(e.name);
-  if (idn) out.add(`id:${idn}`);
-  if (nm) out.add(`name:${nm}`);
-  return out;
-};
+// normName / matchKeysOf live in tabitEmployees.js since 2027-01-02 (the daily job adds employees from Tabit with them).
 
 // Back-compat single-key helper for callers that just need any one key.
 const matchKey = (e) => {
@@ -791,7 +767,8 @@ export async function syncTabitShiftEmployees({ dryRun = false, rests = null } =
           errors: [],
         };
         if (dryRun) {
-          results.push({ ...base, status: "DRY_RUN", result: { ...result, inserted: news.length, updated: updates.length } });
+          const employeesAdded = await addTabitEmployees(b.id, company, rows, { dryRun: true, months: defaultTabitShiftMonths() });
+          results.push({ ...base, status: "DRY_RUN", result: { ...result, inserted: news.length, updated: updates.length, employeesAdded } });
           continue;
         }
         const params = (row) => ({
@@ -829,7 +806,12 @@ export async function syncTabitShiftEmployees({ dryRun = false, rests = null } =
           }
         }
         result.phones = await attachRosterPhones(b.id, rows);
-        results.push({ ...base, status: result.errors.length || result.phones.errors.length ? "PARTIAL" : "OK", result });
+        // owner 2027-01-02: a Tabit person who PUNCHED in the job's months and has no employees row of the branch is added
+        // (a deactivated one is made active again) — see tabitEmployees.js
+        result.employeesAdded = await addTabitEmployees(b.id, company, rows, { months: defaultTabitShiftMonths(), by: "tabit-shift-auto" });
+        const added = result.employeesAdded;
+        const partial = result.errors.length || result.phones.errors.length || added.errors?.length || added.conflicts?.length || added.capped;
+        results.push({ ...base, status: partial ? "PARTIAL" : "OK", result });
       } catch (e) {
         results.push({ ...base, status: "FAILED", error: e.message });
       }
@@ -1795,27 +1777,23 @@ const Router = () => {
               if (result && result.affectedRows >= 1) updated += 1;
             }
           } else {
-            await executeSql(
-              `INSERT INTO employees (rest, company, name, ID_nmbr, phone, roles, t101, \`global\`, hourly_wage, wage_type, new_wage_type, wage, travel, maxTravel, contractor)
-               VALUES (:rest, :company, :name, :ID_nmbr, :phone, CAST(:roles AS JSON), :t101, :gbl, :hw, :wt, :nwt, :wage, :tr, :mtr, :ctr)`,
-              {
-                rest,
-                company: companyVal,
-                name,
-                ID_nmbr: idNmbr,
-                phone: phoneVal,
-                roles: rolesJson,
-                t101: emp.t101 ? 1 : 0,
-                gbl: globalVal,
-                hw: hourlyWageVal,
-                wt: wageType,
-                nwt: newWageType,
-                wage: wageVal,
-                tr: travelVal,
-                mtr: maxTravelVal,
-                ctr: employmentOf(emp),
-              },
-            );
+            await insertEmployee({
+              rest,
+              company: companyVal,
+              name,
+              ID_nmbr: idNmbr,
+              phone: phoneVal,
+              rolesJson,
+              t101: emp.t101 ? 1 : 0,
+              global: globalVal,
+              hourly_wage: hourlyWageVal,
+              wage_type: wageType,
+              new_wage_type: newWageType,
+              wage: wageVal,
+              travel: travelVal,
+              maxTravel: maxTravelVal,
+              contractor: employmentOf(emp),
+            });
             inserted += 1;
           }
         } catch (e) {

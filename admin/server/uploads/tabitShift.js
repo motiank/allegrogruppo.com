@@ -265,7 +265,8 @@ export const reportPeople = (report, app, month = null) => {
 
 /**
  * The /api/employees/ list → the rows parseEmployeeRosterXlsx (payroll.js) reads from the "רשימת עובדים" Excel
- * export: { username, first_name, family_name, clock_id, phone, first_name_raw, family_name_raw, id_nmbr, active }.
+ * export: { tabit_id (Tabit's employee id, = header.employee.id of the reports), username, first_name, family_name, clock_id,
+ * phone, first_name_raw, family_name_raw, id_nmbr, active }.
  * Names are cleaned like the Excel ones (Tabit's leading "*" and the " - role" suffix of the family name);
  * active = "פעיל" in the export (active and not deleted).
  */
@@ -277,6 +278,7 @@ export const employeesToRoster = (list) =>
       const familyRaw = String(u.last_name ?? "").trim();
       const cut = familyRaw.indexOf(" - ");
       return {
+        tabit_id: e.id ?? null,
         username: String(u.username ?? "").trim() || null,
         first_name: firstRaw.replace(/^\*+\s*/, "") || null,
         family_name: (cut === -1 ? familyRaw : familyRaw.slice(0, cut).trim()) || null,
