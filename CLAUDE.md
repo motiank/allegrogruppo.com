@@ -663,6 +663,11 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   the 45-hour 150% limit (warning + the מוגבל שעות cut in `shared/wage.js`) counts the real overtime only; the pay is unchanged
   (`payroll_calc_rules.md` 2.8). Details `hq/CLAUDE.md`. Tests `node scripts/test_tabit_shift.js scripts/test_payroll_tabit.js
   scripts/test_wage_caps.js`. Deploy: pull, root build (back up `dist/`), `allegro-admin`, `joya-hq` + `joya-runner`.
+  **The rule when testing hours** (same day, owner: "the hours do not settle with the final report from the Shift — add this as a
+  rule when testing hours"): every hours figure must settle with Tabit's FINAL report (the General summary of the detailed report,
+  before breaks); the only allowed differences are the break rule and שבת/חג inside the 150% — `shared/hoursReconcile.js`,
+  `tabit` + `tabitCheck` on every `/payroll/build` employee, the chat's table in Tabit's columns with a הפסקות column, and
+  `node scripts/check_hours_vs_tabit.js --branch <id> --month YYYY-MM` before calling an hours answer right (`payroll_calc_rules.md` 2.9).
 - **Open — security problems in the admin login** (reported, not fixed): plaintext passwords in `users.json`, which
   is tracked in git; `POST /auth/login` and `GET /auth/login` return the password and authKey; `POST /auth/register`
   writes `users.json` without a login; the cookie key and a static IV are hardcoded; `getUserKey` logs the key.

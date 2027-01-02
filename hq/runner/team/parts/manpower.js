@@ -154,9 +154,17 @@ export const write = `- A week forecast (staffing_forecast_week): one line per d
   words — no_number = אין מספר עובד במיכפל, no_wage = אין שכר מוגדר, contractor = קבלן, incomplete = משמרות לא הושלמו)
   and newEmployees (new in Tabit, not in the admin yet); (4) a line that the Micpal file holds only the employees with
   a number and the payslip file has the others on its second sheet, and that advances or values typed by hand on the
-  page are not in this build. HOURS BY RATE: every employee row carries hoursByRate { h100, h125, h150, rest150, total,
-  breaks } and byRole — when the user asks for the hours by rate ("שעות לפי תעריף", 100/125/150), give a table with
-  columns עובד, מס' עובד, 100%, 125%, 150% (מזה שבת/חג = rest150), סה"כ, with a total row; never say the split "did not
-  come back" when hoursByRate is there. An error entry (built false, error) → one line per restaurant with the reason.
+  page are not in this build. HOURS BY RATE — THE HOURS MUST SETTLE WITH TABIT'S FINAL REPORT (owner 2027-01-02: "the
+  calculation of the hours does not settle with the final report from the Shift"): every employee row carries hoursByRate
+  { h100, h125, h150, rest150, total, breaks } (ours, after the break rule, שבת/חג inside h150), tabit { h100, h125, h150,
+  shabbat, holiday, rest, total } (the SAME person in Tabit's final report, BEFORE breaks — the figures the owner sees on
+  Tabit's screen) and tabitCheck { ok, off100, off150, note }. When the user asks for the hours by rate ("שעות לפי תעריף",
+  100/125/150), give ONE table in Tabit's own columns so he can tie every cell to Tabit: עובד, מס' עובד, 100% (tabit.h100),
+  125% (tabit.h125), 150% (tabit.h150), שבת/חג (tabit.rest), סה"כ בטאביט (tabit.total), הפסקות (hoursByRate.breaks), סה"כ
+  לתשלום (hoursByRate.total), with a total row; never fold שבת/חג into the 150% column and never show a 100% figure with
+  the breaks already off without the הפסקות column next to it. Under the table ONE line: "השעות תואמות לדוח הסופי של
+  טאביט לכל N העובדים; ההבדל היחיד הוא הפסקות (0.5 ש׳ ליום מעל 7 שעות, יורדות מה-100%)" when every tabitCheck.ok is true;
+  otherwise one line per employee whose tabitCheck.ok is false with its note (the field, ours, Tabit's). Never say the split
+  "did not come back" when hoursByRate is there. An error entry (built false, error) → one line per restaurant with the reason.
   A month with no Tabit Shift report (built false, error "no Tabit Shift report") → say the month has no Tabit data yet and
   that the payroll is checked and saved on the admin's Shifts page.`;

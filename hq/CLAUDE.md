@@ -144,6 +144,18 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   double-punched day (Arik 22.12: 23.83 h) is paid twice until fixed in Tabit — the shift issues name such days. Tests
   `node scripts/test_tabit_shift.js`, `test_payroll_tabit.js`, `test_wage_caps.js`, hq `npm test`, `npm run test:runner` (61). Deploy:
   pull, ROOT `npm run build` (Shifts.js uses `shared/wage.js`; back up `dist/`), `allegro-admin`, `joya-hq` + `joya-runner` restarted.
+  **THE RULE WHEN TESTING HOURS** (same day, owner, about #625: "the calculation of the hours does not settle with the final report
+  from the Shift — check the API of the final reports and compare it with the report in the chat; add this as a rule when testing
+  hours"): the check found every figure of #625 tied to Tabit's final report (the detailed report's General summary, read live again
+  from Tabit that day = the stored copy) — the only differences were the 0.5 h break per day over 7 h taken off the 100% column
+  (sara 136.32 → 128.82) and חג folded into the 150% column (48.90 + 29.37 = 78.27), which the table did not show. Now
+  `shared/hoursReconcile.js` (`reconcileHours`: ours.total + breaks = Tabit's total, h125 equal, the deductions off 100% / 150% add
+  up to the breaks, rest150 = שבת + חג) runs in the admin's `/payroll/build` — every employee carries `tabit` (Tabit's own figures,
+  before breaks) and `tabitCheck`, the month `issues.tabitCheck` — `payroll_files` passes them through, and the Writer shows hours by
+  rate in TABIT'S columns (100% / 125% / 150% / שבת-חג / סה"כ בטאביט / הפסקות / סה"כ לתשלום) with one "תואם / לא תואם" line
+  (manpower rules, glossary "הדוח הסופי של טאביט"). Before any hours answer is called right, compare it with Tabit's final report:
+  `node scripts/check_hours_vs_tabit.js --branch <id> --month YYYY-MM` (reads the DB only, prints ours vs Tabit per employee and the
+  verdict). Tests `node scripts/test_hours_reconcile.js`, `test_payroll_tabit.js`. Rule text `payroll_calc_rules.md` 2.9.
 - **Every Beecomm payment type month by month** (2026-12-26, owner, after the Writer answered that the monthly payments report gives
   Ten Bis only as one figure for the whole period: "I want all the parameters by month from Beecomm"): every weekly / monthly row of
   `payments_summary` (`byPeriod[]`, `byPeriodTotal[]`) carries `types` = every payment type of that period with its charges (Wolt, תן

@@ -11,6 +11,8 @@ import ShikImportXL, {
 import { buildTlush, tlushToShikRows, tlushToMicRows } from "./tlush.js";
 import { realCompletionFromReports } from "./realCompletion.js";
 import { computeBreaks } from "../../../shared/payrollBreaks.js";
+import { tabitFinal, addTabitFinal, reconcileHours, reconcileSummary } from "../../../shared/hoursReconcile.js";
+import { reportPeople } from "../uploads/tabitShift.js";
 import { fetchTabitShift } from "./files.js";
 import {
   normalizeRoleWage,
@@ -1327,6 +1329,14 @@ export async function buildMonthPayroll(rest, month, { refresh = false, by = nul
   );
   if (!rows || rows.length === 0) return null;
   const reports = rows.map((r) => ({ app: r.app_id, report: JSON.parse(r.report) }));
+  // Tabit's OWN final-report figures per person (the General summary), the rule when testing hours (owner 2027-01-02):
+  // every hours figure below must settle with them — see shared/hoursReconcile.js
+  const tabitByName = new Map();
+  for (const { app, report } of reports)
+    for (const p of reportPeople(report, app, month)) {
+      const key = tabitKey(p.name);
+      tabitByName.set(key, addTabitFinal(tabitByName.get(key), tabitFinal(p)));
+    }
   const empByName = await loadEmpByName(rest);
   const result = extractEmployeesFromTabitReports(reports, month, {
     isHourlyMinRole: isHourlyMinRoleFor(empByName),
@@ -1377,6 +1387,7 @@ export async function buildMonthPayroll(rest, month, { refresh = false, by = nul
     reports: rows.length,
     fetchedAt: rows.reduce((m, r) => (!m || r.fetched_at < m ? r.fetched_at : m), null),
     classified,
+    tabitByName,
     shiftIssues: out.shiftIssues || [],
     exceptions: out.exceptions || [],
     hourCapWarnings: out.hourCapWarnings || [],
@@ -1397,6 +1408,8 @@ const tlushTotals = (t) => {
 };
 
 const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
+// the extraction's name key (payroll_summary.js normalize): no direction marks, one space between words
+const tabitKey = (name) => String(name || "").replace(/[\u200e\u200f]/g, "").replace(/\s+/g, " ").trim();
 // The hours of an extracted employee by rate, every role added (Tabit's buckets after the break rule; every hour worked,
 // before the מוגבל שעות cap): { h100, h125, h150, rest150 (the Saturday / holiday part of h150), total, breaks }.
 const hoursByRate = (emp) => {
@@ -1414,6 +1427,7 @@ const hoursByRate = (emp) => {
 export function builtPayrollSummary(build) {
   const employees = build.classified.map((c) => {
     const t = c.tlush ? tlushTotals(c.tlush) : { gross: 0, net: 0 };
+    const tabit = build.tabitByName?.get(tabitKey(c.name));
     return {
       name: c.name,
       employeeNumber: c.employeeNumber,
@@ -1426,6 +1440,10 @@ export function builtPayrollSummary(build) {
       // owner 2027-01-02 ("the Micpal number and the hours by rate"): the hours at 100 / 125 / 150% of every employee,
       // whether paid or not, and per role
       hoursByRate: hoursByRate(c.emp),
+      // the rule when testing hours (owner 2027-01-02): Tabit's final report of the person (100 / 125 / 150 / שבת / חג / total,
+      // before breaks) and whether our hours by rate settle with it — only the break rule and שבת/חג inside the 150% may differ
+      tabit: tabit || null,
+      tabitCheck: tabit ? reconcileHours(hoursByRate(c.emp), tabit) : null,
       byRole: Object.entries(c.emp?.payroll_data || {}).map(([role, p]) => ({
         role,
         h100: r2(p?.hours?.[0]),
@@ -1459,6 +1477,8 @@ export function builtPayrollSummary(build) {
       unexportable: employees.filter((e) => !e.exportable).map((e) => ({ name: e.name, reasons: e.reasons })),
       newEmployees: build.newEmployees,
       notInTabit: build.notInTabit,
+      // every employee's hours against Tabit's final report: { checked, ok, notOk: [{ name, gaps, note }], missing }
+      tabitCheck: reconcileSummary(employees),
     },
   };
 }

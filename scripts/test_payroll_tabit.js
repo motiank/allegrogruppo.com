@@ -12,6 +12,8 @@ import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
 const { extractEmployeesFromTabitReports } = require("../payroll-summary/payroll_summary.js");
+import { reportPeople } from "../admin/server/uploads/tabitShift.js";
+import { tabitFinal, addTabitFinal, reconcileHours } from "../shared/hoursReconcile.js";
 
 const emp = (id, name, details, data, summary) => ({ header: { employee: { id, name }, details }, headers: [], data, summary });
 
@@ -86,5 +88,28 @@ assert.deepEqual(caps.employees.find((e) => e.name === "Saturday Sam").payroll_d
 assert.deepEqual(caps.hourCapWarnings, [{ name: "Overtime Omer", field: "hours150", label: "150%", from: 45.5, to: 45, excluded: 10 }]);
 assert.equal(dana.breaks, 0);
 assert.deepEqual(dana.daily_breakdown["2026-09-14"], [{ role: "מלצר", h100: 0, h125: 0, h150: 4, tip: 50, completion: 0 }]);
+
+// The rule when testing hours (owner 2027-01-02): every extracted employee's hours by rate settle with Tabit's final report
+// (the General summary), the break rule and שבת/חג inside the 150% being the only differences.
+const byRate = (e) => {
+  const sum = { h100: 0, h125: 0, h150: 0, rest150: 0 };
+  for (const p of Object.values(e.payroll_data)) {
+    sum.h100 += p.hours[0];
+    sum.h125 += p.hours[1];
+    sum.h150 += p.hours[2];
+    sum.rest150 += Math.min(p.rest150 || 0, p.hours[2]);
+  }
+  return { ...sum, total: sum.h100 + sum.h125 + sum.h150, breaks: e.breaks || 0 };
+};
+const tabitBy = new Map();
+for (const [app, report] of [[4212, kitchen], [1198, floor]])
+  for (const p of reportPeople(report, app, "2026-09")) tabitBy.set(p.name, addTabitFinal(tabitBy.get(p.name), tabitFinal(p)));
+assert.deepEqual(tabitBy.get("Musa Diomande"), { h100: 8.5, h125: 0.37, h150: 0, shabbat: 4.5, holiday: 0, rest: 4.5, total: 13.37, days: 2, shifts: null });
+for (const e of r.employees) {
+  const check = reconcileHours(byRate(e), tabitBy.get(e.name));
+  assert.equal(check.ok, true, `${e.name}: ${check.note}`);
+}
+assert.deepEqual(reconcileHours(byRate(musa), tabitBy.get("Musa Diomande")).off100, 0.5, "Musa's break came off the 100%");
+assert.equal(reconcileHours(byRate(dana), tabitBy.get("דנה כהן")).off100, 0);
 
 console.log("test_payroll_tabit: OK");

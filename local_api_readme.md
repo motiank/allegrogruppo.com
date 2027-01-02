@@ -551,11 +551,11 @@ error list"): `payroll.js` `buildMonthPayroll`.
   (`realCompletion.js`), every employee classified for export (`classifyForExport`: contractor / no_number / no_wage) with its
   payslip lines (`buildTlush`). A value typed by hand on the page (an advance, a real completion) is NOT known here.
 - JSON: `data = { branch, month, payrollSoft, refreshed, reports, fetchedAt, employees: [{ name, employeeNumber, exportable, reasons,
-  components, gross, net, hours, hoursByRate: { h100, h125, h150, rest150, total, breaks }, byRole: [{ role, h100, h125, h150, rest150 }] }],
+  components, gross, net, hours, hoursByRate: { h100, h125, h150, rest150, total, breaks }, tabit: { h100, h125, h150, shabbat, holiday, rest, total, days, shifts } | null, tabitCheck: { ok, gaps: [{ field, ours, tabit, diff }], breaks, off100, off150, note } | null, byRole: [{ role, h100, h125, h150, rest150 }] }],
   totals: { employees, exportable, withoutNumber, unexportable, gross, net }, issues: { shifts: [{ employee,
   date, slot, role, entry, exit, missing }], exceptions: [{ name, issue }], hourCaps: [{ name, label, from, to, excluded }], unexportable: [{ name,
-  reasons }], newEmployees: [names], notInTabit: [...] } }`. `hoursByRate` / `byRole` (2027-01-02) = every employee's hours at 100 / 125 /
-  150% after the break rule, paid or not (before the מוגבל שעות cap); `rest150` = the Saturday / holiday part of `h150`. `hourCaps` is a
+  reasons }], newEmployees: [names], notInTabit: [...], tabitCheck: { checked, ok, notOk: [{ name, gaps, note }], missing } } }`. `hoursByRate` / `byRole` (2027-01-02) = every employee's hours at 100 / 125 /
+  150% after the break rule, paid or not (before the מוגבל שעות cap); `rest150` = the Saturday / holiday part of `h150`. `tabit` / `tabitCheck` (the rule when testing hours, owner 2027-01-02: "the hours must settle with the final report from the Shift") = the same person in Tabit's own final report (the General summary, BEFORE breaks) and whether `hoursByRate` settles with it — only the break rule (`off100` / `off150` = the hours taken off each band) and שבת/חג inside `h150` may separate them (`shared/hoursReconcile.js`); `issues.tabitCheck` sums the month up. `hourCaps` is a
   check only — the hours are not changed; its 150% line counts the real overtime (`from`), `excluded` = the Saturday / holiday hours
   left out of the limit (owner 2027-01-02; `payroll_calc_rules.md` 2.8). `404 no_report` when the month has no Tabit report; `502 tabit_failed`
   when the refresh failed.
