@@ -1004,24 +1004,29 @@ function normalize150(data, headerInfo) {
     return {
       value: data.hours150,
       note: `150% header "${h150Header}" already includes שבת/חג; not double-counting`,
+      rest: 0,
     };
   }
 
+  // `rest` = the Saturday / holiday part inside `value` (owner 2027-01-02: the 150% LIMIT counts only the
+  // real overtime, so that part is kept apart as payroll_data[role].rest150; the pay is not changed). When the
+  // 150% header already bundles שבת/חג the part is unknown → 0 (the whole band counts toward the limit).
   const parts = [];
   if (data.hours150 != null) parts.push(["150%", data.hours150]);
   if (data.shabbat != null) parts.push(["שבת", data.shabbat]);
   if (data.hag != null) parts.push(["חג", data.hag]);
   if (data.shabbatHag != null) parts.push(["שבת/חג", data.shabbatHag]);
+  const rest = parts.filter(([n]) => n !== "150%").reduce((s, [, v]) => s + v, 0);
 
-  if (parts.length === 0) return { value: null, note: "" };
+  if (parts.length === 0) return { value: null, note: "", rest: 0 };
   if (parts.length === 1) {
     const [name, val] = parts[0];
     const note = name === "150%" ? "" : `taken from ${name} only`;
-    return { value: val, note };
+    return { value: val, note, rest };
   }
   const total = parts.reduce((s, [, v]) => s + v, 0);
   const note = `summed: ${parts.map(([n, v]) => `${n}=${v}`).join(" + ")}`;
-  return { value: total, note };
+  return { value: total, note, rest };
 }
 
 // ---------- Optional config loading ----------
@@ -1094,6 +1099,7 @@ function newBucket() {
     h100: null,
     h125: null,
     h150: null,
+    rest150: null, // the Saturday / holiday part of h150 (left out of the 150% limit; owner 2027-01-02)
     rate: null, // שכר שעתי — per-role hourly wage
     tip: null,
     completion: null,
@@ -1102,10 +1108,11 @@ function newBucket() {
   };
 }
 
-function addToBucket(bucket, data, h150Normalized, rate) {
+function addToBucket(bucket, data, h150Normalized, rate, h150Rest = 0) {
   bucket.h100 = sumNullable(bucket.h100, data.hours100);
   bucket.h125 = sumNullable(bucket.h125, data.hours125);
   bucket.h150 = sumNullable(bucket.h150, h150Normalized);
+  if (h150Rest) bucket.rest150 = sumNullable(bucket.rest150, h150Rest);
   bucket.tip = sumNullable(bucket.tip, data.tip);
   bucket.completion = sumNullable(bucket.completion, data.completion);
   bucket.travel = sumNullable(bucket.travel, data.travel);
@@ -1133,14 +1140,20 @@ function bucketsApproxEqual(a, b, tol = 0.5) {
 
 // Check the TOTAL of one hour-band (idx: 0=100%, 2=150%) across every role
 // in payroll_data against `cap`. Warning only — payroll_data is NOT modified
-// (a real long month must still be paid in full). Returns { total, cap } when
-// the total exceeds the cap, or null when it's within range.
+// (a real long month must still be paid in full). Returns { total, cap, excluded }
+// when the total exceeds the cap, or null when it's within range. The 150% band
+// counts only the real overtime: its Saturday / holiday part (rest150) is left
+// out (owner 2027-01-02) and reported as `excluded`.
 function checkRoleHoursTotal(payroll_data, idx, cap) {
-  const total = Object.keys(payroll_data).reduce(
-    (s, r) => s + (Number(payroll_data[r].hours[idx]) || 0),
-    0,
-  );
-  return total > cap ? { total, cap } : null;
+  let total = 0;
+  let excluded = 0;
+  for (const r of Object.keys(payroll_data)) {
+    const h = Number(payroll_data[r].hours[idx]) || 0;
+    const rest = idx === 2 ? Math.min(Number(payroll_data[r].rest150) || 0, h) : 0;
+    total += h - rest;
+    excluded += rest;
+  }
+  return total > cap ? { total, cap, excluded } : null;
 }
 
 function sumRolesData(rolesData) {
@@ -1573,7 +1586,7 @@ async function processWorkbookSheets(
           (cfg && cfg.defaultRole) ||
           "כללי";
         const data = extractFromSummaryRow(sheet, summary, headerInfo);
-        const { value: h150Normalized, note: h150Note } = normalize150(
+        const { value: h150Normalized, note: h150Note, rest: h150Rest } = normalize150(
           data,
           headerInfo,
         );
@@ -1592,6 +1605,7 @@ async function processWorkbookSheets(
           role,
           data,
           h150Normalized,
+          h150Rest,
           h150Note,
           rate,
           isGlobal,
@@ -1668,17 +1682,17 @@ async function processWorkbookSheets(
       // the general bucket (rendered as the סה"כ row).
       let usedAny = false;
       for (const e of enriched) {
-        const { role, data, h150Normalized, h150Note, rate, isGlobal } = e;
+        const { role, data, h150Normalized, h150Rest, h150Note, rate, isGlobal } = e;
         if (bucketIsEmpty(data, h150Normalized)) continue;
         usedAny = true;
 
         if (role === "כללי") {
           emp.hasGeneral = true;
-          addToBucket(emp.general, data, h150Normalized, rate);
+          addToBucket(emp.general, data, h150Normalized, rate, h150Rest);
           if (data.notes) emp.notes.add(data.notes);
         } else {
           if (!emp.rolesData.has(role)) emp.rolesData.set(role, newBucket());
-          addToBucket(emp.rolesData.get(role), data, h150Normalized, rate);
+          addToBucket(emp.rolesData.get(role), data, h150Normalized, rate, h150Rest);
         }
 
         if (isGlobal) emp.global = true;
@@ -1983,6 +1997,9 @@ function finishEmployees(employees, isHourlyMinRole) {
         hours: [bucket.h100 || 0, bucket.h125 || 0, bucket.h150 || 0],
         tip: bucket.tip || 0,
         completion: bucket.completion || 0,
+        // the Saturday / holiday hours inside hours[2]: paid at 150% like the rest of the band, but left out
+        // of the 150% LIMIT (owner 2027-01-02: "only real 150% should be taken into consideration")
+        rest150: Math.min(bucket.rest150 || 0, bucket.h150 || 0),
       };
       role_extras[role] = {
         manualCompletion: bucket.manualCompletion || 0,
@@ -2069,10 +2086,14 @@ function finishEmployees(employees, isHourlyMinRole) {
         overflow -= take;
       }
     }
+    // A break taken from the 150% band may have eaten into its Saturday / holiday part: keep rest150 ≤ hours[2].
+    for (const p of Object.values(payroll_data)) p.rest150 = Math.min(p.rest150 || 0, p.hours[2] || 0);
     // --- Hour caps (sanity check against unrealistic monthly totals) ---
     // An employee's TOTAL 100% hours (summed across every role, after the
     // break deduction above) is checked against 182/month; total 150% hours
-    // against 45/month. These are meant to catch data/extraction errors (e.g. the
+    // against 45/month — the real overtime only: the Saturday / holiday hours of
+    // the band (rest150) are left out (owner 2027-01-02) and reported as `excluded`.
+    // These are meant to catch data/extraction errors (e.g. the
     // "התלמדות מוקדן" bug where a 150%-only role's hours got duplicated into
     // its own 100% bucket) rather than to encode a real payroll rule, so
     // exceeding them only records a warning for the office to verify — the
@@ -2095,6 +2116,7 @@ function finishEmployees(employees, isHourlyMinRole) {
         label: "150%",
         from: cap150.total,
         to: cap150.cap,
+        excluded: cap150.excluded,
       });
     }
     let workdays = 0;
@@ -2241,7 +2263,8 @@ function collectTabitReport(entry, ctx) {
   if (month && rows.length === 0 && (entry.data || []).length > 0) return;
   const summaries = (entry.summary || []).map((s) => {
     const data = tabitRowData(s);
-    return { role: tabitSummaryRole(s), data, h150Normalized: normalize150(data, null).value };
+    const n = normalize150(data, null);
+    return { role: tabitSummaryRole(s), data, h150Normalized: n.value, h150Rest: n.rest };
   });
   if (summaries.length === 0) {
     exceptions.push({ file: source, sheet: sheetName, name: employeeName, issue: "No summary row found" });
@@ -2318,16 +2341,16 @@ function collectTabitReport(entry, ctx) {
   // Excel sheet without a rate column — a row with 100% hours marks the employee global (isGlobal there).
   let usedAny = false;
   let workdays = null;
-  for (const { role, data, h150Normalized } of summaries) {
+  for (const { role, data, h150Normalized, h150Rest } of summaries) {
     if (role === "כללי") workdays = data.workdays;
     if (bucketIsEmpty(data, h150Normalized)) continue;
     usedAny = true;
     if (role === "כללי") {
       emp.hasGeneral = true;
-      addToBucket(emp.general, data, h150Normalized, null);
+      addToBucket(emp.general, data, h150Normalized, null, h150Rest);
     } else {
       if (!emp.rolesData.has(role)) emp.rolesData.set(role, newBucket());
-      addToBucket(emp.rolesData.get(role), data, h150Normalized, null);
+      addToBucket(emp.rolesData.get(role), data, h150Normalized, null, h150Rest);
     }
     if (data.hours100 != null) emp.global = true;
   }

@@ -133,26 +133,41 @@ export function wrongWageTypeRoles(emp) {
 // employees.contractor = 2 (0 שכיר, 1 קבלן). Their export pays at most these
 // monthly totals, summed over every role (payroll_data[role].hours index:
 // 0 = 100%, 2 = 150%). The saved payroll keeps every hour worked.
+// The 150% band holds the overtime AND the Saturday / holiday hours (the extraction adds
+// Tabit's rest_100 + holiday_100 to it, payroll_calc_rules.md 2.2). Owner 2027-01-02: "when
+// calculating the limit for the 150% exclude Saturday and holidays — only real 150%": the
+// Saturday / holiday part of a role is kept in payroll_data[role].rest150, and the 150% limit
+// counts only hours[2] − rest150 (a saved payroll from before that day has no rest150 → the
+// whole band counts, as before).
 export const EMPLOYMENT_HOUR_CAPPED = 2;
 export const HOUR_CAPS = [
   { idx: 0, label: "100%", cap: 182 },
   { idx: 2, label: "150%", cap: 45 },
 ];
 
-const bandTotal = (payroll_data, idx) =>
-  Object.values(payroll_data || {}).reduce(
-    (s, p) => s + (Number(p && p.hours && p.hours[idx]) || 0),
-    0,
-  );
+// The hours of one role that count toward a band's limit: the 150% band without its Saturday / holiday part.
+export const cappedHours = (p, idx) => {
+  const h = Number(p && p.hours && p.hours[idx]) || 0;
+  return idx === 2 ? Math.max(0, h - (Number(p && p.rest150) || 0)) : h;
+};
 
-// The bands of a payroll_data over their cap: [{ label, total, cap }].
+const bandTotal = (payroll_data, idx) =>
+  Object.values(payroll_data || {}).reduce((s, p) => s + cappedHours(p, idx), 0);
+
+// The Saturday / holiday hours of a payroll_data (never limited).
+export const restHours150 = (payroll_data) =>
+  Object.values(payroll_data || {}).reduce((s, p) => s + Math.min(Number(p && p.rest150) || 0, Number(p && p.hours && p.hours[2]) || 0), 0);
+
+// The bands of a payroll_data over their cap: [{ label, total, cap, excluded }] — total = the hours that
+// count (150%: overtime only), excluded = the Saturday / holiday hours left out of the 150% limit.
 export const hourCapExcess = (payroll_data) =>
   HOUR_CAPS.map((c) => ({ ...c, total: bandTotal(payroll_data, c.idx) }))
     .filter((c) => c.total > c.cap)
-    .map(({ label, total, cap }) => ({ label, total, cap }));
+    .map(({ label, total, cap, idx }) => ({ label, total, cap, excluded: idx === 2 ? restHours150(payroll_data) : 0 }));
 
 // A copy of payroll_data with each band cut to its cap. The excess comes off
-// the role with the most hours in that band first.
+// the role with the most hours in that band first. The Saturday / holiday hours
+// (rest150) are never cut.
 export function capPayrollHours(payroll_data) {
   const out = {};
   for (const [role, p] of Object.entries(payroll_data || {}))
@@ -160,14 +175,12 @@ export function capPayrollHours(payroll_data) {
   for (const { idx, cap } of HOUR_CAPS) {
     let excess = bandTotal(out, idx) - cap;
     if (excess <= 0) continue;
-    const roles = Object.keys(out).sort(
-      (a, b) => (Number(out[b].hours[idx]) || 0) - (Number(out[a].hours[idx]) || 0),
-    );
+    const roles = Object.keys(out).sort((a, b) => cappedHours(out[b], idx) - cappedHours(out[a], idx));
     for (const role of roles) {
       if (excess <= 0) break;
-      const h = Number(out[role].hours[idx]) || 0;
+      const h = cappedHours(out[role], idx);
       const take = Math.min(h, excess);
-      out[role].hours[idx] = h - take;
+      out[role].hours[idx] = (Number(out[role].hours[idx]) || 0) - take;
       excess -= take;
     }
   }

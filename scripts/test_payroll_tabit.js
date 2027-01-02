@@ -52,9 +52,10 @@ assert.deepEqual(r.exceptions.map((e) => e.issue), ["missing employee name"]);
 
 const musa = r.employees.find((e) => e.name === "Musa Diomande");
 assert.deepEqual(musa.roles, ["מחבתות", "פיצה"], "a role with no hours is not a role");
+// rest150 = the Saturday / holiday part of the 150% band (owner 2027-01-02: left out of the 150% limit)
 assert.deepEqual(musa.payroll_data, {
-  מחבתות: { hours: [8, 0.3666666666666667, 0], tip: 0, completion: 0 },
-  פיצה: { hours: [0, 0, 4.5], tip: 0, completion: 0 },
+  מחבתות: { hours: [8, 0.3666666666666667, 0], tip: 0, completion: 0, rest150: 0 },
+  פיצה: { hours: [0, 0, 4.5], tip: 0, completion: 0, rest150: 4.5 },
 });
 assert.equal(musa.breaks, 0.5);
 assert.equal(musa.workdays, 2, "work days = total_days of the general row");
@@ -68,7 +69,21 @@ assert.deepEqual(r.shiftIssues.map((i) => [i.employee, i.date, i.slot, i.role, i
 
 const dana = r.employees.find((e) => e.name === "דנה כהן");
 assert.equal(dana.clockId, "779");
-assert.deepEqual(dana.payroll_data, { מלצר: { hours: [5.2, 0, 4], tip: 177.8, completion: 200 } });
+assert.deepEqual(dana.payroll_data, { מלצר: { hours: [5.2, 0, 4], tip: 177.8, completion: 200, rest150: 4 } });
+
+// The 150% limit (45 h a month) counts the real overtime only, not the Saturday / holiday hours (owner 2027-01-02:
+// "when calculating the limit for the 150% exclude Saturday and holidays"). Same total 150% hours, different verdicts:
+const over = (name, summary) => ({ data: [emp(1, name, [], [{ date: "2026-09-02", role_0: "טבח", start_0: "2026-09-02T10:00:00+03:00", end_0: "2026-09-02T14:00:00+03:00", ...summary }], [{ class: "info", title: "General summary", ...summary, total_days: 1 }, { class: "active", title: "טבח summary", ...summary, total_days: 1 }])] });
+const caps = extractEmployeesFromTabitReports(
+  [
+    { app: 1, report: over("Saturday Sam", { day_150: 20, rest_100: 30, holiday_100: 5 }) }, // 55 h at 150%, 20 of them overtime → no warning
+    { app: 1, report: over("Overtime Omer", { day_150: 46, rest_100: 10 }) }, // 56 h at 150%, 46 of them overtime → a warning
+  ],
+  "2026-09",
+);
+// (one long day → a 0.5 h break off the 150% band; the Saturday part stays whole)
+assert.deepEqual(caps.employees.find((e) => e.name === "Saturday Sam").payroll_data, { טבח: { hours: [0, 0, 54.5], tip: 0, completion: 0, rest150: 35 } });
+assert.deepEqual(caps.hourCapWarnings, [{ name: "Overtime Omer", field: "hours150", label: "150%", from: 45.5, to: 45, excluded: 10 }]);
 assert.equal(dana.breaks, 0);
 assert.deepEqual(dana.daily_breakdown["2026-09-14"], [{ role: "מלצר", h100: 0, h125: 0, h150: 4, tip: 50, completion: 0 }]);
 
