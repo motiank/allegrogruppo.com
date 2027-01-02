@@ -1017,6 +1017,24 @@ without `X-Joya-Admin: 1` is `403 forbidden`.
 Tests: `node --test scripts/test_bank_sync.js` (the mapping and the keys, no DB). Joya side: `hq/src/services/bankSync.js`,
 `/api/joya/bank/sync/*`, the card on the System page; the extension: `joya-extension/README.md`.
 
+### Update jobs from the chat — `/jobs/*` (admin only)
+
+Owner 2027-01-02: "I want to initiate a cron job / update process from the chat, e.g. 'אנא עדכן טבלת עובדים מהשיפט'". `admin/server/
+modules/jobs.js` runs the cron jobs' own functions on demand; the list, the Hebrew labels and the chat's command words live in
+`shared/jobCommands.js` (one file for the admin and for Joya). Jobs: `tabit_employees` (Tabit's employee list → shift_employees, the
+phones, the people who punched → `employees`), `tabit_shifts` (the detailed clock reports of the job's months; `month` narrows it),
+`tabit_rota` (this week and next; `weekStart`), `tabit_all` (the whole 06:30 run: shifts → employees → rota — the cron itself goes
+through it, so a chat run and the cron never overlap), `beecomm` (the nightly loader through beecommSync.js; 503 when disabled),
+`drive_invoices` (the 06:45 Drive invoice check). One run at a time per group (the four Tabit jobs share one). The last 8 runs per job
+are kept in memory (an admin restart forgets them) with a short Hebrew `summary` — what the chat prints. Every call without
+`X-Joya-Admin: 1` is `403 forbidden`.
+
+- `GET /jobs` → `[{ key, group, label, labelEn, what, params, typical, triggers, running, groupBusy, lastRun }]`.
+- `GET /jobs/state[?key=]` → `{ running: [run…], runs: [run…] }` (newest first). A run: `{ id, key, label, by, params, startedAt,
+  finishedAt, seconds, state: running | done | failed, ok, summary, error, result }`.
+- `POST /jobs/:key/run` JSON `{ branch?, month? (YYYY-MM), weekStart? (YYYY-MM-DD) }` → `202 { data: run }`; `404 unknown_job`,
+  `409 running` (the group is busy), `400 bad_request`. `X-Joya-User` is kept as `by`. A run with no end after 20 minutes is shown as failed.
+
 ### Beecomm update on demand — `/beecomm/sync/*` (admin only)
 
 Owner 2026-11-22: "add the update button to the Beecomm as well — to initiate the update process on the server". The nightly Beecomm

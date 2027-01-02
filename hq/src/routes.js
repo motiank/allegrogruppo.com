@@ -34,6 +34,7 @@ import * as legalService from './services/legal.js';
 import * as bankSync from './services/bankSync.js';
 import { bankLines } from './services/bank.js';
 import * as beecommSync from './services/beecommSync.js';
+import * as jobs from './services/jobs.js';
 import * as fin from './services/finance.js';
 import { addDays } from './lib/recommend.js';
 import logger from '../lib/log.js';
@@ -480,6 +481,10 @@ r.post('/joya/beecomm/sync/ext/:id/answer', requireAdmin, express.json({ limit: 
 r.post('/joya/beecomm/sync/ext/:id/token', requireAdmin, h(async (req) => beecommSync.extToken(req.joya, req.params.id)));
 r.post('/joya/beecomm/sync/ext/:id/finish', requireAdmin, h(async (req) => beecommSync.extFinish(req.joya, req.params.id)));
 r.post('/joya/beecomm/sync/ext/:id/cancel', requireAdmin, h(async (req) => beecommSync.extCancel(req.joya, req.params.id)));
+// services/jobs.js (owner 2027-01-02): the admin's update jobs — the chat starts them by words; these routes serve a future card
+r.get('/joya/jobs', requireAdmin, h(async (req) => jobs.list(req.joya)));
+r.get('/joya/jobs/state', requireAdmin, h(async (req) => jobs.state(req.joya, req.query.key ? String(req.query.key) : null)));
+r.post('/joya/jobs/:key/run', requireAdmin, h(async (req) => jobs.start(req.joya, req.params.key, req.body || {})));
 
 // ---------------------------------------------------------------- payments (תשלומים): the planned bank transfers
 // Joya's own table (services/payments.js), chain admin only. The page reads the board and confirms an unclear bank

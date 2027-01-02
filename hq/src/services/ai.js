@@ -37,6 +37,8 @@ import { pageChoice } from '../../lib/pageChoice.js';
 import { isTeamQuestion, teamMapAnswer } from '../../lib/teamMap.js';
 import { isRequestMapQuestion, requestMapAnswer } from '../../lib/requestMap.js';
 import { groupOf } from '../../lib/calcGroups.js';
+import { matchJobCommand, JOBS } from '../../../shared/jobCommands.js';
+import * as jobs from './jobs.js';
 import log from '../../lib/log.js';
 import { changeWindows, lastFullMonth, personKey, diffWorkers, numberOf, crossMap } from '../../lib/staffChanges.js';
 
@@ -1112,6 +1114,12 @@ export async function ask(access, { question, locationId = null, companyKey = nu
   const teamMap = !choice && !attachment && !direct && !requestMap && (isTeamQuestion(question) || isRequestMapQuestion(question));
   if (requestMap) meta = { ...(meta || {}), requestMap: true, team: { role: 'gm', mode: 'team', by: 'rules' } };
   if (teamMap) meta = { ...(meta || {}), teamMap: true, team: { role: 'gm', mode: 'team', by: 'rules' } };
+  // an update job from the chat (owner 2027-01-02: "initiate a cron job / update process from the chat, e.g. אנא עדכן טבלת עובדים
+  // מהשיפט"): the command words (shared/jobCommands.js) start the admin's job at once — no model; the row stays THINKING with the
+  // progress lines while it runs (the runner skips rows with meta.job) and gets the run's summary when it ends (services/jobs.js).
+  // "מה מצב העדכון" and "אילו עדכונים אפשר להריץ" are answered at once. Chain admin only: the jobs write the admin's tables.
+  const jobCmd = !choice && !attachment && !direct && !requestMap && !teamMap && !inChat && access.isAdmin ? matchJobCommand(question) : null;
+  if (jobCmd) meta = { ...(meta || {}), job: { kind: jobCmd.kind, key: jobCmd.job?.key ?? null, params: jobCmd.params || {} }, team: { role: 'gm', mode: 'team', by: 'rules' } };
   const id = (
     await q(`INSERT INTO joya_ai_requests (username, location_id, context_kind, context_id, question, lang, meta_json) VALUES (:u, :l, :k, :c, :qq, :lang, :m)`, {
       m: meta ? JSON.stringify(meta) : null,
@@ -1126,8 +1134,62 @@ export async function ask(access, { question, locationId = null, companyKey = nu
   if (choice) await q(`UPDATE joya_ai_requests SET status='ANSWERED', answer_text='', answered_at=NOW() WHERE id=:id`, { id });
   if (teamMap) await q(`UPDATE joya_ai_requests SET status='ANSWERED', answer_text=:a, answered_at=NOW() WHERE id=:id`, { id, a: teamMapAnswer(lang, access) });
   if (requestMap) await q(`UPDATE joya_ai_requests SET status='ANSWERED', answer_text=:a, answered_at=NOW() WHERE id=:id`, { id, a: requestMapAnswer(lang) });
+  if (jobCmd) await runJobCommand(access, id, jobCmd, lang);
   await pruneChat(access.username, contextKind, contextId);
   return getRequest(access, id);
+}
+
+const answerNow = (id, text, { thinkingOnly = false } = {}) =>
+  q(`UPDATE joya_ai_requests SET status='ANSWERED', answer_text=:a, answered_at=NOW() WHERE id=:id${thinkingOnly ? " AND status='THINKING'" : ''}`, { id, a: text });
+
+/** The chat's job command (owner 2027-01-02): list / status are answered at once; run starts the admin's job and follows it. */
+async function runJobCommand(access, id, cmd, lang) {
+  const job = cmd.job || null;
+  try {
+    if (cmd.kind === 'list') return await answerNow(id, jobs.listAnswer(await jobs.list(access), lang));
+    if (cmd.kind === 'status') return await answerNow(id, jobs.statusAnswer(await jobs.state(access, job?.key || null), job, lang));
+    let run;
+    try {
+      run = await jobs.start(access, job.key, cmd.params || {});
+    } catch (e) {
+      await audit(access.username, 'JOB_START_FAILED', 'job', null, job.key, { params: cmd.params, error: e.message });
+      return await answerNow(id, e.code === 'CONFLICT' ? jobs.busyAnswer(job, e.message.replace(/^Allegro API: \d+ /, ''), lang) : jobs.startFailedAnswer(job, e.message, lang));
+    }
+    await audit(access.username, 'JOB_STARTED', 'job', null, job.key, { params: cmd.params, runId: run.id });
+    await patchMeta(id, { job: { kind: 'run', key: job.key, params: cmd.params || {}, runId: run.id, startedAt: run.startedAt }, progress: { at: new Date().toISOString(), ...jobs.progressOf(run, job, lang) } }, { thinkingOnly: true, touchClaim: true });
+    // not awaited: the request is returned THINKING and the chat polls it; the loop below writes the answer
+    followJob(access, id, run, job, lang).catch((e) => log.error('job follow', { id, key: job.key, error: e.message }));
+  } catch (e) {
+    log.error('job command', { id, error: e.message });
+    await answerNow(id, lang === 'en' ? `The update could not be handled: ${e.message}` : `לא הצלחתי לטפל בבקשת העדכון: ${e.message}`, { thinkingOnly: true });
+  }
+  return null;
+}
+
+async function followJob(access, id, run, job, lang) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < jobs.JOB_WAIT_MS) {
+    await new Promise((r) => setTimeout(r, jobs.JOB_POLL_MS));
+    const row = await one(`SELECT status, meta_json FROM joya_ai_requests WHERE id=:id`, { id });
+    if (!row || row.status !== 'THINKING') return;
+    if ((parseJson(row.meta_json) || {}).halt) return answerNow(id, jobs.haltedAnswer(run, job, lang), { thinkingOnly: true });
+    let st;
+    try {
+      st = await jobs.state(access, job.key);
+    } catch (e) {
+      log.warn('job state', { id, key: job.key, error: e.message });
+      continue;
+    }
+    const now = [...(st.running || []), ...(st.runs || [])].find((r) => r.id === run.id);
+    if (now && now.state !== 'running') {
+      jobs.afterRun(now);
+      await patchMeta(id, { job: { runId: now.id, state: now.state, ok: now.ok, seconds: now.seconds, summary: now.summary, result: null }, progress: null }, { thinkingOnly: true });
+      return answerNow(id, jobs.doneAnswer(now, job, lang), { thinkingOnly: true });
+    }
+    if (!now) return answerNow(id, lang === 'en' ? `The admin no longer lists this run (it may have restarted). Ask "what is the status of the update".` : 'האדמין כבר לא מציג את הריצה הזו (אולי הופעל מחדש). שאל "מה מצב העדכון".', { thinkingOnly: true });
+    await patchMeta(id, { progress: { at: new Date().toISOString(), ...jobs.progressOf(now, job, lang) } }, { thinkingOnly: true, touchClaim: true });
+  }
+  return answerNow(id, jobs.stillRunningAnswer(run, job, lang), { thinkingOnly: true });
 }
 
 /**
@@ -1386,12 +1448,12 @@ export async function haltRequest(access, id) {
 
 export async function pendingForRunner() {
   await failStale();
-  const rows = await q(`SELECT id FROM joya_ai_requests WHERE status='THINKING' AND (claimed_at IS NULL OR claimed_at < :t) ORDER BY id LIMIT 10`, { t: new Date(Date.now() - 3 * 60_000) });
+  const rows = await q(`SELECT id FROM joya_ai_requests WHERE status='THINKING' AND (claimed_at IS NULL OR claimed_at < :t) AND (meta_json IS NULL OR JSON_EXTRACT(meta_json, '$.job') IS NULL) ORDER BY id LIMIT 10`, { t: new Date(Date.now() - 3 * 60_000) });
   return rows.map((r) => r.id);
 }
 
 export async function claim(id) {
-  const r = await q(`UPDATE joya_ai_requests SET claimed_at=NOW() WHERE id=:id AND status='THINKING' AND (claimed_at IS NULL OR claimed_at < :t)`, { id, t: new Date(Date.now() - 3 * 60_000) });
+  const r = await q(`UPDATE joya_ai_requests SET claimed_at=NOW() WHERE id=:id AND status='THINKING' AND (claimed_at IS NULL OR claimed_at < :t) AND (meta_json IS NULL OR JSON_EXTRACT(meta_json, '$.job') IS NULL)`, { id, t: new Date(Date.now() - 3 * 60_000) });
   return r.affectedRows === 1;
 }
 
@@ -1431,7 +1493,7 @@ async function chatHistory(access, r) {
     `SELECT id, question, calcs_json, answer_text, created_at, JSON_EXTRACT(meta_json, '$.team.role') AS team_role, JSON_UNQUOTE(JSON_EXTRACT(meta_json, '$.document.id')) AS document_id,
             JSON_EXTRACT(meta_json, '$.feedback') AS feedback, JSON_EXTRACT(meta_json, '$.team.assumed') AS assumed, JSON_EXTRACT(meta_json, '$.file.rows') AS file_rows FROM joya_ai_requests
       WHERE username=:u AND context_kind=:k AND id < :id AND status='ANSWERED'
-        AND (meta_json IS NULL OR (JSON_EXTRACT(meta_json, '$.choice') IS NULL AND JSON_EXTRACT(meta_json, '$.teamMap') IS NULL AND JSON_EXTRACT(meta_json, '$.requestMap') IS NULL))
+        AND (meta_json IS NULL OR (JSON_EXTRACT(meta_json, '$.choice') IS NULL AND JSON_EXTRACT(meta_json, '$.teamMap') IS NULL AND JSON_EXTRACT(meta_json, '$.requestMap') IS NULL AND JSON_EXTRACT(meta_json, '$.job') IS NULL))
         AND created_at >= NOW() - INTERVAL ${HISTORY_HOURS} HOUR
         ${r.context_id != null ? 'AND context_id=:c' : 'AND context_id IS NULL'}
         ${r.context_kind === 'GENERAL' ? (r.location_id != null ? 'AND location_id=:l' : 'AND location_id IS NULL') : ''}
@@ -1508,7 +1570,7 @@ export function compactResults(calcs) {
 export async function teamUsage(access, { days = 30 } = {}) {
   if (!access.isAdmin) throw err('FORBIDDEN', 'the team usage is for the chain admin only');
   const d = Math.min(365, Math.max(1, Number(days) || 30));
-  const rows = await q(`SELECT meta_json, status, context_kind, context_id FROM joya_ai_requests WHERE created_at >= NOW() - INTERVAL ${d} DAY AND status IN ('ANSWERED','FAILED') AND (meta_json IS NULL OR (JSON_EXTRACT(meta_json, '$.choice') IS NULL AND JSON_EXTRACT(meta_json, '$.teamMap') IS NULL AND JSON_EXTRACT(meta_json, '$.requestMap') IS NULL))`);
+  const rows = await q(`SELECT meta_json, status, context_kind, context_id FROM joya_ai_requests WHERE created_at >= NOW() - INTERVAL ${d} DAY AND status IN ('ANSWERED','FAILED') AND (meta_json IS NULL OR (JSON_EXTRACT(meta_json, '$.choice') IS NULL AND JSON_EXTRACT(meta_json, '$.teamMap') IS NULL AND JSON_EXTRACT(meta_json, '$.requestMap') IS NULL AND JSON_EXTRACT(meta_json, '$.job') IS NULL))`);
   const byRole = {};
   const byModel = {};
   let total = { questions: 0, costUsd: 0, ms: 0, advice: 0, unverified: 0, failed: 0 };

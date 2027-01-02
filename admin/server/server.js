@@ -5,9 +5,7 @@ import cookieParser from "cookie-parser";
 import cron from "node-cron";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
-import { fetchTabitShift, fetchTabitRota } from "./modules/files.js";
-import { weekSunday } from "./uploads/tabitShift.js";
-import { syncTabitShiftEmployees } from "./modules/payroll.js";
+import * as jobs from "./modules/jobs.js";
 import * as beecommSync from "./modules/beecommSync.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -172,34 +170,12 @@ app.listen(PORT, () => {
     cron.schedule(
       "30 6 * * *",
       async () => {
+        // the whole run goes through jobs.js (shifts → employees + new employees → the rota of this week and next), the same
+        // function the chat starts ("אנא עדכן טבלת עובדים מהשיפט"), so the two never run together; each step logs its own summary
         try {
-          const results = await fetchTabitShift({ by: "tabit-shift-auto" });
-          for (const r of results) console.log(`[Cron] Tabit Shift ${r.month} ${r.branch}: ${r.status} ${r.error || JSON.stringify(r.result)}`);
+          jobs.start("tabit_all", { by: "cron", log: (line) => console.log(`[Cron] ${line}`) });
         } catch (e) {
           console.error(`[Cron] Tabit Shift error: ${e.message}`);
-        }
-        // the employee list → shift_employees + phones (the Shift loader without the Excel file)
-        try {
-          for (const r of await syncTabitShiftEmployees()) {
-            const x = r.result || {};
-            console.log(
-              `[Cron] Tabit Shift employees ${r.branch}: ${r.status} ${r.error || `inserted ${x.inserted}, updated ${x.updated}, unchanged ${x.unchanged}, conflicts ${x.conflicts?.length} (${(x.conflicts || []).map((c) => c.name).join(", ")}), phones ${JSON.stringify({ ...x.phones, unmatchedNames: undefined })}, employees added ${x.employeesAdded?.inserted?.length ?? 0} (${(x.employeesAdded?.inserted || []).map((a) => a.name).join(", ")}), reactivated ${x.employeesAdded?.reactivated?.length ?? 0}, add conflicts ${x.employeesAdded?.conflicts?.length ?? 0}${x.employeesAdded?.capped ? ", CAPPED" : ""}${x.employeesAdded?.mode === "off" ? ", adding OFF" : ""}`}`,
-            );
-          }
-        } catch (e) {
-          console.error(`[Cron] Tabit Shift employees error: ${e.message}`);
-        }
-        // the work plan (Rota) of this week and next week → tabit_rota (plans change during the week)
-        const thisWeek = weekSunday();
-        const nextWeek = new Date(`${thisWeek}T12:00:00Z`);
-        nextWeek.setUTCDate(nextWeek.getUTCDate() + 7);
-        for (const weekStart of [thisWeek, nextWeek.toISOString().slice(0, 10)]) {
-          try {
-            for (const r of await fetchTabitRota({ weekStart }))
-              console.log(`[Cron] Tabit Shift rota ${r.weekStart} ${r.branch}: ${r.status} ${r.error || JSON.stringify(r.result)}`);
-          } catch (e) {
-            console.error(`[Cron] Tabit Shift rota ${weekStart} error: ${e.message}`);
-          }
         }
       },
       { scheduled: true, timezone: "Asia/Jerusalem" },

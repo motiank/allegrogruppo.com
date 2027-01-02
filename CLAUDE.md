@@ -83,6 +83,13 @@ The same droplet also runs the owner's tradewit services — leave those alone. 
   without being in Tabit's active list. Dry run on production 2027-01-02: would add 7 in Raanana (the 5 kitchen names of chat
   #624 + 2 floor), 7 in Ramat Hahayil, 19 in Rosh Pina; by hand `node scripts/tabit_shift_fetch.js --employees` (dry run) /
   `--apply`. Tests `node --test scripts/test_tabit_employee_add.js`. Deploy: pull, `allegro-admin` restart (no build, no SQL).
+  **Update jobs from the chat** (same day, owner: "initiate a cron job / update process from the chat, e.g. אנא עדכן טבלת עובדים
+  מהשיפט"): `admin/server/modules/jobs.js` runs the cron jobs' functions on demand (tabit_employees / tabit_shifts / tabit_rota /
+  tabit_all / beecomm / drive_invoices; one at a time per group; the 06:30 Tabit cron now goes through `start('tabit_all')`), Local
+  Data API `/jobs`, `/jobs/state`, `POST /jobs/:key/run` (admin only; `local_api_readme.md` → "Update jobs from the chat"); the words
+  and the list are shared with Joya in `shared/jobCommands.js`; Joya's chat starts the job at once, no model, and writes the summary
+  when it ends (`hq/CLAUDE.md`). Tests `node --test scripts/test_jobs.js` (stubbed work), hq `test/test_job_commands.mjs`. Deploy: pull,
+  `allegro-admin` restart, hq build, `joya-hq` + `joya-runner` restart.
 - **Tabit Shift work plan** (סידור עבודה, the Rota page; 2026-10-29) → `tabit_rota` (one row per slot: date × shift ×
   role × employee, planned times, published; open slots have no employee; no usernames/phones). API: `/api/rotas/?date=
   <Sunday>` → `/api/cells/?rota__in=…` + `/api/shifts/`, `/api/roles/`; same login. A fetch replaces that week of the

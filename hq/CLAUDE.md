@@ -156,6 +156,21 @@ Built (all committed, `main` 747f140, deployed to the droplet — services `joya
   (manpower rules, glossary "הדוח הסופי של טאביט"). Before any hours answer is called right, compare it with Tabit's final report:
   `node scripts/check_hours_vs_tabit.js --branch <id> --month YYYY-MM` (reads the DB only, prints ours vs Tabit per employee and the
   verdict). Tests `node scripts/test_hours_reconcile.js`, `test_payroll_tabit.js`. Rule text `payroll_calc_rules.md` 2.9.
+- **Update jobs from the chat** (2027-01-02, owner: "I want to initiate a cron job / update process from the chat, e.g. אנא עדכן טבלת
+  עובדים מהשיפט"): `shared/jobCommands.js` holds the jobs (tabit_employees, tabit_shifts, tabit_rota, tabit_all, beecomm,
+  drive_invoices — Hebrew label, what it does, trigger words, typical time) and `matchJobCommand(text)`: an update verb (עדכן / רענן /
+  משוך / הרץ / טען / סנכרן…) + a job's words → `{ kind: 'run', job, params: { month? } }` (the most specific job wins; the generic
+  "טאביט / שיפט" alone = tabit_all); "מה מצב העדכון" → `status`; "אילו עדכונים אפשר להריץ" → `list`. The admin runs them
+  (`admin/server/modules/jobs.js`: the cron jobs' own functions, one at a time per group — the 06:30 Tabit cron goes through
+  `start('tabit_all')` too, so the chat and the cron never overlap; the last 8 runs per job in memory with a Hebrew summary; Local
+  Data API `GET /jobs`, `GET /jobs/state`, `POST /jobs/:key/run`, admin only). In `ask` (`src/services/ai.js`, chain admin, not inChat):
+  the command is an INSTANT path with no model — the job starts through `src/services/jobs.js`, the row stays THINKING with
+  `meta.job` + `meta.progress` (the chat's progress box and stop button; the runner skips rows with `meta.job`), `followJob` polls
+  the admin every 3 s up to 4.5 min and writes the run's summary ("✅ … הסתיים (40 שניות)" + the names added), or "עדיין רץ ברקע —
+  שאל מה מצב העדכון"; a stop click answers "ממשיך ברקע". Such rows are out of the history and the usage card like `choice` /
+  `teamMap`. Joya routes `/joya/jobs[/state]`, `POST /joya/jobs/:key/run` (for a future card). Request map row `run-job`. Tests
+  `node --test test/test_job_commands.mjs` (hq), `node --test scripts/test_jobs.js` (root; the jobs' work is stubbed — the real functions
+  write the production DB). Deploy: pull, `allegro-admin`, hq build (the request map is in the client bundle), `joya-hq` + `joya-runner` restarted.
 - **Every Beecomm payment type month by month** (2026-12-26, owner, after the Writer answered that the monthly payments report gives
   Ten Bis only as one figure for the whole period: "I want all the parameters by month from Beecomm"): every weekly / monthly row of
   `payments_summary` (`byPeriod[]`, `byPeriodTotal[]`) carries `types` = every payment type of that period with its charges (Wolt, תן

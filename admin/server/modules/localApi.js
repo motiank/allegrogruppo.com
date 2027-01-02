@@ -12,6 +12,7 @@ import { parseFiles, recognizeUploads, importUploads } from "./files.js";
 import { dataFreshness } from "./dataFreshness.js";
 import * as bankSync from "./bankSync.js";
 import * as beecommSync from "./beecommSync.js";
+import * as jobs from "./jobs.js";
 import { flushChequeArchive } from "./chequeArchive.js";
 import { crossNumbers, searchNumbers, payrollCompanies } from "./payrollNumbers.js";
 import {
@@ -610,6 +611,9 @@ const ENDPOINTS = [
   "POST /beecomm/sync/ext/:id/token  (admin) — a fresh 1-hour Beecomm token",
   "POST /beecomm/sync/ext/:id/finish  (admin) — every answer in: the loader runs on them (a run, via extension)",
   "POST /beecomm/sync/ext/:id/cancel  (admin)",
+  "GET /jobs  (admin) — the update jobs the chat can start, with their state and last run",
+  "GET /jobs/state[?key=]  (admin) — the runs going on and the last runs",
+  "POST /jobs/:key/run  JSON { branch?, month?, weekStart? }  (admin) — starts a job now: tabit_employees | tabit_shifts | tabit_rota | tabit_all | beecomm | drive_invoices",
 ];
 
 // ── daily labor cost ─────────────────────────────────────────────────────
@@ -2192,6 +2196,35 @@ const Router = () => {
       adminOnly(req);
       const run = beecommSync.start({ by: String(req.get("X-Joya-User") || "") || "joya" });
       console.log(`[beecomm-sync] run ${run.id} started by ${run.by}`);
+      res.status(202).json({ data: run });
+    } catch (err) {
+      syncError(req, res, err);
+    }
+  });
+
+  // The update jobs on demand (owner 2027-01-02: "initiate a cron job / update process from the chat"): jobs.js runs the
+  // cron jobs' functions; one at a time per group (409 running). See local_api_readme.md → "Update jobs from the chat".
+  get("/jobs", async (req) => {
+    adminOnly(req);
+    return { data: jobs.list() };
+  });
+  get("/jobs/state", async (req) => {
+    adminOnly(req);
+    try {
+      return { data: jobs.state(req.query.key ? String(req.query.key) : null) };
+    } catch (e) {
+      throw asApiError(e); // 404 unknown_job, not 500
+    }
+  });
+  router.post("/jobs/:key/run", express.json(), async (req, res) => {
+    try {
+      adminOnly(req);
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      const params = {};
+      for (const k of ["branch", "month", "weekStart"]) if (body[k] != null && body[k] !== "") params[k] = String(body[k]).trim();
+      if (params.month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(params.month)) throw new ApiError(400, "bad_request", "month must be YYYY-MM");
+      if (params.weekStart && !/^\d{4}-\d{2}-\d{2}$/.test(params.weekStart)) throw new ApiError(400, "bad_request", "weekStart must be YYYY-MM-DD");
+      const run = jobs.start(req.params.key, { params, by: String(req.get("X-Joya-User") || "") || "joya" });
       res.status(202).json({ data: run });
     } catch (err) {
       syncError(req, res, err);
